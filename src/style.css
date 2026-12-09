@@ -80,3 +80,13 @@ button:disabled {
   opacity: 0.55;
   cursor: default;
 }
+
+@media (max-width: 32rem) {
+  .controls p {
+    flex-basis: 4rem;
+  }
+
+  button {
+    padding-inline: 0.9rem;
+  }
+}

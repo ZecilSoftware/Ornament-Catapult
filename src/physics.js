@@ -1,11 +1,11 @@
 import { Body, Cylinder, Plane, Sphere, Vec3, World } from 'cannon-es';
-import { launchOrigin, projectileRadius, treeLayers, treeZ, trunk } from './layout.js';
+import { groundY, launchOrigin, projectileRadius, treeLayers, treeZ, trunk } from './layout.js';
 
 export function createRoundPhysics() {
   const world = new World({ gravity: new Vec3(0, -9.81, 0) });
   world.defaultContactMaterial.restitution = 0.24;
 
-  const ground = new Body({ shape: new Plane() });
+  const ground = new Body({ shape: new Plane(), position: new Vec3(0, groundY, 0) });
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(ground);
 

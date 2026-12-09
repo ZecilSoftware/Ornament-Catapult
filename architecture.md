@@ -25,3 +25,11 @@ Both libraries use Y up, X across the launch lane, and negative Z downrange. Dis
 ## Lifecycle regression check
 
 After `npm ci`, install headless Chromium with `npx playwright-core install chromium --only-shell` and run `npm test`. The test fires the preset shot, disposes the runtime from the impact subscriber, and checks that the canvas was removed and zero animation frames remain pending.
+
+## ZEC-337 scene integration
+
+`layout.js` defines the ground elevation, trunk and branch tier dimensions, ornament centers and hanger anchors, launch origin, and slingshot band anchors. Decoration coordinates are local to the tree root at `(0, 0, treeZ)`, with a branch index matching `treeLayers`. Slingshot anchors are local to `slingshot.origin`. The visible ground and cannon-es ground plane share `groundY`. The existing trunk and tier colliders remain the tree's static proxy.
+
+`createScene()` exposes the ground mesh, tree and slingshot groups, branch groups in `treeLayers` order, ornament groups in `decorations` order, and the projectile group. Each branch group is offset to its tier's base and parents its ornaments. Branch and decoration transforms are available for the physics integration to animate or reparent. Meshes, light sprites, presents, and snow use procedural geometry and a generated radial texture.
+
+`framing.js` fits padded bounds for the tree, presents, slingshot, and loaded projectile. It captures those bounds in the ready pose and reuses them on resize, so a resize in flight keeps the playing area framed. The runtime remains the only animation owner and updates snowfall through the scene on each frame when reduced motion is off. The scene frees its shared geometry, materials, and texture during runtime disposal.

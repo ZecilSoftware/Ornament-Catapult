@@ -21,3 +21,9 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 Keep a preset launch available to keyboard players through the same launch path as drag input. Keep reset keyboard accessible, communicate state in text, and respect reduced-motion preferences when adding camera effects.
 
 ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 drag input, ZEC-340 scoring and round UI, and ZEC-341 impact effects. The playable slice is ready for demo verification when a player can fire on mouse or touch, cause a visible chain reaction, read the result, and start fresh without reloading.
+
+## ZEC-337 festive clearing
+
+The playfield is a toy-scale snow clearing framed at a three-quarter angle. The scalloped fir, gold star, glossy baubles, warm string lights, wrapped presents, and loaded slingshot stay in view together. Narrow screens turn the camera closer to the launch lane to give the tree and launcher room within the portrait view. The entire tree is presented as the target, with no marked zones.
+
+Snow drifts through the scene during play and stays still when reduced motion is enabled. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard while drag input and impact reactions are developed.

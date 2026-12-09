@@ -12,7 +12,9 @@ export function createRuntime({ viewport, onRoundState }) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   viewport.append(canvas);
 
-  const { scene, camera, projectile } = createScene();
+  const playfield = createScene();
+  const { scene, camera, projectile } = playfield;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
   let round;
   let state;
@@ -26,12 +28,7 @@ export function createRuntime({ viewport, onRoundState }) {
     const height = viewport.clientHeight;
     if (width === 0 || height === 0) return;
 
-    camera.aspect = width / height;
-    const distanceScale = Math.max(1, 1.1 / camera.aspect);
-    camera.position.set(8 * distanceScale, 1.7 + 4.4 * distanceScale,
-      -1.5 + 12.7 * distanceScale);
-    camera.lookAt(0, 1.7, -1.5);
-    camera.updateProjectionMatrix();
+    playfield.resize(width / height);
     renderer.setSize(width, height, false);
   }
 
@@ -69,6 +66,7 @@ export function createRuntime({ viewport, onRoundState }) {
     }
 
     if (disposed) return;
+    if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
     renderer.render(scene, camera);
     frameId = requestAnimationFrame(frame);
   }
@@ -101,11 +99,7 @@ export function createRuntime({ viewport, onRoundState }) {
       observer.disconnect();
       impactHandlers.clear();
       round = undefined;
-      scene.traverse((object) => {
-        if (!object.isMesh) return;
-        object.geometry.dispose();
-        object.material.dispose();
-      });
+      playfield.dispose();
       renderer.dispose();
       canvas.remove();
     },
