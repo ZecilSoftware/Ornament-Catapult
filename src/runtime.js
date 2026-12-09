@@ -19,6 +19,7 @@ export function createRuntime({ viewport, onRoundState }) {
   let shotTime;
   let previousFrame;
   let frameId;
+  let disposed = false;
 
   function resize() {
     const width = viewport.clientWidth;
@@ -66,6 +67,8 @@ export function createRuntime({ viewport, onRoundState }) {
         setState('missed');
       }
     }
+
+    if (disposed) return;
     renderer.render(scene, camera);
     frameId = requestAnimationFrame(frame);
   }
@@ -92,6 +95,8 @@ export function createRuntime({ viewport, onRoundState }) {
     },
     reset,
     dispose() {
+      if (disposed) return;
+      disposed = true;
       cancelAnimationFrame(frameId);
       observer.disconnect();
       impactHandlers.clear();
