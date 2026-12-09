@@ -14,7 +14,7 @@ export function createFraming(subjects) {
   return function frame(camera, aspect) {
     // Turn toward the lane on narrow screens so the foreground takes less horizontal space.
     const side = Math.min(1, Math.max(0, (aspect - 0.65) / 0.95));
-    direction.set(-0.35 - 0.47 * side, 0.29, 1).normalize();
+    direction.set(-0.38 - 0.62 * side, 0.33, 1).normalize();
     right.crossVectors(camera.up, direction).normalize();
     up.crossVectors(direction, right);
     const ySlope = Math.tan(camera.fov * Math.PI / 360) * 0.86;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
-  slingshot as slingshotLayout, treeLayers, treeTop, treeZ, trunk,
+  slingshot as slingshotLayout, treeLayers, treeScale, treeTop, treeZ, trunk,
 } from './layout.js';
 import { createFraming } from './framing.js';
 
@@ -87,7 +87,7 @@ function canopyGeometry(radius, height, phase) {
     const scallop = Math.cos(angle * 9);
     const strength = (1 - y / height) ** 3 * Math.min(1, Math.hypot(x, z) / radius);
     positions.setXYZ(index, x * (1 + scallop * strength * 0.07),
-      y + scallop * strength * 0.075, z * (1 + scallop * strength * 0.07));
+      y + scallop * strength * 0.075 * treeScale, z * (1 + scallop * strength * 0.07));
   }
   geometry.computeVertexNormals();
   return geometry;
@@ -130,20 +130,20 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
     const points = [];
     for (let step = 0; step <= 48; step += 1) {
       const angle = step / 48 * tau + index * 1.9;
-      const y = 0.39 + 0.09 * Math.sin(3 * angle) + 0.08 * step / 48;
-      const r = radius * (1.01 - y / height) + 0.03;
+      const y = (0.39 + 0.09 * Math.sin(3 * angle) + 0.08 * step / 48) * treeScale;
+      const r = radius * (1.01 - y / height) + 0.065 * treeScale;
       points.push(new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r));
     }
     const garland = new THREE.CatmullRomCurve3(points);
-    mesh(branch, new THREE.TubeGeometry(garland, 64, 0.020, 5, false), cord);
+    mesh(branch, new THREE.TubeGeometry(garland, 64, 0.020 * treeScale, 5, false), cord);
     const lightCount = 19 - index * 4;
     for (let light = 0; light < lightCount; light += 1) {
       const point = garland.getPointAt((light + 0.5) / lightCount);
       const color = (light + index) % bulbs.length;
-      mesh(branch, sphere, bulbs[color], point.x, point.y, point.z).scale.setScalar(0.047);
+      mesh(branch, sphere, bulbs[color], point.x, point.y, point.z).scale.setScalar(0.047 * treeScale);
       const glow = new THREE.Sprite(glows[color]);
       glow.position.copy(point);
-      glow.scale.setScalar(0.43);
+      glow.scale.setScalar(0.43 * treeScale);
       branch.add(glow);
     }
     return branch;
@@ -154,13 +154,15 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
     const ornament = bauble(branchGroup, { ...position, y: position.y - y }, radius,
       baubleMaterials[index % baubleMaterials.length], gold, sphere, index % 3 === 0);
     beam(branchGroup, { ...position, y: position.y - y + radius },
-      { ...anchor, y: anchor.y - y }, 0.012, 0.012, cord);
+      { ...anchor, y: anchor.y - y }, 0.012 * treeScale, 0.012 * treeScale, cord);
     return ornament;
   });
 
-  mesh(tree, starGeometry(), standard(0xffca4e, {
+  const star = mesh(tree, starGeometry(), standard(0xffca4e, {
     roughness: 0.28, emissive: 0xff9719, emissiveIntensity: 0.66,
-  }), treeTop.x, treeTop.y, treeTop.z).rotation.y = -0.35;
+  }), treeTop.x, treeTop.y, treeTop.z);
+  star.rotation.y = -0.35;
+  star.scale.setScalar(treeScale);
   return { tree, branches, decorations };
 }
 
@@ -216,7 +218,7 @@ function buildSlingshot(scene, gold, sphere) {
 function buildClearing(scene, texture, sphere) {
   const ground = mesh(scene, new THREE.PlaneGeometry(150, 150), standard(0xe2edf9), 0, groundY, 0);
   ground.rotation.x = -PI / 2;
-  shadow(scene, texture, 0, treeZ, 8.5, 6.8, 0.68);
+  shadow(scene, texture, 0, treeZ, 8.5 * treeScale, 6.8 * treeScale, 0.68);
   shadow(scene, texture, slingshotLayout.origin.x, slingshotLayout.origin.z, 3.4, 2.6, 0.80);
   for (const { x, z, size } of presents) {
     shadow(scene, texture, x, z, size * 2.8, size * 2.4, 0.53);
@@ -224,8 +226,8 @@ function buildClearing(scene, texture, sphere) {
 
   const drift = standard(0xe2edf9, { roughness: 1 });
   const hills = [
-    [-10, -12, 9, 2.7], [0, -20, 11, 3.8], [13, -18, 12, 4.1],
-    [-8.7, -4.8, 4.8, 0.88], [7.2, -8.6, 5.4, 1.15], [9.5, 2.2, 6.4, 0.69],
+    [-10, treeZ - 8, 9, 2.7], [0, treeZ - 16, 11, 3.8], [13, treeZ - 14, 12, 4.1],
+    [-8.7, treeZ - 0.8, 4.8, 0.88], [8, treeZ - 4.6, 5.4, 1.15], [9.5, 2.2, 6.4, 0.69],
     [-6.8, 3.6, 3.8, 0.26], [4.8, 6.7, 2.6, 0.25],
   ];
   for (const [x, z, width, height] of hills) {
@@ -236,14 +238,14 @@ function buildClearing(scene, texture, sphere) {
   const frost = standard(0xb8cfdf, { flatShading: true });
   const cone = new THREE.ConeGeometry(1, 1, 8);
   const grove = [
-    [-11, -14, 4.8], [-8.4, -12.9, 3.4], [-7.3, -13.9, 5.6], [-4.9, -15.7, 3.8],
-    [-2.4, -16.5, 3.5], [0.3, -16.8, 5.0], [3.3, -15.1, 3.6], [4.9, -12.7, 4.9],
-    [7.4, -13.8, 6.1], [9.5, -10.9, 4.4], [12.4, -13.4, 6.4], [13.7, -9.2, 4.9],
-    [-8.3, -7.8, 2.5], [7.4, -6.8, 3.2], [9.7, -6.1, 3.9],
-    [15, -8.4, 4.1], [17, -12.5, 5.7], [17.2, -6.1, 4.9], [20.3, -9.3, 5.6],
+    [-11, -10, 4.8], [-8.4, -8.9, 3.4], [-7.3, -9.9, 5.6], [-4.9, -11.7, 3.8],
+    [-2.4, -12.5, 3.5], [0.3, -12.8, 5.0], [3.3, -11.1, 3.6], [4.9, -8.7, 4.9],
+    [7.4, -9.8, 6.1], [9.5, -6.9, 4.4], [12.4, -9.4, 6.4], [13.7, -5.2, 4.9],
+    [-8.3, -3.8, 2.5], [7.4, -2.8, 3.2], [9.7, -2.1, 3.9],
+    [15, -4.4, 4.1], [17, -8.5, 5.7], [17.2, -2.1, 4.9], [20.3, -5.3, 5.6],
   ];
   for (const [x, z, height] of grove) {
-    const tree = group(scene, { x, y: groundY, z });
+    const tree = group(scene, { x, y: groundY, z: treeZ + z });
     for (let tier = 0; tier < 3; tier += 1) {
       const radius = height * (0.24 - tier * 0.045);
       const y = height * (0.36 + tier * 0.21);
@@ -292,8 +294,8 @@ export function createScene() {
   const scene = new THREE.Scene();
   const sky = 0xa7b4d4;
   scene.background = new THREE.Color(sky);
-  scene.fog = new THREE.FogExp2(sky, 0.032);
-  const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 85);
+  scene.fog = new THREE.Fog(sky, 15, 53);
+  const camera = new THREE.PerspectiveCamera(31, 1, 0.1, 85);
   scene.add(new THREE.HemisphereLight(0xe4efff, 0xa5aee1, 1.7));
   const key = new THREE.DirectionalLight(0xffe1bd, 2.7);
   key.position.set(-7, 10, 5);

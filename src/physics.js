@@ -12,9 +12,9 @@ export function createRoundPhysics() {
   const tree = new Body({ position: new Vec3(0, 0, treeZ) });
   tree.addShape(new Cylinder(trunk.radius, trunk.radius, trunk.height, 12),
     new Vec3(0, trunk.height / 2, 0));
-  for (const { radius, bottom, height } of treeLayers) {
+  for (const { radius, bottom, height, tipRadius } of treeLayers) {
     // A narrow top keeps the convex collider's top face well defined.
-    tree.addShape(new Cylinder(0.04, radius, height, 12),
+    tree.addShape(new Cylinder(tipRadius, radius, height, 12),
       new Vec3(0, bottom + height / 2, 0));
   }
   world.addBody(tree);

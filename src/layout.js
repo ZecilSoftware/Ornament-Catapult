@@ -1,19 +1,25 @@
 export const projectileRadius = 0.28;
 export const launchOrigin = { x: 0, y: 1.4, z: 4.6 };
-export const testVelocity = { x: 0, y: 2.4, z: -14 };
+export const testVelocity = { x: 0, y: 4.3, z: -14 };
 
-export const treeZ = -4;
-export const trunk = { radius: 0.3, height: 1.3 };
+export const treeZ = -7;
+export const treeScale = 1.5;
+export const trunk = { radius: 0.3 * treeScale, height: 1.3 * treeScale };
 export const treeLayers = [
   { radius: 1.8, bottom: 0.65, height: 2.55 },
   { radius: 1.38, bottom: 1.75, height: 2.4 },
   { radius: 0.94, bottom: 2.9, height: 2.05 },
-];
+].map(({ radius, bottom, height }) => ({
+  radius: radius * treeScale,
+  bottom: bottom * treeScale,
+  height: height * treeScale,
+  tipRadius: 0.04 * treeScale,
+}));
 
 export const groundY = 0;
 export const treeTop = {
   x: 0,
-  y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23,
+  y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23 * treeScale,
   z: 0,
 };
 
@@ -21,14 +27,14 @@ export const treeTop = {
 export const decorations = treeLayers.flatMap(({ radius, bottom, height }, branch) =>
   Array.from({ length: 9 - branch * 2 }, (_, index) => {
     const angle = index * 2 * Math.PI / (9 - branch * 2) + branch * 0.88 + 0.25;
-    const lift = 0.12 + (index % 3) * 0.12;
-    const size = 0.14 + (index % 3) * 0.022;
+    const lift = (0.12 + (index % 3) * 0.12) * treeScale;
+    const size = (0.14 + (index % 3) * 0.022) * treeScale;
     const distance = radius * (1 - lift / height) + size * 0.45;
     const position = { x: Math.sin(angle) * distance, y: bottom + lift, z: Math.cos(angle) * distance };
     const anchor = {
-      x: Math.sin(angle) * (distance - 0.23),
-      y: position.y + size + 0.09,
-      z: Math.cos(angle) * (distance - 0.23),
+      x: Math.sin(angle) * (distance - 0.23 * treeScale),
+      y: position.y + size + 0.09 * treeScale,
+      z: Math.cos(angle) * (distance - 0.23 * treeScale),
     };
     return { branch, position, anchor, radius: size };
   }));
@@ -40,9 +46,9 @@ export const slingshot = {
 };
 
 export const presents = [
-  { x: -1.48, z: treeZ + 1.04, size: 0.70, angle: -0.32 },
-  { x: -0.91, z: treeZ + 1.63, size: 0.46, angle: 0.35 },
-  { x: 0.66, z: treeZ + 1.60, size: 0.56, angle: 0.22 },
-  { x: 1.48, z: treeZ + 0.95, size: 0.89, angle: -0.22 },
-  { x: 1.70, z: treeZ + 0.10, size: 0.48, angle: 0.49 },
-];
+  { x: -1.48, z: 1.04, size: 0.70, angle: -0.32 },
+  { x: -0.91, z: 1.63, size: 0.46, angle: 0.35 },
+  { x: 0.66, z: 1.60, size: 0.56, angle: 0.22 },
+  { x: 1.48, z: 0.95, size: 0.89, angle: -0.22 },
+  { x: 1.70, z: 0.10, size: 0.48, angle: 0.49 },
+].map(({ x, z, ...gift }) => ({ ...gift, x: x * treeScale, z: treeZ + z * treeScale }));
