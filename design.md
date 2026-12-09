@@ -21,3 +21,9 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 Keep a preset launch available to keyboard players through the same launch path as drag input. Keep reset keyboard accessible, communicate state in text, and respect reduced-motion preferences when adding camera effects.
 
 ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 drag input, ZEC-340 scoring and round UI, and ZEC-341 impact effects. The playable slice is ready for demo verification when a player can fire on mouse or touch, cause a visible chain reaction, read the result, and start fresh without reloading.
+
+## ZEC-346 launcher ornaments
+
+The launcher loads one of six equally likely ornaments when the playfield starts and whenever the player resets. The shapes are a round bauble, a faceted globe, a diamond, a wreath, a cube, and a drop. Consecutive rounds can draw the same ornament. Each shape uses the same shot physics so a familiar pull behaves consistently.
+
+Grab the loaded ornament and pull it back. The ornament follows the pull and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.

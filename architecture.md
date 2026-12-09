@@ -19,9 +19,15 @@ Both libraries use Y up, X across the launch lane, and negative Z downrange. Dis
 - `runtime.launch({ velocity: { x, y, z } })` accepts a finite, nonzero world-space velocity once per round and returns whether the shot was accepted. Input maps pull direction and strength to that vector. The test button uses the shared preset from `layout.js`.
 - `runtime.onImpact(handler)` returns an unsubscribe function. Each impact has `{ source, target, point: { x, y, z }, speed }`, with role strings, a world-space contact point, and the absolute closing speed at the contact in units per second. The scaffold emits the first projectile-to-tree contact per round. The physics factory queues data during stepping, and the runtime dispatches it after stepping so consumers can safely update game state.
 - `onRoundState(state)` receives `ready`, `in-flight`, `hit`, or `missed`. A shot that leaves the arena or times out before hitting the tree becomes a miss. The simulation can continue after the first hit.
-- `runtime.reset()` replaces the round world and restores the ready projectile and UI. The scene, renderer, and impact subscribers persist. Downstream reset work should clear score, pending aim, and transient effects here, and rebuild bodies and constraints through the physics factory.
+- `runtime.reset()` cancels active aim, replaces the round world, chooses the loaded ornament, and restores the ready projectile and UI. The scene, renderer, and impact subscribers persist. Downstream reset work should clear score and transient effects here, and rebuild bodies and constraints through the physics factory.
 - `runtime.dispose()` stops frame and resize work, drops round and subscriber references, and disposes scene and renderer resources. It can run inside an impact subscriber. The active frame exits before rendering or requesting another frame. The page entry point owns and removes the button bindings on module disposal.
 
-## Lifecycle regression check
+## Launcher ornament lifecycle
 
-After `npm ci`, install headless Chromium with `npx playwright-core install chromium --only-shell` and run `npm test`. The test fires the preset shot, disposes the runtime from the impact subscriber, and checks that the canvas was removed and zero animation frames remain pending.
+`src/scene.js` builds a persistent projectile group with six meshes and a shared cap. The runtime calls `loadOrnament()` once per reset, including initialization, to select one mesh. All meshes stay attached so the runtime disposes their resources with the scene. `src/physics.js` uses the shared radius and mass for all variants.
+
+`src/aim.js` captures one pointer on the ready ornament and projects its motion onto the horizontal plane through the launcher. It clamps the pull distance and converts the pull to world-space velocity. While aiming, the runtime moves the projectile group and the bands. Release adds the round body at the pulled position and the runtime then follows its transforms with the same group. The preset path supplies the launcher origin. Cancellation, reset, and disposal release pointer capture.
+
+## Browser regression checks
+
+After `npm ci`, install headless Chromium with `npx playwright-core install chromium --only-shell` and run `npm test`. The checks cover ornament selection, mouse and touch aiming, release, cancellation, reset, and preset launch. The lifecycle check disposes the runtime from an impact subscriber and confirms the canvas was removed and zero animation frames remain pending.
