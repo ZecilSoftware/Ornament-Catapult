@@ -14,10 +14,13 @@ export function createFraming(subjects) {
   return function frame(camera, aspect) {
     // Turn toward the lane on narrow screens so the foreground takes less horizontal space.
     const side = Math.min(1, Math.max(0, (aspect - 0.65) / 0.95));
-    direction.set(-0.38 - 0.62 * side, 0.33, 1).normalize();
+    const landscape = Math.min(1, Math.max(0, (aspect - 1.35) / 0.4));
+    direction.set(-0.38 - 0.62 * side, 0.33 - 0.07 * landscape, 1)
+      .normalize();
     right.crossVectors(camera.up, direction).normalize();
     up.crossVectors(direction, right);
-    const ySlope = Math.tan(camera.fov * Math.PI / 360) * 0.86;
+    const padding = 0.86;
+    const ySlope = Math.tan(camera.fov * Math.PI / 360) * padding;
     const xSlope = ySlope * aspect;
 
     // Each corner contributes a limit for the four sides of the padded viewing frustum.
@@ -36,11 +39,21 @@ export function createFraming(subjects) {
     }
 
     const distance = Math.max((left + rightEdge) / 2, (bottom + top) / 2);
-    center.copy(right).multiplyScalar((rightEdge - left) * xSlope / 2)
+    const centeredX = (rightEdge - left) * xSlope / 2;
+    center.copy(right).multiplyScalar(centeredX)
       .addScaledVector(up, (top - bottom) * ySlope / 2);
     camera.aspect = aspect;
     camera.position.copy(center).addScaledVector(direction, distance);
     camera.lookAt(center);
+
+    // Use spare width to shift the image without swinging the camera around the launcher.
+    const horizontalSlope = xSlope / padding;
+    let projectedRight = -Infinity;
+    for (const point of corners) {
+      const depth = distance - point.dot(direction);
+      projectedRight = Math.max(projectedRight, (point.dot(right) - centeredX) / (depth * horizontalSlope));
+    }
+    camera.filmOffset = (projectedRight - padding) * landscape * horizontalSlope * camera.getFilmWidth();
     camera.updateProjectionMatrix();
   };
 }

@@ -90,3 +90,22 @@ button:disabled {
     padding-inline: 0.9rem;
   }
 }
+
+@media (orientation: landscape) and (max-height: 32rem) {
+  main {
+    padding-block: 1rem;
+  }
+
+  h1 {
+    margin-bottom: 0.45em;
+    font-size: clamp(1.5rem, 6vh, 2rem);
+  }
+
+  #viewport {
+    height: clamp(10rem, calc(100svh - 8rem), 26rem);
+  }
+
+  .controls {
+    margin-top: 0.65rem;
+  }
+}
