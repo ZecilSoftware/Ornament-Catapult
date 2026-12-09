@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Box3, Vector3 } from 'three';
+import { treeTop } from '../src/layout.js';
 import { createScene } from '../src/scene.js';
 
 function projectBounds({ min, max }, camera) {
@@ -25,12 +26,14 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
     }
 
     const slingshotBounds = readyBounds[1];
-    for (const [width, height] of [[1150, 558], [774, 262]]) {
+    for (const [width, height, minTreeX] of [[1150, 558, 0.30], [774, 262, 0.46]]) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
       const rightEdge = Math.max(...projectBounds(slingshotBounds, camera).map(({ x }) => x));
       assert.ok(rightEdge >= 0.83 && rightEdge <= 0.87,
         `Slingshot should sit near the right edge with a margin at ${width} × ${height}`);
+      const topper = tree.localToWorld(new Vector3().copy(treeTop)).project(camera);
+      assert.ok(topper.x >= minTreeX, `Tree should sit right of center at ${width} × ${height}`);
     }
   } finally {
     playfield.dispose();

@@ -15,7 +15,9 @@ export function createFraming(subjects) {
     // Turn toward the lane on narrow screens so the foreground takes less horizontal space.
     const side = Math.min(1, Math.max(0, (aspect - 0.65) / 0.95));
     const landscape = Math.min(1, Math.max(0, (aspect - 1.35) / 0.4));
-    direction.set(-0.38 - 0.62 * side, 0.33 - 0.07 * landscape, 1)
+    // Look farther down the lane on wide screens to bring the tree toward the launcher in projection.
+    const sideOffset = 0.38 + 0.62 * side - 0.52 * landscape;
+    direction.set(-sideOffset, 0.33 - 0.07 * landscape, 1)
       .normalize();
     right.crossVectors(camera.up, direction).normalize();
     up.crossVectors(direction, right);
