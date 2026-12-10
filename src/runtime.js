@@ -16,6 +16,7 @@ export function createRuntime({ viewport, onRoundState }) {
 
   const playfield = createScene();
   const { scene, camera, tree, branches, decorations, gifts, projectile, loadOrnament, moveBands } = playfield;
+  const { impactEffects } = playfield;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
   let round;
@@ -90,6 +91,8 @@ export function createRuntime({ viewport, onRoundState }) {
 
   function dispatchImpacts(activeRound, impacts) {
     for (const impact of impacts) {
+      if (round !== activeRound) return;
+      impactEffects.emit(impact, reduceMotion.matches);
       for (const handler of impactHandlers) {
         if (round !== activeRound) return;
         handler(impact);
@@ -100,6 +103,7 @@ export function createRuntime({ viewport, onRoundState }) {
   function reset() {
     if (disposed) return;
     aim.clear();
+    impactEffects.clear();
     scene.add(projectile);
     round = createRoundPhysics();
     shotTime = 0;
@@ -125,6 +129,7 @@ export function createRuntime({ viewport, onRoundState }) {
   function frame(now) {
     const elapsed = previousFrame === undefined ? 0 : Math.min((now - previousFrame) / 1000, 0.08);
     previousFrame = now;
+    impactEffects.update(elapsed, reduceMotion.matches);
     if (elapsed > 0 && (state === 'in-flight' || (state === 'hit' && reactionTime < 5))) {
       const activeRound = round;
       const impact = round.step(elapsed);
@@ -149,7 +154,7 @@ export function createRuntime({ viewport, onRoundState }) {
 
     if (disposed) return;
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
-    renderer.render(scene, camera);
+    renderer.render(scene, impactEffects.getCamera());
     frameId = requestAnimationFrame(frame);
   }
 

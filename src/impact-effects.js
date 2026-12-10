@@ -1,0 +1,110 @@
+import {
+  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, MathUtils, Points, PointsMaterial,
+} from 'three';
+
+const burstCount = 12;
+const maxSparks = 32;
+const strongHitSpeed = 10;
+const shakeDuration = 0.23;
+const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+const sparkColors = [0xffb428, 0xff7238, 0xffdf75, 0xfff5d6].map((color) => new Color(color));
+
+export function createImpactEffects(scene, camera, texture) {
+  const renderCamera = camera.clone();
+  const bursts = Array.from({ length: burstCount }, () => {
+    const positions = new BufferAttribute(new Float32Array(maxSparks * 3), 3).setUsage(DynamicDrawUsage);
+    const colors = new BufferAttribute(new Float32Array(maxSparks * 3), 3);
+    for (let index = 0; index < maxSparks; index += 1) {
+      const { r, g, b } = sparkColors[index % sparkColors.length];
+      colors.setXYZ(index, r, g, b);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', positions);
+    geometry.setAttribute('color', colors);
+    const material = new PointsMaterial({
+      map: texture, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: false,
+    });
+    const points = new Points(geometry, material);
+    points.name = 'impact-sparks';
+    points.visible = false;
+    points.frustumCulled = false;
+    scene.add(points);
+    return { points, positions, velocities: new Float32Array(maxSparks * 3), age: 0, duration: 0 };
+  });
+  let nextBurst = 0;
+  let shakeTime = 0;
+  let shakeStrength = 0;
+
+  return {
+    emit({ point, speed }, reducedMotion) {
+      const strength = MathUtils.clamp(speed / 17, 0, 1);
+      const count = Math.round(MathUtils.lerp(9, maxSparks, strength));
+      const burst = bursts[nextBurst];
+      nextBurst = (nextBurst + 1) % bursts.length;
+      const { points, positions, velocities } = burst;
+      burst.age = 0;
+      burst.duration = MathUtils.lerp(0.24, 0.52, strength);
+      points.position.copy(point);
+      points.geometry.setDrawRange(0, count);
+      points.material.size = MathUtils.lerp(0.34, 0.58, strength);
+      points.material.opacity = 1;
+      points.visible = true;
+
+      for (let index = 0; index < count; index += 1) {
+        const offset = index * 3;
+        const angle = index * goldenAngle + nextBurst * 0.7;
+        const spread = (0.85 + (index % 7) * 0.28) * (0.65 + strength);
+        velocities[offset] = Math.cos(angle) * spread;
+        velocities[offset + 1] = (0.45 + (index % 5) * 0.52) * (0.65 + strength);
+        velocities[offset + 2] = Math.sin(angle) * spread;
+        positions.setXYZ(index, velocities[offset] * 0.06, velocities[offset + 1] * 0.06,
+          velocities[offset + 2] * 0.06);
+      }
+      positions.needsUpdate = true;
+
+      if (speed >= strongHitSpeed && !reducedMotion) {
+        shakeTime = shakeDuration;
+        shakeStrength = strength;
+      }
+    },
+    update(elapsed, reducedMotion) {
+      shakeTime = reducedMotion ? 0 : Math.max(0, shakeTime - elapsed);
+      for (const burst of bursts) {
+        const { points, positions, velocities, duration } = burst;
+        if (!points.visible) continue;
+        burst.age += elapsed;
+        if (burst.age >= duration) {
+          points.visible = false;
+          continue;
+        }
+        const travel = burst.age + 0.06;
+        const drop = 3 * burst.age ** 2;
+        for (let index = 0; index < points.geometry.drawRange.count; index += 1) {
+          const offset = index * 3;
+          positions.setXYZ(index, velocities[offset] * travel,
+            velocities[offset + 1] * travel - drop, velocities[offset + 2] * travel);
+        }
+        positions.needsUpdate = true;
+        points.material.opacity = (1 - burst.age / duration) ** 1.4;
+      }
+    },
+    getCamera() {
+      if (shakeTime === 0) return camera;
+
+      renderCamera.copy(camera);
+      const phase = (shakeDuration - shakeTime) * 64;
+      const amplitude = 0.014 * shakeStrength * (shakeTime / shakeDuration) ** 2;
+      // Shift the rendered image in clip space to bound movement in any viewport.
+      const projection = renderCamera.projectionMatrix;
+      projection.elements[8] += Math.cos(phase) * amplitude;
+      projection.elements[9] += Math.sin(phase * 1.3) * amplitude * 0.6;
+      renderCamera.projectionMatrixInverse.copy(projection).invert();
+      return renderCamera;
+    },
+    clear() {
+      nextBurst = 0;
+      shakeTime = 0;
+      for (const { points } of bursts) points.visible = false;
+    },
+  };
+}

@@ -196,12 +196,13 @@ const renderProbe = {
     if (id !== '/ornament-render-probe.js') return;
     return `
       import { World } from 'cannon-es';
-      import { Scene, Vector3 } from 'three';
+      import { PerspectiveCamera, Scene, Vector3 } from 'three';
       import { projectileRadius, slingshot, treeStar, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
       window.ornamentHits = [];
       let attachedShotCount = 0;
+      const framedCamera = new PerspectiveCamera();
       const addBody = World.prototype.addBody;
       World.prototype.addBody = function (body) {
         const result = addBody.call(this, body);
@@ -265,6 +266,9 @@ const renderProbe = {
         const gift = scene.getObjectByName('present-0');
         const decorations = fallingBauble.parent.children.filter(({ name }) => name.startsWith('tree-decoration-'));
         const position = new Vector3();
+        framedCamera.copy(camera).updateProjectionMatrix();
+        const projectionShift = Math.hypot(...[8, 9].map((index) =>
+          camera.projectionMatrix.elements[index] - framedCamera.projectionMatrix.elements[index]));
         window.ornamentFrame = {
           readyPoint,
           gentlePullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag * 0.25 },
@@ -284,6 +288,9 @@ const renderProbe = {
           decorationPositions: decorations.map((ornament) => ornament.getWorldPosition(position).toArray()),
           hangerVisible: fallingBauble.getObjectByName('hanger').visible,
           giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
+          projectionShift,
+          sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
+            .map(({ position, geometry }) => ({ point: position.toArray(), count: geometry.drawRange.count })),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
         };
@@ -497,6 +504,94 @@ test('the preset holds every bauble still until impact, then tips a present and 
     assert.equal(result.replay.parentTilt, result.hit.parentTilt);
     assert.deepEqual(result.replay.worldPosition, result.hit.worldPosition);
   }, [renderProbe]);
+});
+
+test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {
+  const views = [
+    { width: 1000, height: 800, reducedMotion: 'no-preference' },
+    { width: 320, height: 640, reducedMotion: 'reduce' },
+  ];
+  for (const { width, height, reducedMotion } of views) {
+    await t.test(`${width} × ${height}, ${reducedMotion}`, async () => {
+      await withBrowserPage(async (page, url) => {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ reducedMotion });
+        await page.addInitScript(() => {
+          let callback;
+          let frame = 0;
+          window.requestAnimationFrame = (next) => { callback = next; };
+          window.advanceFrame = () => callback(frame++ * 1000 / 60);
+        });
+        await page.goto(url);
+        await page.evaluate(async () => {
+          await import('/ornament-render-probe.js');
+          window.advanceFrame();
+        });
+
+        const launch = page.getByRole('button', { name: 'Test launch' });
+        const ready = await page.evaluate(() => window.ornamentFrame);
+        const button = await launch.boundingBox();
+        if (reducedMotion === 'reduce') {
+          await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+        } else {
+          await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+        }
+
+        const { hit, preHitBursts, settled, secondaryBursts, expired } = await page.evaluate(() => {
+          let preHitBursts = 0;
+          const status = document.querySelector('#round-status');
+          for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
+            window.advanceFrame();
+            if (status.textContent === 'In flight') preHitBursts += window.ornamentFrame.sparkBursts.length;
+          }
+          const hit = window.ornamentFrame;
+          for (let frame = 0; frame < 15; frame += 1) window.advanceFrame();
+          const settled = window.ornamentFrame;
+          const secondaryBursts = [];
+          for (let frame = 0; frame < 120; frame += 1) {
+            window.advanceFrame();
+            secondaryBursts.push(...window.ornamentFrame.sparkBursts);
+          }
+          return { hit, preHitBursts, settled, secondaryBursts, expired: window.ornamentFrame };
+        });
+
+        assert.equal(ready.sparkBursts.length, 0);
+        assert.equal(preHitBursts, 0);
+        assert.equal(hit.sparkBursts.length, 1);
+        const primary = hit.sparkBursts[0];
+        assert.ok(Math.hypot(...primary.point.map((value, axis) => value - hit.worldPosition[axis])) < 0.35);
+        assert.ok(secondaryBursts.some(({ count, point }) => count < primary.count && Math.abs(point[1]) < 0.01));
+        if (reducedMotion === 'reduce') assert.equal(hit.projectionShift, 0);
+        else assert.ok(hit.projectionShift > 0 && hit.projectionShift <= 0.02);
+        assert.equal(settled.projectionShift, 0);
+        assert.equal(expired.sparkBursts.length, 0);
+
+        await page.evaluate(() => {
+          document.querySelector('#reset').click();
+          document.querySelector('#launch').click();
+          const status = document.querySelector('#round-status');
+          for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) window.advanceFrame();
+        });
+        assert.equal(await page.evaluate(() => window.ornamentFrame.sparkBursts.length), 1);
+        if (reducedMotion === 'no-preference') {
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          const muted = await page.evaluate(() => {
+            window.advanceFrame();
+            return window.ornamentFrame;
+          });
+          assert.equal(muted.projectionShift, 0);
+          assert.equal(muted.sparkBursts.length, 1);
+        }
+        const reset = await page.evaluate(() => {
+          document.querySelector('#reset').click();
+          window.advanceFrame();
+          return window.ornamentFrame;
+        });
+        assert.equal(reset.sparkBursts.length, 0);
+        assert.equal(reset.projectionShift, 0);
+      }, [renderProbe]);
+    });
+  }
 });
 
 test('all 20 random draws load one model and keep it through drag and flight', async () => {
