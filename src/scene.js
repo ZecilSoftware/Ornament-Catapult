@@ -4,6 +4,7 @@ import {
   slingshot as slingshotLayout, treeLayers, treeScale, treeTop, treeZ, trunk,
 } from './layout.js';
 import { createFraming } from './framing.js';
+import { createLauncherOrnaments } from './ornaments.js';
 
 const { PI } = Math;
 const tau = 2 * PI;
@@ -197,7 +198,8 @@ function buildSlingshot(scene, gold, sphere) {
     .scale.z = 0.72;
   mesh(support, new THREE.CylinderGeometry(0.89, 0.92, 0.036, 32), gold, 0, 0.252, -0.05)
     .scale.z = 0.72;
-  for (const anchor of slingshotLayout.anchors) {
+  const bandGeometry = new THREE.CylinderGeometry(0.048, 0.047, 1, 12);
+  const bands = slingshotLayout.anchors.map((anchor) => {
     const side = Math.sign(anchor.x);
     const elbow = { x: side * 0.54, y: 1.04, z: -0.09 };
     const foot = { x: side * 0.32, y: 0.25, z: 0.04 };
@@ -205,14 +207,28 @@ function buildSlingshot(scene, gold, sphere) {
     beam(support, elbow, anchor, 0.17, 0.15, wood);
     mesh(support, sphere, wood, elbow.x, elbow.y, elbow.z).scale.setScalar(0.17);
     mesh(support, sphere, gold, anchor.x, anchor.y, anchor.z).scale.setScalar(0.165);
-    const rest = {
-      x: launchOrigin.x - support.position.x + side * projectileRadius * 0.64,
-      y: launchOrigin.y - support.position.y - projectileRadius * 0.38,
-      z: launchOrigin.z - support.position.z + projectileRadius * 0.48,
+    return {
+      anchor: new THREE.Vector3().copy(anchor),
+      endOffset: new THREE.Vector3(side * projectileRadius * 0.64, -projectileRadius * 0.38,
+        projectileRadius * 0.48).sub(support.position),
+      mesh: mesh(support, bandGeometry, band),
     };
-    beam(support, rest, anchor, 0.047, 0.048, band);
+  });
+  const end = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+
+  function moveBands(position) {
+    for (const { anchor, endOffset, mesh: strap } of bands) {
+      end.copy(position).add(endOffset);
+      axis.subVectors(anchor, end);
+      strap.position.copy(end).addScaledVector(axis, 0.5);
+      strap.scale.y = axis.length();
+      strap.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, axis.normalize());
+    }
   }
-  return support;
+
+  moveBands(launchOrigin);
+  return { slingshot: support, moveBands };
 }
 
 function buildClearing(scene, texture, sphere) {
@@ -318,13 +334,15 @@ export function createScene() {
   const ground = buildClearing(scene, texture, sphere);
   const { tree, branches, decorations } = buildTree(scene, texture, gold, baubleMaterials, sphere);
   const gifts = buildPresents(scene, gold, box);
-  const slingshot = buildSlingshot(scene, gold, sphere);
-  const projectile = bauble(scene, launchOrigin, projectileRadius, baubleMaterials[0], gold, sphere, true);
+  const { slingshot, moveBands } = buildSlingshot(scene, gold, sphere);
+  const { projectile, loadOrnament } = createLauncherOrnaments();
+  projectile.position.copy(launchOrigin);
+  scene.add(projectile);
   const frameCamera = createFraming([tree, gifts, slingshot, projectile]);
   const updateSnow = buildSnow(scene, texture);
 
   return {
-    scene, camera, projectile, tree, branches, decorations, ground, slingshot,
+    scene, camera, projectile, tree, branches, decorations, ground, slingshot, loadOrnament, moveBands,
     resize(aspect) {
       frameCamera(camera, aspect);
     },
@@ -334,7 +352,8 @@ export function createScene() {
       const materials = new Set();
       scene.traverse(({ geometry, material, isSprite }) => {
         if (geometry && !isSprite) geometries.add(geometry);
-        if (material) materials.add(material);
+        if (Array.isArray(material)) material.forEach((item) => materials.add(item));
+        else if (material) materials.add(material);
       });
       geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((material) => material.dispose());

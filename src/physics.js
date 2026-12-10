@@ -42,7 +42,8 @@ export function createRoundPhysics() {
 
   return {
     projectile,
-    launch({ x, y, z }) {
+    launch({ x, y, z }, position = launchOrigin) {
+      projectile.position.copy(position);
       projectile.velocity.set(x, y, z);
       world.addBody(projectile);
     },

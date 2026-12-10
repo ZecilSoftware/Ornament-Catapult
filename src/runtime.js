@@ -1,4 +1,6 @@
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
+import { bindAim } from './aim.js';
+import { launchOrigin } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
@@ -13,7 +15,7 @@ export function createRuntime({ viewport, onRoundState }) {
   viewport.append(canvas);
 
   const playfield = createScene();
-  const { scene, camera, projectile } = playfield;
+  const { scene, camera, projectile, loadOrnament, moveBands } = playfield;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
   let round;
@@ -23,17 +25,31 @@ export function createRuntime({ viewport, onRoundState }) {
   let frameId;
   let disposed = false;
 
+  const aim = bindAim({
+    canvas,
+    camera,
+    isReady: () => state === 'ready',
+    setAimPosition(position) {
+      projectile.position.copy(position);
+      moveBands(position);
+    },
+    launch,
+  });
+
   function resize() {
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
     if (width === 0 || height === 0) return;
 
     playfield.resize(width / height);
+    camera.updateMatrixWorld();
     renderer.setSize(width, height, false);
+    aim.resize(width, height);
   }
 
   function setState(nextState) {
     state = nextState;
+    aim.setReady(state === 'ready');
     onRoundState(nextState);
   }
 
@@ -43,10 +59,24 @@ export function createRuntime({ viewport, onRoundState }) {
   }
 
   function reset() {
+    if (disposed) return;
+    aim.clear();
     round = createRoundPhysics();
     shotTime = 0;
+    loadOrnament();
     syncProjectile();
     setState('ready');
+  }
+
+  function launch({ x, y, z }, position = launchOrigin) {
+    if (disposed || state !== 'ready' || ![x, y, z].every(Number.isFinite) ||
+        (x === 0 && y === 0 && z === 0)) return false;
+
+    aim.clear();
+    round.launch({ x, y, z }, position);
+    syncProjectile();
+    setState('in-flight');
+    return true;
   }
 
   function frame(now) {
@@ -78,14 +108,8 @@ export function createRuntime({ viewport, onRoundState }) {
   frameId = requestAnimationFrame(frame);
 
   return {
-    launch({ velocity: { x, y, z } }) {
-      if (state !== 'ready' || ![x, y, z].every(Number.isFinite) || (x === 0 && y === 0 && z === 0)) {
-        return false;
-      }
-
-      round.launch({ x, y, z });
-      setState('in-flight');
-      return true;
+    launch({ velocity }) {
+      return launch(velocity);
     },
     onImpact(handler) {
       impactHandlers.add(handler);
@@ -97,6 +121,7 @@ export function createRuntime({ viewport, onRoundState }) {
       disposed = true;
       cancelAnimationFrame(frameId);
       observer.disconnect();
+      aim.dispose();
       impactHandlers.clear();
       round = undefined;
       playfield.dispose();
