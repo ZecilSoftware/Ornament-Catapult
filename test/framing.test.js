@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
-import { launchOrigin, testVelocity, treeZ } from '../src/layout.js';
+import { Raycaster, Vector3 } from 'three';
+import { decorations, launchOrigin, testVelocity, treeZ } from '../src/layout.js';
 import { createScene } from '../src/scene.js';
 
 test('the tree and loaded slingshot fit desktop and touch playfields even after launch', () => {
@@ -78,6 +78,50 @@ test('the rendered slingshot and preset shot face the tree', () => {
     const towardTree = new Vector3(-launchOrigin.x, 0, treeZ - launchOrigin.z).normalize();
     assert.ok(modelForward.distanceTo(towardTree) < 1e-9);
     assert.ok(shotForward.distanceTo(towardTree) < 1e-9);
+  } finally {
+    playfield.dispose();
+  }
+});
+
+test('every resting bauble and its vertical hanger clear the rendered foliage', () => {
+  const playfield = createScene();
+  const { tree, branches } = playfield;
+  const canopies = branches.map((branch) => branch.children.find(({ geometry }) =>
+    geometry?.type === 'LatheGeometry'));
+  const ray = new Raycaster();
+  const outside = new Vector3();
+  const outward = new Vector3();
+  const inward = new Vector3();
+
+  try {
+    tree.updateWorldMatrix(true, true);
+    playfield.decorations.forEach(({ ornament, hanger }, index) => {
+      const { radius, anchor } = decorations[index];
+      const center = ornament.getWorldPosition(new Vector3());
+      const centerRadius = Math.hypot(center.x, center.z - treeZ);
+      outward.set(center.x, 0, center.z - treeZ).normalize();
+      inward.copy(outward).negate();
+      const hangerTip = hanger.localToWorld(new Vector3(0, hanger.geometry.parameters.height / 2, 0));
+      assert.ok(hangerTip.distanceTo({ x: anchor.x, y: anchor.y, z: treeZ + anchor.z }) < 1e-6);
+      assert.ok(Math.hypot(hangerTip.x - center.x, hangerTip.z - center.z) < 1e-6);
+
+      const sections = [-0.75, -0.5, 0, 0.5, 0.75].map((fraction) => ({
+        y: center.y + fraction * radius,
+        width: radius * Math.sqrt(1 - fraction ** 2),
+      }));
+      sections.push(
+        { y: center.y + radius, width: hanger.geometry.parameters.radiusBottom },
+        { y: hangerTip.y, width: hanger.geometry.parameters.radiusTop },
+      );
+      for (const { y, width } of sections) {
+        outside.set(outward.x * 10, y, treeZ + outward.z * 10);
+        ray.set(outside, inward);
+        const [foliage] = ray.intersectObjects(canopies, false);
+        if (foliage) {
+          assert.ok(centerRadius - width > 10 - foliage.distance, `Decoration ${index} clips foliage at y=${y}`);
+        }
+      }
+    });
   } finally {
     playfield.dispose();
   }

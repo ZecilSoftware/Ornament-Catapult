@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
+  canopyProfile, canopyScallop, decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
   slingshot as slingshotLayout, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 import { createFraming } from './framing.js';
@@ -75,10 +75,9 @@ function shadow(parent, map, x, z, width, depth, opacity) {
 }
 
 function canopyGeometry(radius, height, phase) {
-  const geometry = new THREE.LatheGeometry([
-    [0, 0.08], [0.75, 0], [0.98, 0.015], [1, 0.065], [0.84, 0.24], [0.63, 0.49],
-    [0.36, 0.72], [0.12, 0.91], [0, 1],
-  ].map(([r, y]) => new THREE.Vector2(r * radius, y * height)), 54);
+  const geometry = new THREE.LatheGeometry(
+    canopyProfile.map(([r, y]) => new THREE.Vector2(r * radius, y * height)), 54,
+  );
   const positions = geometry.attributes.position;
   for (let index = 0; index < positions.count; index += 1) {
     const x = positions.getX(index);
@@ -87,8 +86,8 @@ function canopyGeometry(radius, height, phase) {
     const angle = Math.atan2(x, z) + phase;
     const scallop = Math.cos(angle * 9);
     const strength = (1 - y / height) ** 3 * Math.min(1, Math.hypot(x, z) / radius);
-    positions.setXYZ(index, x * (1 + scallop * strength * 0.07),
-      y + scallop * strength * 0.075 * treeScale, z * (1 + scallop * strength * 0.07));
+    const radialScale = 1 + scallop * strength * canopyScallop.radius;
+    positions.setXYZ(index, x * radialScale, y + scallop * strength * canopyScallop.height, z * radialScale);
   }
   geometry.computeVertexNormals();
   return geometry;
@@ -117,7 +116,8 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
   const tree = group(scene, { z: treeZ });
   mesh(tree, new THREE.CylinderGeometry(trunk.radius, trunk.radius * 1.18, trunk.height, 16),
     standard(0x633529), 0, trunk.height / 2, 0);
-  const greens = [0x0b5a4e, 0x0c6955, 0x14785c];
+  const foliageMaterials = [0x0b5a4e, 0x0c6955, 0x14785c].map((color) =>
+    standard(color, { roughness: 0.72 }));
   const cord = standard(0xb48035, { roughness: 0.4 });
   const warmLights = [0xffd896, 0xff8259, 0xffb959];
   const bulbs = warmLights.map((color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }));
@@ -129,7 +129,7 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
   const branches = treeLayers.map(({ radius, bottom, height }, index) => {
     const branch = group(tree, { y: bottom });
     branch.name = `tree-branch-${index}`;
-    mesh(branch, canopyGeometry(radius, height, index * 0.13), standard(greens[index], { roughness: 0.72 }));
+    mesh(branch, canopyGeometry(radius, height, index * 0.13), foliageMaterials[index]);
     const points = [];
     for (let step = 0; step <= 48; step += 1) {
       const angle = step / 48 * tau + index * 1.9;
@@ -151,7 +151,14 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
     }
     return branch;
   });
-  const decorations = decorationLayout.map(({ position, anchor, radius }, index) => {
+  const decorations = decorationLayout.map(({ branch, position, anchor, radius }, index) => {
+    const tier = treeLayers[branch];
+    const anchorHeight = anchor.y - tier.bottom;
+    const rootDistance = tier.radius * (1 - anchorHeight / tier.height) * 0.9;
+    const rootScale = rootDistance / Math.hypot(anchor.x, anchor.z);
+    beam(branches[branch],
+      { x: anchor.x * rootScale, y: anchorHeight, z: anchor.z * rootScale },
+      { ...anchor, y: anchorHeight }, 0.044 * treeScale, 0.02 * treeScale, foliageMaterials[branch]);
     const ornament = bauble(tree, position, radius,
       baubleMaterials[index % baubleMaterials.length], gold, sphere, index % 3 === 0);
     ornament.name = `tree-decoration-${index}`;

@@ -24,6 +24,34 @@ export const treeLayers = [
   tipRadius: 0.04 * treeScale,
 }));
 
+// Each point is [radius fraction, height fraction] from the underside to the tip.
+export const canopyProfile = [
+  [0, 0.08], [0.75, 0], [0.98, 0.015], [1, 0.065], [0.84, 0.24], [0.63, 0.49],
+  [0.36, 0.72], [0.12, 0.91], [0, 1],
+];
+export const canopyScallop = { radius: 0.07, height: 0.075 * treeScale };
+
+function foliageRadiusInBand(minY, maxY) {
+  return Math.max(...treeLayers.map(({ bottom, height, radius }) => {
+    const low = Math.max(0, (minY - bottom - canopyScallop.height) / height);
+    const high = Math.min(1, (maxY - bottom + canopyScallop.height) / height);
+    if (low > high) return 0;
+
+    let widest = 0;
+    // The first point closes the underside. The rest define the outer profile.
+    for (let index = 2; index < canopyProfile.length; index += 1) {
+      const [startRadius, start] = canopyProfile[index - 1];
+      const [endRadius, end] = canopyProfile[index];
+      const first = Math.max(low, start);
+      const last = Math.min(high, end);
+      if (first > last) continue;
+      const slope = (endRadius - startRadius) / (end - start);
+      widest = Math.max(widest, startRadius + (first - start) * slope, startRadius + (last - start) * slope);
+    }
+    return widest * radius * (1 + canopyScallop.radius * (1 - low) ** 3);
+  }));
+}
+
 export const groundY = 0;
 export const treeStar = {
   position: { x: 0, y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23 * treeScale, z: 0 },
@@ -36,18 +64,16 @@ export const treeStar = {
 };
 
 // Decoration positions and hanger anchors are local to the tree root.
-export const decorations = treeLayers.flatMap(({ radius, bottom, height }, branch) =>
+export const decorations = treeLayers.flatMap(({ bottom }, branch) =>
   Array.from({ length: 9 - branch * 2 }, (_, index) => {
     const angle = index * 2 * Math.PI / (9 - branch * 2) + branch * 0.88 + 0.25;
     const lift = (0.12 + (index % 3) * 0.12) * treeScale;
     const size = (0.14 + (index % 3) * 0.022) * treeScale;
-    const distance = radius * (1 - lift / height) + size * 0.45;
-    const position = { x: Math.sin(angle) * distance, y: bottom + lift, z: Math.cos(angle) * distance };
-    const anchor = {
-      x: Math.sin(angle) * (distance - 0.23 * treeScale),
-      y: position.y + size + 0.09 * treeScale,
-      z: Math.cos(angle) * (distance - 0.23 * treeScale),
-    };
+    const y = bottom + lift;
+    const anchorY = y + size + 0.09 * treeScale;
+    const distance = foliageRadiusInBand(y - size, anchorY) + size + 0.02 * treeScale;
+    const position = { x: Math.sin(angle) * distance, y, z: Math.cos(angle) * distance };
+    const anchor = { ...position, y: anchorY };
     return { branch, position, anchor, radius: size };
   }));
 
@@ -63,7 +89,7 @@ export const slingshot = {
 };
 
 export const presents = [
-  { x: -1.48, z: 1.04, size: 0.70, angle: -0.32 },
+  { x: -1.43, z: 1.04, size: 0.70, angle: -0.32 },
   { x: -0.91, z: 1.63, size: 0.46, angle: 0.35 },
   { x: 0.66, z: 1.60, size: 0.56, angle: 0.22 },
   { x: 1.48, z: 0.95, size: 0.89, angle: -0.22 },
