@@ -97,6 +97,8 @@ export function createFraming(subjects) {
     // shift as the playfield gets shorter to preserve room below the ornament.
     const portraitDrop = 0.05 * Math.min(1, Math.max(0, (0.73 - aspect) / 0.16));
     const landscapeLift = 0.035 * landscape;
-    camera.setViewOffset(aspect, 1, 0, landscapeLift - portraitDrop, aspect, 1);
+    // The wider bauble display shifts the fitted subjects right in tall playfields.
+    const portraitShift = portraitDrop * 0.25;
+    camera.setViewOffset(aspect, 1, aspect * portraitShift, landscapeLift - portraitDrop, aspect, 1);
   };
 }
