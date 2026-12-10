@@ -63,7 +63,7 @@ export function createRuntime({ viewport, onRoundState }) {
     const part = branchIndex === null ? tree : branches[branchIndex];
     part.attach(projectile);
     const direction = Math.atan2(point.x - tree.position.x, point.z - tree.position.z);
-    const strength = Math.min(speed * 0.015, 0.25);
+    const strength = Math.min(0.09 + speed * 0.01, 0.25);
     treeReaction = {
       part,
       elapsed: 0,
