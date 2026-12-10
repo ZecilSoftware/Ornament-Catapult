@@ -199,6 +199,8 @@ const renderProbe = {
             velocity: body.velocity.clone(),
             speed: body.velocity.length(),
             grounded: false,
+            get verticalSpeed() { return body.velocity.y; },
+            get active() { return body.world !== null; },
           };
           body.addEventListener('collide', ({ body: target }) => {
             if (target.shapes[0] instanceof Plane) shot.grounded = true;
@@ -561,6 +563,65 @@ test('first snow contact reloads while the missed ornament remains in play', asy
     assert.notEqual(result.afterContact.models[0].uuid, ready.models[0].uuid);
     assert.equal(result.secondShotCount, 2);
     assert.equal(result.firedDuringSecond, 1);
+  }, [renderProbe]);
+});
+
+test('a shot reloads on its first bounce one step after an older grounded shot expires', async () => {
+  await withBrowserPage(async (page, url) => {
+    const testUrl = new URL('runtime-test', url).href;
+    await page.route(testUrl, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><div id="viewport" style="width: 400px; height: 300px"></div>',
+    }));
+    await page.goto(testUrl);
+
+    const result = await page.evaluate(async () => {
+      const { createRuntime } = await import('/src/runtime.js');
+      await import('/ornament-render-probe.js');
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      const advance = () => callback(frame++ * 1000 / 60);
+      const states = [];
+      const runtime = createRuntime({
+        viewport: document.querySelector('#viewport'),
+        onRoundState: (state) => states.push(state),
+      });
+      const velocity = { x: 0, y: -5, z: 0 };
+      advance();
+      const firstLaunch = runtime.launch({ velocity });
+
+      // This velocity reaches the snow in 24 steps. Start the second shot
+      // after step 217 so it lands at 241, just after the first expires at 240.
+      while (frame <= 217) advance();
+      const secondLaunch = runtime.launch({ velocity });
+      const [older, newer] = window.ornamentShots;
+      const olderWasGrounded = older.grounded && older.active;
+      while (frame <= 239) advance();
+      const olderWasActive = older.active;
+      advance();
+      const beforeBounce = {
+        olderExpired: !older.active,
+        descending: newer.verticalSpeed < 0,
+        state: states.at(-1),
+      };
+      advance();
+      const afterBounce = {
+        bounced: newer.verticalSpeed > 0,
+        state: states.at(-1),
+        firedCount: window.ornamentFrame.firedCount,
+      };
+      runtime.dispose();
+      return { firstLaunch, secondLaunch, olderWasGrounded, olderWasActive, beforeBounce, afterBounce, states };
+    });
+
+    assert.ok(result.firstLaunch && result.secondLaunch);
+    assert.ok(result.olderWasGrounded && result.olderWasActive);
+    assert.deepEqual(result.beforeBounce, { olderExpired: true, descending: true, state: 'in-flight' });
+    assert.ok(result.afterBounce.bounced);
+    assert.equal(result.afterBounce.state, 'missed');
+    assert.equal(result.afterBounce.firedCount, 1);
+    assert.deepEqual(result.states, ['ready', 'in-flight', 'missed', 'in-flight', 'missed']);
   }, [renderProbe]);
 });
 

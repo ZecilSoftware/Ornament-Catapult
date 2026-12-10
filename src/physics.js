@@ -1,4 +1,6 @@
-import { Body, Box, Cylinder, Plane, PointToPointConstraint, Quaternion, Sphere, Vec3, World } from 'cannon-es';
+import {
+  Body, Box, Cylinder, ObjectCollisionMatrix, Plane, PointToPointConstraint, Quaternion, Sphere, Vec3, World,
+} from 'cannon-es';
 import {
   decorations, groundY, launchOrigin, presents, projectileRadius, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
@@ -20,6 +22,9 @@ function contactPoint(body, contact) {
 
 export function createRoundPhysics() {
   const world = new World({ gravity: new Vec3(0, -9.81, 0) });
+  // The world swaps these each step. Use body IDs so removing a shot preserves other contacts.
+  world.collisionMatrix = new ObjectCollisionMatrix();
+  world.collisionMatrixPrevious = new ObjectCollisionMatrix();
   world.solver.iterations = 16;
   world.defaultContactMaterial.restitution = 0.24;
 
