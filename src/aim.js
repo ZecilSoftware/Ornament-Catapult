@@ -1,5 +1,5 @@
 import { Raycaster, Sphere, Vector2, Vector3 } from 'three';
-import { launchOrigin, projectileRadius, testVelocity } from './layout.js';
+import { launchForward, launchOrigin, launchSpeed, projectileRadius, testVelocity } from './layout.js';
 
 const maxPull = 0.85;
 const minPull = 0.09;
@@ -16,6 +16,8 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   const raycaster = new Raycaster();
   const pointer = new Vector2();
   const anchor = new Vector2();
+  const backward = new Vector3(-launchForward.x, 0, -launchForward.z);
+  const right = new Vector3(-launchForward.z, 0, launchForward.x);
   const pull = new Vector3();
   const aimPosition = new Vector3();
   let pointerId;
@@ -47,11 +49,9 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
 
   function move(event) {
     if (event.pointerId !== pointerId) return;
-    pull.set(
-      (event.clientX - anchor.x) * pullPerPixel * 0.45,
-      0,
-      Math.max(0, event.clientY - anchor.y) * pullPerPixel,
-    );
+    const lateral = (event.clientX - anchor.x) * pullPerPixel * 0.45;
+    const draw = Math.max(0, event.clientY - anchor.y) * pullPerPixel;
+    pull.copy(backward).multiplyScalar(draw).addScaledVector(right, lateral);
     pull.clampLength(0, maxPull);
     setAimPosition(aimPosition.copy(origin).add(pull));
   }
@@ -68,11 +68,11 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     if (event.pointerId !== pointerId) return;
     move(event);
     const distance = pull.length();
-    if (pull.z >= minPull) {
+    if (pull.dot(backward) >= minPull) {
       launch({
-        x: pull.x * testVelocity.z / maxPull,
+        x: -pull.x * launchSpeed / maxPull,
         y: testVelocity.y * distance / maxPull,
-        z: pull.z * testVelocity.z / maxPull,
+        z: -pull.z * launchSpeed / maxPull,
       }, aimPosition);
     }
     clear();
