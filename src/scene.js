@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { launchOrigin, projectileRadius, treeLayers, treeZ, trunk } from './layout.js';
+import { launchOrigin, treeLayers, treeZ, trunk } from './layout.js';
+import { createLauncherOrnaments } from './ornaments.js';
 
 export function createScene() {
   const scene = new THREE.Scene();
@@ -44,6 +45,14 @@ export function createScene() {
     mesh(new THREE.SphereGeometry(0.13, 16, 12), colors[index % colors.length], x, y, treeZ + z);
   });
 
+  const bandGeometry = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-0.6, 1.5, launchOrigin.z + 0.15),
+    new THREE.Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z),
+    new THREE.Vector3(0.6, 1.5, launchOrigin.z + 0.15),
+  ]);
+  const bands = new THREE.Line(bandGeometry, new THREE.LineBasicMaterial({ color: 0xffce82 }));
+  bands.frustumCulled = false;
+  scene.add(bands);
   for (const side of [-1, 1]) {
     const prong = mesh(new THREE.CylinderGeometry(0.10, 0.14, 1.65, 10),
       0x9b5239, side * 0.44, 0.83, launchOrigin.z + 0.15);
@@ -51,13 +60,18 @@ export function createScene() {
   }
   mesh(new THREE.BoxGeometry(1.65, 0.24, 0.72), 0x654035, 0, 0.12, launchOrigin.z + 0.15);
 
-  const projectile = mesh(new THREE.SphereGeometry(projectileRadius, 24, 16),
-    0xf34852, launchOrigin.x, launchOrigin.y, launchOrigin.z);
-  projectile.material.roughness = 0.24;
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 10),
-    new THREE.MeshStandardMaterial({ color: 0xffcf68 }));
-  cap.position.y = projectileRadius;
-  projectile.add(cap);
+  const { projectile, loadOrnament } = createLauncherOrnaments();
+  scene.add(projectile);
 
-  return { scene, camera, projectile };
+  return {
+    scene,
+    camera,
+    projectile,
+    loadOrnament,
+    moveBands({ x, y, z }) {
+      const positions = bandGeometry.attributes.position;
+      positions.setXYZ(1, x, y, z);
+      positions.needsUpdate = true;
+    },
+  };
 }
