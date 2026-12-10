@@ -76,7 +76,7 @@ test('disposing from an impact subscriber leaves zero pending animation frames',
   });
 });
 
-test('mouse and touch aim the loaded ornament and reset draws a fresh round', async () => {
+test('mouse and touch aim the loaded ornament and reset draws a fresh round', async (t) => {
   await withBrowserPage(async (page, url) => {
     await page.goto(url);
     const status = page.locator('#round-status');
@@ -85,8 +85,10 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
 
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
-    const { readyPoint: grab, pullPoint: pull } = await page.evaluate(() => window.ornamentFrame);
+    const { readyPoint: grab, pullPoint: pull, z: readyZ } =
+      await page.evaluate(() => window.ornamentFrame);
     const reset = page.getByRole('button', { name: 'Reset' });
+    const shots = () => page.evaluate(() => window.ornamentShots);
 
     await page.evaluate(() => {
       window.ornamentDraws = 0;
@@ -114,8 +116,12 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [pull]);
+    await page.waitForFunction((z) => window.ornamentFrame.z > z + 0.5, readyZ);
     await dispatch('touchCancel');
     await status.getByText(/^Ready/).waitFor();
+    await page.waitForFunction((z) => window.ornamentFrame.z === z, readyZ);
+    assert.equal((await shots()).length, 1, 'a cancelled pull never adds a second projectile');
+    t.diagnostic('Touch cancellation restored the loaded position and added zero shots.');
     assert.equal(await draws(), 2);
 
     await dispatch('touchStart', [grab]);
@@ -127,9 +133,14 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
 
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [pull]);
+    await dispatch('touchMove', [{ x: canvas.x - 8, y: pull.y }]);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 3);
+    const afterTouchRelease = await shots();
+    assert.equal(afterTouchRelease.length, 2);
+    assert.ok(Math.abs(afterTouchRelease.at(-1).velocity.x) > 1);
+    t.diagnostic('Touch release 8 CSS px beyond the canvas added exactly one steered shot.');
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await draws(), 4);
@@ -142,6 +153,11 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 4);
+    const afterOutsideRelease = await shots();
+    assert.equal(afterOutsideRelease.length, 3);
+    assert.ok(Math.abs(afterOutsideRelease.at(-1).velocity.x) > 1,
+      'the release point beyond the canvas still steers the shot');
+    t.diagnostic('Mouse release 8 CSS px beyond the canvas added exactly one steered shot.');
 
     await reset.click();
     await page.getByRole('button', { name: 'Test launch' }).press('Enter');
@@ -158,7 +174,23 @@ const renderProbe = {
   load(id) {
     if (id !== '/ornament-render-probe.js') return;
     return `
+      import { World } from 'cannon-es';
       import { Scene, Vector3 } from 'three';
+
+      window.ornamentShots = [];
+      const addBody = World.prototype.addBody;
+      World.prototype.addBody = function (body) {
+        const result = addBody.call(this, body);
+        if (body.velocity.lengthSquared() > 0) {
+          window.ornamentShots.push({
+            position: body.position.clone(),
+            velocity: body.velocity.clone(),
+            speed: body.velocity.length(),
+          });
+        }
+        return result;
+      };
+
       Scene.prototype.onBeforeRender = (renderer, scene, camera) => {
         const projectile = scene.getObjectByName('launcher-projectile');
         if (!projectile) return;
@@ -172,7 +204,9 @@ const renderProbe = {
         };
         window.ornamentFrame = {
           readyPoint: toScreen(projectile.position.clone()),
+          gentlePullPoint: toScreen(projectile.position.clone().add(new Vector3(0, 0, 0.25))),
           pullPoint: toScreen(projectile.position.clone().add(new Vector3(0, 0, 0.85))),
+          overPullPoint: toScreen(projectile.position.clone().add(new Vector3(0, 0, 1.7))),
           z: projectile.position.z,
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
@@ -181,6 +215,55 @@ const renderProbe = {
     `;
   },
 };
+
+test('pull length changes physics launch speed up to the cap and focus loss cancels', async (t) => {
+  await withBrowserPage(async (page, url) => {
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const { readyPoint, gentlePullPoint, pullPoint, overPullPoint, z } =
+      await page.evaluate(() => window.ornamentFrame);
+    const status = page.locator('#round-status');
+    const reset = page.getByRole('button', { name: 'Reset' });
+    const shots = () => page.evaluate(() => window.ornamentShots);
+
+    async function pullTo(point) {
+      await page.mouse.move(readyPoint.x, readyPoint.y);
+      await page.mouse.down();
+      await page.mouse.move(point.x, point.y);
+    }
+
+    await pullTo(pullPoint);
+    await page.waitForFunction((readyZ) => window.ornamentFrame.z > readyZ + 0.5, z);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.mouse.up();
+    await page.waitForFunction((readyZ) => window.ornamentFrame.z === readyZ, z);
+    await status.getByText(/^Ready/).waitFor();
+    assert.equal((await shots()).length, 0);
+
+    for (const point of [gentlePullPoint, pullPoint, overPullPoint]) {
+      await pullTo(point);
+      await page.mouse.up();
+      await status.getByText('In flight', { exact: true }).waitFor();
+      await reset.click();
+    }
+    const launches = await shots();
+    const [gentle, strong, beyondCap] = launches;
+    const maxSpeed = await page.evaluate(async () => {
+      const { testVelocity } = await import('/src/layout.js');
+      return Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z);
+    });
+    assert.equal(launches.length, 3);
+    assert.ok(gentle.speed > 0 && strong.speed > gentle.speed * 2);
+    assert.ok(Math.abs(strong.speed - maxSpeed) < 0.5);
+    assert.ok(Math.abs(beyondCap.speed - maxSpeed) < 1e-9);
+    assert.ok(Math.abs(gentle.position.z - (z + 0.25)) < 0.03);
+    assert.ok(Math.abs(beyondCap.position.z - (z + 0.85)) < 0.01);
+    t.diagnostic(`Physics launch speeds in world units/s (gentle, strong, beyond cap) ${[
+      gentle.speed, strong.speed, beyondCap.speed,
+    ].map((speed) => speed.toFixed(2)).join(', ')}.`);
+  }, [renderProbe]);
+});
 
 test('all 20 random draws load one model and keep it through drag and flight', async () => {
   await withBrowserPage(async (page, url) => {
