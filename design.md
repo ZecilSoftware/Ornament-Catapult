@@ -38,7 +38,7 @@ The playfield is a toy-scale snow clearing framed at a three-quarter angle. The 
 
 The loaded ornament sits about 15 percentage points of the playfield width farther left than the earlier PR #8 layout and slightly lower. Its center and touch target leave room for a full downward pull on narrow and short screens. The slingshot faces the tree across the clearing. A straight pull toward the bottom of the screen draws the ornament back along that lane and sends it toward the tree. A sideways pull adjusts aim.
 
-Snow drifts through the scene during play and stays still when reduced motion is enabled. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
+Snow drifts through the scene during play and stays still when reduced motion is enabled. Flake sizes vary randomly from the original size up to four times that size. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
 
 ## ZEC-349 tree attachments
 
