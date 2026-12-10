@@ -282,7 +282,7 @@ function buildClearing(scene, texture, sphere) {
 }
 
 function buildSnow(scene, texture) {
-  const count = 290;
+  const count = 580;
   const positions = new Float32Array(count * 3);
   let seed = 8491;
   function random() {
