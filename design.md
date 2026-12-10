@@ -12,6 +12,10 @@ Both actions use native buttons and work with mouse, touch, or keyboard. A polit
 
 Acceptance for this scaffold is a clean local startup, a visible Three.js scene, a test shot that moves under cannon-es gravity and registers a tree hit, a repeatable reset, and a successful production build.
 
+## Playfield layout
+
+The playfield fills the space above the controls, and the game title sits centered below them at the same text size as the round status. The status and buttons stay in normal page flow so they can wrap on narrow screens. Short windows can scroll to reach the controls while keeping a usable playfield.
+
 ## Playable slice
 
 1. Grab the loaded ornament with a mouse or touch gesture. Pull back to set the direction and strength, with the slingshot bands showing the pull. Release to fire. Cancellation returns to Ready, and releasing outside the canvas completes an active pull.

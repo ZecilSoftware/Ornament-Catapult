@@ -83,9 +83,9 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await status.getByText(/^Ready/).waitFor();
     const canvas = await page.locator('canvas').boundingBox();
 
-    // Projected center of the launcher and a straight pull down the lane at this viewport size.
-    const grab = { x: canvas.x + canvas.width * 0.276, y: canvas.y + canvas.height * 0.722 };
-    const pull = { x: canvas.x + canvas.width * 0.228, y: canvas.y + canvas.height * 0.765 };
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const { readyPoint: grab, pullPoint: pull } = await page.evaluate(() => window.ornamentFrame);
     const reset = page.getByRole('button', { name: 'Reset' });
 
     await page.evaluate(() => {
@@ -147,7 +147,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.getByRole('button', { name: 'Test launch' }).press('Enter');
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 5);
-  });
+  }, [renderProbe]);
 });
 
 const renderProbe = {
@@ -184,6 +184,7 @@ const renderProbe = {
 
 test('all 20 random draws load one model and keep it through drag and flight', async () => {
   await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);

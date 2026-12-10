@@ -40,10 +40,7 @@ export function createRuntime({ viewport, onRoundState }) {
     if (width === 0 || height === 0) return;
 
     camera.aspect = width / height;
-    const distanceScale = Math.max(1, 1.1 / camera.aspect);
-    camera.position.set(8 * distanceScale, 1.7 + 4.4 * distanceScale,
-      -1.5 + 12.7 * distanceScale);
-    camera.lookAt(0, 1.7, -1.5);
+    camera.zoom = Math.min(1, camera.aspect / 1.1);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     renderer.setSize(width, height, false);
