@@ -27,7 +27,8 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
 
   try {
     projectile.position.set(30, 15, -50);
-    for (const [width, height] of [[1390, 784], [1150, 558], [364, 728], [286, 440], [808, 306], [660, 430]]) {
+    const playfields = [[1390, 784], [1150, 558], [364, 728], [286, 440], [808, 306], [660, 430], [1280, 360]];
+    for (const [width, height] of playfields) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
       for (const vertex of readyVertices) {
@@ -37,14 +38,14 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
       }
     }
 
-    for (const [width, height, maxTreeX] of [[1390, 784, -0.30], [808, 306, -0.12]]) {
+    for (const [width, height, maxTreeX] of [[1390, 784, -0.30], [808, 306, -0.12], [1280, 360, 0]]) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
       const rightEdge = Math.max(...projectBounds(slingshotBounds, camera).map(({ x }) => x));
-      assert.ok(rightEdge >= 0.83 && rightEdge <= 0.87,
-        `Slingshot should sit near the right edge with a margin at ${width} × ${height}`);
+      assert.ok(rightEdge >= 0.70 && rightEdge <= 0.77,
+        `Slingshot should have about 13% of the canvas to its right at ${width} × ${height}`);
       const topper = tree.localToWorld(new Vector3().copy(treeTop)).project(camera);
-      assert.ok(topper.x <= maxTreeX, `Tree should sit clearly left of center at ${width} × ${height}`);
+      assert.ok(topper.x <= maxTreeX, `Tree topper should sit at or left of center at ${width} × ${height}`);
     }
   } finally {
     playfield.dispose();

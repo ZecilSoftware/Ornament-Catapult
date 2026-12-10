@@ -238,6 +238,34 @@ test('all 20 random draws load one model and keep it through drag and flight', a
   }, [renderProbe]);
 });
 
+test('the portrait grab target accepts an off-center touch at 320 × 640', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const { readyPoint, pullPoint } = await page.evaluate(() => window.ornamentFrame);
+    const canvas = await page.locator('canvas').boundingBox();
+    const target = await page.locator('.ornament-touch-target').boundingBox();
+    assert.ok(target.width >= 32 && target.height >= 32);
+    assert.ok(target.x >= canvas.x && target.x + target.width <= canvas.x + canvas.width);
+    assert.ok(target.y >= canvas.y && target.y + target.height <= canvas.y + canvas.height);
+    const canvasFraction = (readyPoint.x - canvas.x) / canvas.width;
+    assert.ok(canvasFraction > 0.65 && canvasFraction < 0.72, 'The launcher sits farther left in portrait');
+
+    const touch = await page.context().newCDPSession(page);
+    const x = readyPoint.x + 10;
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x, y: readyPoint.y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x, y: pullPoint.y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
+  }, [renderProbe]);
+});
+
 test('touch drag hits the tree and an off-ornament swipe reaches Reset at 320 × 200', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 200 });
