@@ -100,24 +100,18 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     const reset = page.getByRole('button', { name: 'Reset' });
     const shots = () => page.evaluate(() => window.ornamentShots);
 
-    await page.evaluate(() => {
-      window.ornamentDraws = 0;
-      Math.random = () => {
-        window.ornamentDraws += 1;
-        return window.ornamentDraws % 2 === 1 ? 0.01 : 0.99;
-      };
-    });
-    const draws = () => page.evaluate(() => window.ornamentDraws);
+    const modelId = () => page.evaluate(() => window.ornamentFrame.models[0].uuid);
+    const initialModel = await modelId();
     await reset.click();
-    assert.equal(await draws(), 1);
+    await page.waitForFunction((previous) => window.ornamentFrame.models[0].uuid !== previous, initialModel);
+    const firstModel = await modelId();
     await page.mouse.move(grab.x, grab.y);
     await page.mouse.down();
     await page.mouse.move(pull.x, pull.y);
     await status.getByText(/^Ready/).waitFor();
-    assert.equal(await draws(), 1);
+    assert.equal(await modelId(), firstModel);
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
-    assert.equal(await draws(), 1);
     await assertOpposesPull(page, grab, pull);
     await status.getByText(/^(Tree hit|Missed)$/).waitFor();
     assert.equal(await status.textContent(), 'Tree hit', JSON.stringify((await shots()).at(-1)));
@@ -138,28 +132,24 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.waitForFunction((z) => window.ornamentFrame.z === z, readyZ);
     assert.equal((await shots()).length, 1, 'a cancelled pull never adds a second projectile');
     t.diagnostic('Touch cancellation restored the loaded position and added zero shots.');
-    assert.equal(await draws(), 2);
 
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [pull]);
     await reset.evaluate((button) => button.click());
     await dispatch('touchEnd');
     await status.getByText(/^Ready/).waitFor();
-    assert.equal(await draws(), 3);
 
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [pull]);
     await dispatch('touchMove', [{ x: canvas.x - 8, y: pull.y }]);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
-    assert.equal(await draws(), 3);
     const afterTouchRelease = await shots();
     assert.equal(afterTouchRelease.length, 2);
     await assertOpposesPull(page, grab, { x: canvas.x - 8, y: pull.y });
     t.diagnostic('Touch release 8 CSS px beyond the canvas added exactly one steered shot.');
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
-    assert.equal(await draws(), 4);
 
     await page.mouse.click(grab.x, grab.y);
     await status.getByText(/^Ready/).waitFor();
@@ -174,7 +164,6 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.mouse.move(canvas.x - 8, pull.y);
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
-    assert.equal(await draws(), 4);
     const afterOutsideRelease = await shots();
     assert.equal(afterOutsideRelease.length, 3);
     await assertOpposesPull(page, grab, { x: canvas.x - 8, y: pull.y });
@@ -183,7 +172,6 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await reset.click();
     await page.getByRole('button', { name: 'Test launch' }).press('Enter');
     await status.getByText('In flight', { exact: true }).waitFor();
-    assert.equal(await draws(), 5);
   }, [renderProbe]);
 });
 
@@ -195,22 +183,27 @@ const renderProbe = {
   load(id) {
     if (id !== '/ornament-render-probe.js') return;
     return `
-      import { World } from 'cannon-es';
+      import { Plane, World } from 'cannon-es';
       import { Scene, Vector3 } from 'three';
       import { projectileRadius, slingshot, treeStar, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
       window.ornamentHits = [];
-      let attachedShotCount = 0;
+      const reportedAttachments = new Set();
       const addBody = World.prototype.addBody;
       World.prototype.addBody = function (body) {
         const result = addBody.call(this, body);
         if (body.velocity.lengthSquared() > 0) {
-          window.ornamentShots.push({
+          const shot = {
             position: body.position.clone(),
             velocity: body.velocity.clone(),
             speed: body.velocity.length(),
+            grounded: false,
+          };
+          body.addEventListener('collide', ({ body: target }) => {
+            if (target.shapes[0] instanceof Plane) shot.grounded = true;
           });
+          window.ornamentShots.push(shot);
         }
         return result;
       };
@@ -227,10 +220,14 @@ const renderProbe = {
           };
         };
         const worldPosition = projectile.getWorldPosition(new Vector3());
-        if (projectile.parent !== scene && attachedShotCount !== window.ornamentShots.length) {
-          attachedShotCount = window.ornamentShots.length;
-          window.ornamentHits.push(worldPosition.y);
+        const fired = scene.getObjectsByProperty('name', 'fired-projectile');
+        const attachments = fired.filter((model) => model.parent !== scene);
+        for (const model of attachments) {
+          if (reportedAttachments.has(model.uuid)) continue;
+          reportedAttachments.add(model.uuid);
+          window.ornamentHits.push(model.getWorldPosition(new Vector3()).y);
         }
+        const attached = attachments.at(-1);
         const readyPoint = toScreen(worldPosition.clone());
         const bands = scene.getObjectsByProperty('name', 'slingshot-band');
         const bandEndErrors = bands.map((strap, index) => {
@@ -278,8 +275,15 @@ const renderProbe = {
           localPosition: projectile.position.toArray(),
           worldPosition: projectile.getWorldPosition(new Vector3()).toArray(),
           parentId: projectile.parent.uuid,
-          parentName: projectile.parent.name,
-          parentTilt: projectile.parent.rotation.x,
+          firedCount: fired.length,
+          attachmentCount: attachments.length,
+          attached: attached && {
+            parentId: attached.parent.uuid,
+            parentName: attached.parent.name,
+            parentTilt: attached.parent.rotation.x,
+            localPosition: attached.position.toArray(),
+            worldPosition: attached.getWorldPosition(new Vector3()).toArray(),
+          },
           baubleY: fallingBauble.position.y,
           decorationPositions: decorations.map((ornament) => ornament.getWorldPosition(position).toArray()),
           hangerVisible: fallingBauble.getObjectByName('hanger').visible,
@@ -461,6 +465,13 @@ test('the preset holds every bauble still until impact, then tips a present and 
       }
       const afterCollision = window.ornamentFrame;
 
+      const canRelaunch = !launch.disabled;
+      launch.click();
+      for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
+        window.advanceFrame();
+      }
+      const secondHit = window.ornamentFrame;
+
       reset.click();
       window.advanceFrame();
       const resetFrame = window.ornamentFrame;
@@ -471,19 +482,23 @@ test('the preset holds every bauble still until impact, then tips a present and 
         window.advanceFrame();
       }
       return { ready, hit, hitStatus, swaying, resetFrame, resetStatus,
-        afterCollision, giftTilt, flightFrames, maxDecorationDrift, replay: window.ornamentFrame };
+        afterCollision, giftTilt, flightFrames, maxDecorationDrift, canRelaunch, secondHit, replay: window.ornamentFrame };
     });
 
     assert.equal(result.ready.decorationPositions.length, 21);
     assert.ok(result.flightFrames >= 30);
     assert.ok(result.maxDecorationDrift <= 1e-6, `A decoration moved ${result.maxDecorationDrift} before impact`);
     assert.equal(result.hitStatus, 'Tree hit');
-    assert.notEqual(result.hit.parentId, result.ready.parentId);
-    assert.equal(result.hit.parentName, 'tree-branch-1');
-    assert.equal(result.swaying.parentId, result.hit.parentId);
-    assert.deepEqual(result.swaying.localPosition, result.hit.localPosition);
-    assert.ok(Math.abs(result.swaying.parentTilt - result.hit.parentTilt) > 0.02);
-    assert.notDeepEqual(result.swaying.worldPosition, result.hit.worldPosition);
+    assert.deepEqual(result.hit.worldPosition, result.ready.worldPosition);
+    assert.ok(result.canRelaunch);
+    assert.equal(result.secondHit.attachmentCount, 2);
+    assert.equal(result.resetFrame.firedCount, 0);
+    assert.notEqual(result.hit.attached.parentId, result.ready.parentId);
+    assert.equal(result.hit.attached.parentName, 'tree-branch-1');
+    assert.equal(result.swaying.attached.parentId, result.hit.attached.parentId);
+    assert.deepEqual(result.swaying.attached.localPosition, result.hit.attached.localPosition);
+    assert.ok(Math.abs(result.swaying.attached.parentTilt - result.hit.attached.parentTilt) > 0.02);
+    assert.notDeepEqual(result.swaying.attached.worldPosition, result.hit.attached.worldPosition);
     assert.equal(result.afterCollision.hangerVisible, false);
     assert.ok(result.afterCollision.baubleY < 1);
     assert.ok(result.giftTilt > 0.1);
@@ -493,9 +508,59 @@ test('the preset holds every bauble still until impact, then tips a present and 
     assert.equal(result.resetFrame.hangerVisible, true);
     assert.deepEqual(result.resetFrame.decorationPositions, result.ready.decorationPositions);
     assert.equal(result.resetFrame.giftTilt, 0);
-    assert.equal(result.replay.parentId, result.hit.parentId);
-    assert.equal(result.replay.parentTilt, result.hit.parentTilt);
-    assert.deepEqual(result.replay.worldPosition, result.hit.worldPosition);
+    assert.equal(result.replay.attached.parentId, result.hit.attached.parentId);
+    assert.equal(result.replay.attached.parentTilt, result.hit.attached.parentTilt);
+    assert.deepEqual(result.replay.attached.worldPosition, result.hit.attached.worldPosition);
+  }, [renderProbe]);
+});
+
+test('first snow contact reloads while the missed ornament remains in play', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    await page.goto(url);
+    const ready = await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      window.advanceFrame();
+      return window.ornamentFrame;
+    });
+    const grab = ready.readyPoint;
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x, grab.y - ready.fullDrag * 0.75);
+    await page.mouse.up();
+
+    const result = await page.evaluate(() => {
+      const status = document.querySelector('#round-status');
+      const launch = document.querySelector('#launch');
+      const grabTarget = document.querySelector('.ornament-grab-target');
+      const disabledInFlight = launch.disabled && grabTarget.hidden;
+      const shot = window.ornamentShots[0];
+      for (let frame = 0; frame < 120 && !shot.grounded; frame += 1) window.advanceFrame();
+      const afterContact = window.ornamentFrame;
+      const reloadedOnContact = shot.grounded && !launch.disabled && !grabTarget.hidden;
+      const contactStatus = status.textContent;
+      launch.click();
+      window.advanceFrame();
+      return {
+        disabledInFlight, reloadedOnContact, contactStatus, afterContact,
+        secondShotCount: window.ornamentShots.length,
+        firedDuringSecond: window.ornamentFrame.firedCount,
+      };
+    });
+    assert.ok(result.disabledInFlight);
+    assert.ok(result.reloadedOnContact);
+    assert.equal(result.contactStatus, 'Missed');
+    assert.equal(result.afterContact.firedCount, 1);
+    assert.equal(result.afterContact.attachmentCount, 0);
+    assert.deepEqual(result.afterContact.worldPosition, ready.worldPosition);
+    assert.notEqual(result.afterContact.models[0].uuid, ready.models[0].uuid);
+    assert.equal(result.secondShotCount, 2);
+    assert.equal(result.firedDuringSecond, 1);
   }, [renderProbe]);
 });
 

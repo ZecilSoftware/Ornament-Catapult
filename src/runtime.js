@@ -15,12 +15,14 @@ export function createRuntime({ viewport, onRoundState }) {
   viewport.append(canvas);
 
   const playfield = createScene();
-  const { scene, camera, tree, branches, decorations, gifts, projectile, loadOrnament, moveBands } = playfield;
+  const { scene, camera, tree, branches, decorations, gifts, loadOrnament, moveBands } = playfield;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
+  const firedOrnaments = new Set();
+  const activeShots = new Map();
   let round;
+  let projectile;
   let state;
-  let shotTime;
   let reactionTime;
   let previousFrame;
   let frameId;
@@ -29,7 +31,7 @@ export function createRuntime({ viewport, onRoundState }) {
   const aim = bindAim({
     canvas,
     camera,
-    isReady: () => state === 'ready',
+    isReady: () => state !== 'in-flight',
     setAimPosition(position) {
       projectile.position.copy(position);
       moveBands(position);
@@ -53,13 +55,16 @@ export function createRuntime({ viewport, onRoundState }) {
 
   function setState(nextState) {
     state = nextState;
-    aim.setReady(state === 'ready');
+    aim.setReady(state !== 'in-flight');
     onRoundState(nextState);
   }
 
-  function syncProjectile() {
-    projectile.position.copy(round.projectile.position);
-    projectile.quaternion.copy(round.projectile.quaternion);
+  function loadNext(state) {
+    projectile = loadOrnament();
+    projectile.position.copy(launchOrigin);
+    scene.add(projectile);
+    moveBands(launchOrigin);
+    setState(state);
   }
 
   function syncProps() {
@@ -81,13 +86,6 @@ export function createRuntime({ viewport, onRoundState }) {
     });
   }
 
-  function attachProjectile({ branchIndex }) {
-    const part = branchIndex === null ? tree : branches[branchIndex];
-    part.add(projectile);
-    projectile.position.copy(round.attachment.position);
-    projectile.quaternion.copy(round.attachment.quaternion);
-  }
-
   function dispatchImpacts(activeRound, impacts) {
     for (const impact of impacts) {
       for (const handler of impactHandlers) {
@@ -100,24 +98,26 @@ export function createRuntime({ viewport, onRoundState }) {
   function reset() {
     if (disposed) return;
     aim.clear();
-    scene.add(projectile);
+    projectile?.removeFromParent();
+    for (const ornament of firedOrnaments) ornament.removeFromParent();
+    firedOrnaments.clear();
+    activeShots.clear();
     round = createRoundPhysics();
-    shotTime = 0;
     reactionTime = 0;
     syncProps();
-    loadOrnament();
-    syncProjectile();
-    setState('ready');
+    loadNext('ready');
   }
 
   function launch({ velocity, position = launchOrigin }) {
     const { x, y, z } = velocity;
-    if (disposed || state !== 'ready' || ![x, y, z].every(Number.isFinite) ||
+    if (disposed || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
     aim.clear();
-    round.launch(velocity, position);
-    syncProjectile();
+    const shot = round.launch(velocity, position);
+    projectile.position.copy(shot.body.position);
+    firedOrnaments.add(projectile);
+    activeShots.set(shot, { model: projectile, age: 0 });
     setState('in-flight');
     return true;
   }
@@ -125,26 +125,47 @@ export function createRuntime({ viewport, onRoundState }) {
   function frame(now) {
     const elapsed = previousFrame === undefined ? 0 : Math.min((now - previousFrame) / 1000, 0.08);
     previousFrame = now;
-    if (elapsed > 0 && (state === 'in-flight' || (state === 'hit' && reactionTime < 5))) {
+    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0)) {
       const activeRound = round;
-      const impact = round.step(elapsed);
-      const secondaryImpacts = round.drainSecondaryImpacts();
+      reactionTime -= elapsed;
+      round.step(elapsed);
       syncProps();
 
-      if (state === 'in-flight') {
-        shotTime += elapsed;
-        if (impact) {
-          attachProjectile(impact);
-          setState('hit');
+      const impacts = [];
+      let result;
+      for (const [shot, flight] of activeShots) {
+        const { model } = flight;
+        if (shot.impact) {
+          const { branchIndex } = shot.impact;
+          const part = branchIndex === null ? tree : branches[branchIndex];
+          part.add(model);
+          model.position.copy(shot.attachment.position);
+          model.quaternion.copy(shot.attachment.quaternion);
+          activeShots.delete(shot);
+          impacts.push(shot.impact);
+          reactionTime = 5;
+          if (model === projectile) result = shot.grounded ? 'missed' : 'hit';
         } else {
-          syncProjectile();
-          if (shotTime > 4 || projectile.position.lengthSq() > 25 ** 2) setState('missed');
+          model.position.copy(shot.body.position);
+          model.quaternion.copy(shot.body.quaternion);
+          flight.age += elapsed;
+          const expired = flight.age > 4 || model.position.lengthSq() > 25 ** 2;
+          if (expired) {
+            round.removeShot(shot);
+            activeShots.delete(shot);
+            firedOrnaments.delete(model);
+            model.removeFromParent();
+          }
+          if (model === projectile && (shot.grounded || expired)) result = 'missed';
         }
-      } else {
-        reactionTime += elapsed;
       }
 
-      dispatchImpacts(activeRound, impact ? [impact, ...secondaryImpacts] : secondaryImpacts);
+      impacts.push(...round.drainSecondaryImpacts());
+      if (result) {
+        projectile.name = 'fired-projectile';
+        loadNext(result);
+      }
+      dispatchImpacts(activeRound, impacts);
     }
 
     if (disposed) return;
@@ -175,6 +196,8 @@ export function createRuntime({ viewport, onRoundState }) {
       observer.disconnect();
       aim.dispose();
       impactHandlers.clear();
+      firedOrnaments.clear();
+      activeShots.clear();
       round = undefined;
       playfield.dispose();
       renderer.dispose();
