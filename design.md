@@ -64,6 +64,12 @@ The tree, baubles, and presents hold their ready poses until the shot first hits
 
 To reproduce the chain reaction, click **Test launch**. The shot sticks to the middle tier just under a second after launch. A blue bauble on that tier drops, hits the snow, and tips the red present on landing about 1.5 seconds after launch. Click **Reset** and **Test launch** again to repeat it. The launcher can draw a different model on reset, and each model uses the same physics. The preset fires straight along the launcher’s forward axis at a tuned speed and lift.
 
+## ZEC-340 chaos score and reset
+
+The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset shows the score rise at the tree hit and again as its chain reaction plays out. Resting contacts and repeated collisions between the same pair earn no additional points.
+
+Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
+
 ## ZEC-341 impact feedback
 
 At first contact, warm sparks spread from the struck spot. Smaller bursts mark the baubles and presents as the chain reaction moves down toward the snow. Impacts at or above 10 world units per second briefly shake the view. The preset shakes on the tree hit and keeps the view steady for the lighter follow-up contacts. The shake settles within a quarter second and the sparks fade in about half a second or less.

@@ -5,7 +5,7 @@ import { launchOrigin, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
-export function createRuntime({ viewport, onRoundState }) {
+export function createRuntime({ viewport, onRoundState, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
   if (!context) return null;
@@ -21,8 +21,10 @@ export function createRuntime({ viewport, onRoundState }) {
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
+  const scoredPairs = new Set();
   let round;
   let state;
+  let score;
   let shotTime;
   let reactionTime;
   let previousFrame;
@@ -106,17 +108,35 @@ export function createRuntime({ viewport, onRoundState }) {
     }
   }
 
+  function setScore(nextScore) {
+    if (score === nextScore) return;
+    score = nextScore;
+    onScoreChange(score);
+  }
+
+  function scoreReaction(secondaryImpacts) {
+    for (const { source, sourceIndex, target, targetIndex } of secondaryImpacts) {
+      // Either body can report the same collision. Score the pair once per round.
+      const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
+      scoredPairs.add(pair);
+    }
+    const detached = round.ornaments.filter(({ hanger }) => !hanger).length;
+    setScore(10 + 5 * detached + scoredPairs.size);
+  }
+
   function reset() {
     if (disposed) return;
     aim.clear();
     impactEffects.clear();
     scene.add(projectile);
     round = createRoundPhysics();
+    scoredPairs.clear();
     shotTime = 0;
     reactionTime = 0;
     syncProps();
     loadOrnament();
     syncProjectile();
+    setScore(0);
     setState('ready');
   }
 
@@ -155,6 +175,7 @@ export function createRuntime({ viewport, onRoundState }) {
         reactionTime += elapsed;
       }
 
+      if (round === activeRound && state === 'hit') scoreReaction(secondaryImpacts);
       dispatchImpacts(activeRound, impact ? [impact, ...secondaryImpacts] : secondaryImpacts);
     }
 
