@@ -236,21 +236,22 @@ export function createLauncherOrnaments() {
     ], 0xff4279)),
   ];
 
-  const projectile = new THREE.Group();
-  projectile.name = 'launcher-projectile';
+  const templates = new THREE.Group();
+  templates.visible = false;
   const cap = piece(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 10), 0xffcf68);
   cap.name = 'ornament-cap';
-  projectile.add(...variants.map(({ model }) => model), cap);
+  templates.add(...variants.map(({ model }) => model), cap);
 
   return {
-    projectile,
+    templates,
     loadOrnament() {
-      const selected = Math.floor(Math.random() * variants.length);
-      variants.forEach(({ model }, index) => {
-        model.visible = index === selected;
-      });
-      const { model, capAnchor } = variants[selected];
-      cap.position.copy(capAnchor).applyQuaternion(model.quaternion).multiplyScalar(projectileRadius);
+      const { model, capAnchor } = variants[Math.floor(Math.random() * variants.length)];
+      const ornament = new THREE.Group();
+      ornament.name = 'launcher-projectile';
+      const ornamentCap = cap.clone();
+      ornamentCap.position.copy(capAnchor).applyQuaternion(model.quaternion).multiplyScalar(projectileRadius);
+      ornament.add(model.clone(), ornamentCap);
+      return ornament;
     },
   };
 }
