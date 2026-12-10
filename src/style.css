@@ -93,19 +93,31 @@ button:disabled {
 
 @media (orientation: landscape) and (max-height: 32rem) {
   main {
-    padding-block: 1rem;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding-block: 0.625rem;
   }
 
   h1 {
-    margin-bottom: 0.45em;
-    font-size: clamp(1.5rem, 6vh, 2rem);
+    grid-row: 2;
+    margin: 0;
+    font-size: clamp(1.125rem, 3.5vw, 1.5rem);
   }
 
   #viewport {
-    height: clamp(10rem, calc(100svh - 8rem), 26rem);
+    grid-column: 1 / -1;
+    grid-row: 1;
+    height: clamp(10rem, calc(100svh - 4.625rem), 28rem);
   }
 
   .controls {
-    margin-top: 0.65rem;
+    grid-row: 2;
+    margin-top: 0;
+  }
+
+  .controls p {
+    flex-basis: 4rem;
   }
 }

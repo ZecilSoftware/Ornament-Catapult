@@ -15,15 +15,19 @@ export function createFraming(subjects) {
     // Turn toward the lane on narrow screens so the foreground takes less horizontal space.
     const side = Math.min(1, Math.max(0, (aspect - 0.65) / 0.95));
     const landscape = Math.min(1, Math.max(0, (aspect - 1.35) / 0.4));
-    // Look farther down the lane on wide screens to bring the tree toward the launcher in projection.
-    const sideOffset = 0.38 + 0.62 * side - 0.52 * landscape;
-    direction.set(-sideOffset, 0.33 - 0.07 * landscape, 1)
+    // Swing farther across the lane on wide screens so the tree and launcher span the canvas.
+    const wide = Math.min(1, Math.max(0, (aspect - 2.05) / 0.4));
+    const sideOffset = 0.38 + 0.62 * side + (1.55 + 2.9 * wide) * landscape;
+    const elevation = 0.33 + (0.14 * Math.hypot(sideOffset, 1) - 0.33) * landscape;
+    direction.set(-sideOffset, elevation, 1)
       .normalize();
     right.crossVectors(camera.up, direction).normalize();
     up.crossVectors(direction, right);
     const padding = 0.86;
-    const ySlope = Math.tan(camera.fov * Math.PI / 360) * padding;
-    const xSlope = ySlope * aspect;
+    const verticalSlope = Math.tan(camera.fov * Math.PI / 360);
+    const ySlope = verticalSlope * (padding + 0.045 * landscape);
+    const horizontalSlope = verticalSlope * aspect;
+    const xSlope = horizontalSlope * padding;
 
     // Each corner contributes a limit for the four sides of the padded viewing frustum.
     let left = -Infinity;
@@ -49,7 +53,6 @@ export function createFraming(subjects) {
     camera.lookAt(center);
 
     // Use spare width to shift the image without swinging the camera around the launcher.
-    const horizontalSlope = xSlope / padding;
     let projectedRight = -Infinity;
     for (const point of corners) {
       const depth = distance - point.dot(direction);
