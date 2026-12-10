@@ -284,6 +284,7 @@ function buildClearing(scene, texture, sphere) {
 function buildSnow(scene, texture) {
   const count = 580;
   const positions = new Float32Array(count * 3);
+  const sizeScales = new Float32Array(count);
   let seed = 8491;
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -294,12 +295,24 @@ function buildSnow(scene, texture) {
     positions[index + 1] = groundY + random() * 10;
     positions[index + 2] = 11 - random() * 34;
   }
+  // Keep the existing seeded position sequence before drawing sizes.
+  for (let index = 0; index < count; index += 1) {
+    sizeScales[index] = 1 + random() * 3;
+  }
   const geometry = new THREE.BufferGeometry();
   const attribute = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('position', attribute);
-  const snow = new THREE.Points(geometry, new THREE.PointsMaterial({
+  geometry.setAttribute('snowSizeScale', new THREE.BufferAttribute(sizeScales, 1));
+  const material = new THREE.PointsMaterial({
     color: 0xffffff, toneMapped: false, size: 0.15, map: texture, opacity: 0.92, transparent: true, depthWrite: false,
-  }));
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = `attribute float snowSizeScale;\n${shader.vertexShader.replace(
+      'gl_PointSize = size;',
+      'gl_PointSize = size * snowSizeScale;',
+    )}`;
+  };
+  const snow = new THREE.Points(geometry, material);
   snow.frustumCulled = false;
   scene.add(snow);
 
