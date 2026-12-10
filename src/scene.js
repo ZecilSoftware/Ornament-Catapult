@@ -1,77 +1,363 @@
 import * as THREE from 'three';
-import { launchOrigin, treeLayers, treeZ, trunk } from './layout.js';
+import {
+  decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
+  slingshot as slingshotLayout, treeLayers, treeScale, treeTop, treeZ, trunk,
+} from './layout.js';
+import { createFraming } from './framing.js';
 import { createLauncherOrnaments } from './ornaments.js';
+
+const { PI } = Math;
+const tau = 2 * PI;
+
+function standard(color, options) {
+  return new THREE.MeshStandardMaterial({ color, ...options });
+}
+
+function mesh(parent, geometry, material, x = 0, y = 0, z = 0) {
+  const object = new THREE.Mesh(geometry, material);
+  object.position.set(x, y, z);
+  parent.add(object);
+  return object;
+}
+
+function group(parent, { x = 0, y = 0, z = 0 } = {}) {
+  const object = new THREE.Group();
+  object.position.set(x, y, z);
+  parent.add(object);
+  return object;
+}
+
+function beam(parent, start, end, startRadius, endRadius, material) {
+  const a = new THREE.Vector3().copy(start);
+  const axis = new THREE.Vector3().subVectors(end, start);
+  const object = mesh(parent,
+    new THREE.CylinderGeometry(endRadius, startRadius, axis.length(), 12), material);
+  object.position.copy(a).addScaledVector(axis, 0.5);
+  object.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, axis.normalize());
+  return object;
+}
+
+function bauble(parent, position, radius, material, trim, sphere, striped) {
+  const ornament = group(parent, position);
+  mesh(ornament, sphere, material).scale.setScalar(radius);
+  mesh(ornament, new THREE.CylinderGeometry(radius * 0.27, radius * 0.31, radius * 0.24, 12),
+    trim, 0, radius, 0);
+  if (striped) {
+    const stripe = mesh(ornament, new THREE.TorusGeometry(radius * 0.968, radius * 0.032, 6, 32),
+      trim, 0, 0, 0);
+    stripe.rotation.set(PI / 2, 0, 0.25);
+  }
+  return ornament;
+}
+
+function radialTexture() {
+  const size = 32;
+  const values = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const radius = Math.hypot((2 * x + 1) / size - 1, (2 * y + 1) / size - 1);
+      values[4 * (y * size + x) + 3] = Math.round(255 * Math.max(0, 1 - radius) ** 2);
+    }
+  }
+  const texture = new THREE.DataTexture(values, size, size);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function shadow(parent, map, x, z, width, depth, opacity) {
+  const object = mesh(parent, new THREE.PlaneGeometry(width, depth), new THREE.MeshBasicMaterial({
+    color: 0x597698, map, transparent: true, opacity, depthWrite: false, polygonOffset: true,
+    polygonOffsetFactor: -2,
+  }), x, groundY + 0.004, z);
+  object.rotation.x = -PI / 2;
+}
+
+function canopyGeometry(radius, height, phase) {
+  const geometry = new THREE.LatheGeometry([
+    [0, 0.08], [0.75, 0], [0.98, 0.015], [1, 0.065], [0.84, 0.24], [0.63, 0.49],
+    [0.36, 0.72], [0.12, 0.91], [0, 1],
+  ].map(([r, y]) => new THREE.Vector2(r * radius, y * height)), 54);
+  const positions = geometry.attributes.position;
+  for (let index = 0; index < positions.count; index += 1) {
+    const x = positions.getX(index);
+    const y = positions.getY(index);
+    const z = positions.getZ(index);
+    const angle = Math.atan2(x, z) + phase;
+    const scallop = Math.cos(angle * 9);
+    const strength = (1 - y / height) ** 3 * Math.min(1, Math.hypot(x, z) / radius);
+    positions.setXYZ(index, x * (1 + scallop * strength * 0.07),
+      y + scallop * strength * 0.075 * treeScale, z * (1 + scallop * strength * 0.07));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function starGeometry() {
+  const shape = new THREE.Shape();
+  for (let index = 0; index < 10; index += 1) {
+    const angle = PI / 2 + index * PI / 5;
+    const radius = index % 2 === 0 ? 0.41 : 0.19;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    if (index === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.09, bevelSize: 0.035, bevelThickness: 0.035, bevelSegments: 2,
+  });
+  geometry.translate(0, 0, -0.045);
+  return geometry;
+}
+
+function buildTree(scene, texture, gold, baubleMaterials, sphere) {
+  const tree = group(scene, { z: treeZ });
+  mesh(tree, new THREE.CylinderGeometry(trunk.radius, trunk.radius * 1.18, trunk.height, 16),
+    standard(0x633529), 0, trunk.height / 2, 0);
+  const greens = [0x0b5a4e, 0x0c6955, 0x14785c];
+  const cord = standard(0xb48035, { roughness: 0.4 });
+  const warmLights = [0xffd896, 0xff8259, 0xffb959];
+  const bulbs = warmLights.map((color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  const glows = warmLights.map((color) => new THREE.SpriteMaterial({
+    color, map: texture, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.73,
+    depthWrite: false,
+  }));
+
+  const branches = treeLayers.map(({ radius, bottom, height }, index) => {
+    const branch = group(tree, { y: bottom });
+    mesh(branch, canopyGeometry(radius, height, index * 0.13), standard(greens[index], { roughness: 0.72 }));
+    const points = [];
+    for (let step = 0; step <= 48; step += 1) {
+      const angle = step / 48 * tau + index * 1.9;
+      const y = (0.39 + 0.09 * Math.sin(3 * angle) + 0.08 * step / 48) * treeScale;
+      const r = radius * (1.01 - y / height) + 0.065 * treeScale;
+      points.push(new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r));
+    }
+    const garland = new THREE.CatmullRomCurve3(points);
+    mesh(branch, new THREE.TubeGeometry(garland, 64, 0.020 * treeScale, 5, false), cord);
+    const lightCount = 19 - index * 4;
+    for (let light = 0; light < lightCount; light += 1) {
+      const point = garland.getPointAt((light + 0.5) / lightCount);
+      const color = (light + index) % bulbs.length;
+      mesh(branch, sphere, bulbs[color], point.x, point.y, point.z).scale.setScalar(0.047 * treeScale);
+      const glow = new THREE.Sprite(glows[color]);
+      glow.position.copy(point);
+      glow.scale.setScalar(0.43 * treeScale);
+      branch.add(glow);
+    }
+    return branch;
+  });
+  const decorations = decorationLayout.map(({ branch, position, anchor, radius }, index) => {
+    const branchGroup = branches[branch];
+    const y = treeLayers[branch].bottom;
+    const ornament = bauble(branchGroup, { ...position, y: position.y - y }, radius,
+      baubleMaterials[index % baubleMaterials.length], gold, sphere, index % 3 === 0);
+    beam(branchGroup, { ...position, y: position.y - y + radius },
+      { ...anchor, y: anchor.y - y }, 0.012 * treeScale, 0.012 * treeScale, cord);
+    return ornament;
+  });
+
+  const star = mesh(tree, starGeometry(), standard(0xffca4e, {
+    roughness: 0.28, emissive: 0xff9719, emissiveIntensity: 0.66,
+  }), treeTop.x, treeTop.y, treeTop.z);
+  star.rotation.y = -0.35;
+  star.scale.setScalar(treeScale);
+  return { tree, branches, decorations };
+}
+
+function buildPresents(scene, gold, box) {
+  const wraps = [standard(0xb92444), standard(0x279982), standard(0x365e9c)];
+  const groupOfPresents = group(scene);
+  const bow = new THREE.TorusGeometry(0.12, 0.033, 8, 16);
+  for (const [index, { x, z, size, angle }] of presents.entries()) {
+    const gift = group(groupOfPresents, { x, y: groundY, z });
+    gift.rotation.y = angle;
+    const height = size * (index % 2 ? 0.79 : 0.64);
+    const wrap = wraps[index % wraps.length];
+    mesh(gift, box, wrap, 0, height / 2, 0).scale.set(size, height, size * 0.84);
+    mesh(gift, box, wrap, 0, height, 0).scale.set(size * 1.05, 0.08, size * 0.9);
+    mesh(gift, box, gold, 0, height / 2 + 0.024, 0).scale.set(0.15 * size, height + 0.056, size * 0.91);
+    mesh(gift, box, gold, 0, height / 2 + 0.024, 0).scale.set(size * 1.06, height + 0.057, 0.15 * size);
+    for (const side of [-1, 1]) {
+      const loop = mesh(gift, bow, gold, side * 0.10 * size, height + 0.14 * size + 0.04, 0);
+      loop.scale.set(size * 1.2, size * 0.68, size);
+      loop.rotation.z = side * 0.42;
+    }
+  }
+  return groupOfPresents;
+}
+
+function buildSlingshot(scene, gold, sphere) {
+  const support = group(scene, slingshotLayout.origin);
+  const wood = standard(0xa84735);
+  const base = standard(0x66333c);
+  const band = standard(0xeab565, { roughness: 0.83 });
+  mesh(support, new THREE.CylinderGeometry(0.91, 1.02, 0.24, 32), base, 0, 0.13, -0.05)
+    .scale.z = 0.72;
+  mesh(support, new THREE.CylinderGeometry(0.89, 0.92, 0.036, 32), gold, 0, 0.252, -0.05)
+    .scale.z = 0.72;
+  const bandGeometry = new THREE.CylinderGeometry(0.048, 0.047, 1, 12);
+  const bands = slingshotLayout.anchors.map((anchor) => {
+    const side = Math.sign(anchor.x);
+    const elbow = { x: side * 0.54, y: 1.04, z: -0.09 };
+    const foot = { x: side * 0.32, y: 0.25, z: 0.04 };
+    beam(support, foot, elbow, 0.21, 0.17, wood);
+    beam(support, elbow, anchor, 0.17, 0.15, wood);
+    mesh(support, sphere, wood, elbow.x, elbow.y, elbow.z).scale.setScalar(0.17);
+    mesh(support, sphere, gold, anchor.x, anchor.y, anchor.z).scale.setScalar(0.165);
+    return {
+      anchor: new THREE.Vector3().copy(anchor),
+      endOffset: new THREE.Vector3(side * projectileRadius * 0.64, -projectileRadius * 0.38,
+        projectileRadius * 0.48).sub(support.position),
+      mesh: mesh(support, bandGeometry, band),
+    };
+  });
+  const end = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+
+  function moveBands(position) {
+    for (const { anchor, endOffset, mesh: strap } of bands) {
+      end.copy(position).add(endOffset);
+      axis.subVectors(anchor, end);
+      strap.position.copy(end).addScaledVector(axis, 0.5);
+      strap.scale.y = axis.length();
+      strap.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, axis.normalize());
+    }
+  }
+
+  moveBands(launchOrigin);
+  return { slingshot: support, moveBands };
+}
+
+function buildClearing(scene, texture, sphere) {
+  const ground = mesh(scene, new THREE.PlaneGeometry(150, 150), standard(0xe2edf9), 0, groundY, 0);
+  ground.rotation.x = -PI / 2;
+  shadow(scene, texture, 0, treeZ, 8.5 * treeScale, 6.8 * treeScale, 0.68);
+  shadow(scene, texture, slingshotLayout.origin.x, slingshotLayout.origin.z, 3.4, 2.6, 0.80);
+  for (const { x, z, size } of presents) {
+    shadow(scene, texture, x, z, size * 2.8, size * 2.4, 0.53);
+  }
+
+  const drift = standard(0xe2edf9, { roughness: 1 });
+  const hills = [
+    [-10, treeZ - 8, 9, 2.7], [0, treeZ - 16, 11, 3.8], [13, treeZ - 14, 12, 4.1],
+    [-8.7, treeZ - 0.8, 4.8, 0.88], [8, treeZ - 4.6, 5.4, 1.15], [9.5, 2.2, 6.4, 0.69],
+    [-6.8, 3.6, 3.8, 0.26], [4.8, 6.7, 2.6, 0.25],
+    [9.5, 6.2, 4.1, 0.77], [13.5, 3.0, 4.0, 1.15], [18.2, 9.2, 6.6, 2.2],
+  ];
+  for (const [x, z, width, height] of hills) {
+    mesh(scene, sphere, drift, x, groundY - 0.17, z).scale.set(width, height, width * 0.46);
+  }
+
+  const pine = standard(0x42677e, { flatShading: true });
+  const frost = standard(0xb8cfdf, { flatShading: true });
+  const cone = new THREE.ConeGeometry(1, 1, 8);
+  const grove = [
+    [-11, -10, 4.8], [-8.4, -8.9, 3.4], [-7.3, -9.9, 5.6], [-4.9, -11.7, 3.8],
+    [-2.4, -12.5, 3.5], [0.3, -12.8, 5.0], [3.3, -11.1, 3.6], [4.9, -8.7, 4.9],
+    [7.4, -9.8, 6.1], [9.5, -6.9, 4.4], [12.4, -9.4, 6.4], [13.7, -5.2, 4.9],
+    [-8.3, -3.8, 2.5], [7.4, -2.8, 3.2], [9.7, -2.1, 3.9],
+    [15, -4.4, 4.1], [17, -8.5, 5.7], [17.2, -2.1, 4.9], [20.3, -5.3, 5.6],
+    // Far-side rows behind the launch lane. Grove Z coordinates are relative to treeZ.
+    [18.0, 7.0, 4.7], [19.0, 9.7, 6.1], [20.4, 12.6, 5.6], [19.1, 15.3, 6.7],
+    [10.8, 7.1, 3.0], [13.5, 9.3, 4.3], [10.5, 12.0, 3.1], [12.8, 13.7, 4.6],
+    [7.8, 12.5, 2.5], [8.9, 14.0, 3.2], [11.7, 16.3, 3.7],
+  ];
+  for (const [x, z, height] of grove) {
+    const tree = group(scene, { x, y: groundY, z: treeZ + z });
+    for (let tier = 0; tier < 3; tier += 1) {
+      const radius = height * (0.24 - tier * 0.045);
+      const y = height * (0.36 + tier * 0.21);
+      mesh(tree, cone, pine, 0, y, 0).scale.set(radius, height * 0.51, radius);
+      mesh(tree, cone, frost, 0, y + height * 0.058, 0)
+        .scale.set(radius * 0.89, height * 0.47, radius * 0.89);
+    }
+  }
+  return ground;
+}
+
+function buildSnow(scene, texture) {
+  const count = 290;
+  const positions = new Float32Array(count * 3);
+  let seed = 8491;
+  function random() {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  for (let index = 0; index < positions.length; index += 3) {
+    positions[index] = (random() - 0.5) * 26;
+    positions[index + 1] = groundY + random() * 10;
+    positions[index + 2] = 11 - random() * 34;
+  }
+  const geometry = new THREE.BufferGeometry();
+  const attribute = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', attribute);
+  const snow = new THREE.Points(geometry, new THREE.PointsMaterial({
+    color: 0xffffff, toneMapped: false, size: 0.15, map: texture, opacity: 0.92, transparent: true, depthWrite: false,
+  }));
+  snow.frustumCulled = false;
+  scene.add(snow);
+
+  return function updateSnow(elapsed) {
+    for (let index = 0; index < positions.length; index += 3) {
+      positions[index] += elapsed * (0.20 + (index % 7) * 0.035);
+      if (positions[index] > 13) positions[index] -= 26;
+      positions[index + 1] -= elapsed * (0.36 + (index % 11) * 0.078);
+      if (positions[index + 1] < groundY) positions[index + 1] += 10;
+    }
+    attribute.needsUpdate = true;
+  };
+}
 
 export function createScene() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x41646e);
-  scene.fog = new THREE.FogExp2(0x41646e, 0.041);
+  const sky = 0xa7b4d4;
+  scene.background = new THREE.Color(sky);
+  scene.fog = new THREE.Fog(sky, 15, 53);
+  const camera = new THREE.PerspectiveCamera(31, 1, 0.1, 85);
+  scene.add(new THREE.HemisphereLight(0xe4efff, 0xa5aee1, 1.7));
+  const key = new THREE.DirectionalLight(0xffe1bd, 2.7);
+  key.position.set(-7, 10, 5);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x9bdafa, 1.65);
+  fill.position.set(5, 7, -8);
+  scene.add(fill);
 
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 80);
-  camera.position.set(8, 6.1, 11.2);
-  camera.lookAt(0, 1.7, -1.5);
-  scene.add(new THREE.HemisphereLight(0xf0fbff, 0x7b645d, 2));
-  const keyLight = new THREE.DirectionalLight(0xffe0b0, 2.4);
-  keyLight.position.set(-4, 8, 5);
-  scene.add(keyLight);
-
-  function mesh(geometry, color, x, y, z) {
-    const material = new THREE.MeshStandardMaterial({ color });
-    const object = new THREE.Mesh(geometry, material);
-    object.position.set(x, y, z);
-    scene.add(object);
-    return object;
-  }
-
-  const snow = mesh(new THREE.PlaneGeometry(120, 120), 0xdcebee, 0, 0, 0);
-  snow.rotation.x = -Math.PI / 2;
-
-  mesh(new THREE.CylinderGeometry(trunk.radius, trunk.radius, trunk.height, 12),
-    0x644036, 0, trunk.height / 2, treeZ);
-  const greens = [0x18513d, 0x1b6851, 0x317355];
-  treeLayers.forEach(({ radius, bottom, height }, index) => {
-    mesh(new THREE.ConeGeometry(radius, height, 12),
-      greens[index], 0, bottom + height / 2, treeZ);
-  });
-  mesh(new THREE.OctahedronGeometry(0.28), 0xffce62, 0, 5.03, treeZ);
-
-  const ornaments = [
-    [-0.78, 1.12, 1.03], [0.64, 1.05, 1.23], [1.24, 1.03, 0.66],
-    [0.19, 1.64, 1.05], [0.68, 2.04, 0.95], [-0.63, 2.24, 0.79],
-    [0.52, 2.66, 0.67], [0.08, 3.16, 0.84], [0.33, 3.62, 0.55],
-  ];
-  const colors = [0xd52c41, 0xffb848, 0x81d5de];
-  ornaments.forEach(([x, y, z], index) => {
-    mesh(new THREE.SphereGeometry(0.13, 16, 12), colors[index % colors.length], x, y, treeZ + z);
-  });
-
-  const bandGeometry = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(-0.6, 1.5, launchOrigin.z + 0.15),
-    new THREE.Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z),
-    new THREE.Vector3(0.6, 1.5, launchOrigin.z + 0.15),
-  ]);
-  const bands = new THREE.Line(bandGeometry, new THREE.LineBasicMaterial({ color: 0xffce82 }));
-  bands.frustumCulled = false;
-  scene.add(bands);
-  for (const side of [-1, 1]) {
-    const prong = mesh(new THREE.CylinderGeometry(0.10, 0.14, 1.65, 10),
-      0x9b5239, side * 0.44, 0.83, launchOrigin.z + 0.15);
-    prong.rotation.z = side * -0.22;
-  }
-  mesh(new THREE.BoxGeometry(1.65, 0.24, 0.72), 0x654035, 0, 0.12, launchOrigin.z + 0.15);
-
+  const sphere = new THREE.SphereGeometry(1, 24, 16);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const texture = radialTexture();
+  const gold = standard(0xf6bb53, { roughness: 0.27, metalness: 0.36 });
+  const baubleMaterials = [0xd61035, 0xe3a12f, 0x27a8a9, 0xf2978f, 0x3268b8].map((color) =>
+    new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.22, clearcoat: 1 }));
+  const ground = buildClearing(scene, texture, sphere);
+  const { tree, branches, decorations } = buildTree(scene, texture, gold, baubleMaterials, sphere);
+  const gifts = buildPresents(scene, gold, box);
+  const { slingshot, moveBands } = buildSlingshot(scene, gold, sphere);
   const { projectile, loadOrnament } = createLauncherOrnaments();
+  projectile.position.copy(launchOrigin);
   scene.add(projectile);
+  const frameCamera = createFraming([tree, gifts, slingshot, projectile]);
+  const updateSnow = buildSnow(scene, texture);
 
   return {
-    scene,
-    camera,
-    projectile,
-    loadOrnament,
-    moveBands({ x, y, z }) {
-      const positions = bandGeometry.attributes.position;
-      positions.setXYZ(1, x, y, z);
-      positions.needsUpdate = true;
+    scene, camera, projectile, tree, branches, decorations, ground, slingshot, loadOrnament, moveBands,
+    resize(aspect) {
+      frameCamera(camera, aspect);
+    },
+    updateSnow,
+    dispose() {
+      const geometries = new Set();
+      const materials = new Set();
+      scene.traverse(({ geometry, material, isSprite }) => {
+        if (geometry && !isSprite) geometries.add(geometry);
+        if (Array.isArray(material)) material.forEach((item) => materials.add(item));
+        else if (material) materials.add(material);
+      });
+      geometries.forEach((geometry) => geometry.dispose());
+      materials.forEach((material) => material.dispose());
+      texture.dispose();
     },
   };
 }
