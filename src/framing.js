@@ -23,8 +23,10 @@ export function createFraming(subjects) {
   const center = new Vector3();
 
   return function frame(camera, aspect) {
+    // Keep the portrait camera pose on taller playfields and open up the lens vertically.
+    const fittingAspect = Math.max(aspect, 0.68);
     // Turn toward the lane on narrow screens so the foreground takes less horizontal space.
-    const side = Math.min(1, Math.max(0, (aspect - 0.65) / 0.95));
+    const side = Math.min(1, Math.max(0, (fittingAspect - 0.65) / 0.95));
     const landscape = Math.min(1, Math.max(0, (aspect - 1.35) / 0.4));
     // Swing farther across the lane on wide screens so the tree and launcher span the canvas.
     const wide = Math.min(1, Math.max(0, (aspect - 2.05) / 0.4));
@@ -37,7 +39,7 @@ export function createFraming(subjects) {
     const padding = 0.86;
     const verticalSlope = Math.tan(camera.fov * Math.PI / 360);
     const ySlope = verticalSlope * (padding + 0.06 * landscape);
-    const horizontalSlope = verticalSlope * aspect;
+    const horizontalSlope = verticalSlope * fittingAspect;
     const xSlope = horizontalSlope * padding;
 
     // Each corner contributes a limit for the four sides of the padded viewing frustum.
@@ -75,6 +77,7 @@ export function createFraming(subjects) {
     center.copy(right).multiplyScalar(centeredX)
       .addScaledVector(up, (top - bottom) * ySlope / 2);
     camera.aspect = aspect;
+    camera.zoom = aspect / fittingAspect;
     camera.position.copy(center).addScaledVector(direction, distance);
     camera.lookAt(center);
 

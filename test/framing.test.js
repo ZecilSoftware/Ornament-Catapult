@@ -27,7 +27,7 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
 
   try {
     projectile.position.set(30, 15, -50);
-    for (const [width, height] of [[1150, 558], [356, 523], [286, 440], [774, 316], [660, 430]]) {
+    for (const [width, height] of [[1390, 784], [1150, 558], [364, 728], [286, 440], [808, 306], [660, 430]]) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
       for (const vertex of readyVertices) {
@@ -37,7 +37,7 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
       }
     }
 
-    for (const [width, height, maxTreeX] of [[1150, 558, -0.30], [774, 316, -0.18]]) {
+    for (const [width, height, maxTreeX] of [[1390, 784, -0.30], [808, 306, -0.12]]) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
       const rightEdge = Math.max(...projectBounds(slingshotBounds, camera).map(({ x }) => x));
@@ -46,6 +46,22 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
       const topper = tree.localToWorld(new Vector3().copy(treeTop)).project(camera);
       assert.ok(topper.x <= maxTreeX, `Tree should sit clearly left of center at ${width} × ${height}`);
     }
+  } finally {
+    playfield.dispose();
+  }
+});
+
+test('a taller portrait playfield opens the lens while keeping the camera pose', () => {
+  const playfield = createScene();
+  const { camera } = playfield;
+  try {
+    playfield.resize(0.68);
+    const portraitPosition = camera.position.clone();
+    const portraitRotation = camera.quaternion.clone();
+    playfield.resize(0.5);
+    assert.ok(camera.position.equals(portraitPosition));
+    assert.ok(camera.quaternion.equals(portraitRotation));
+    assert.ok(camera.zoom < 1);
   } finally {
     playfield.dispose();
   }
