@@ -26,17 +26,25 @@ export function createRoundPhysics() {
   });
 
   let hit = false;
-  let pendingImpact;
+  let pendingHit;
   projectile.addEventListener('collide', ({ body, contact }) => {
     if (body !== tree || hit) return;
     hit = true;
-    const offset = contact.bi === projectile ? contact.ri : contact.rj;
+    const projectileIsFirst = contact.bi === projectile;
+    const offset = projectileIsFirst ? contact.ri : contact.rj;
+    const treeShape = projectileIsFirst ? contact.sj : contact.si;
+    const shapeIndex = tree.shapes.indexOf(treeShape);
     const { x, y, z } = projectile.position.vadd(offset);
-    pendingImpact = {
-      source: 'projectile',
-      target: 'tree',
-      point: { x, y, z },
-      speed: Math.abs(contact.getImpactVelocityAlongNormal()),
+    pendingHit = {
+      position: projectile.position.clone(),
+      quaternion: projectile.quaternion.clone(),
+      impact: {
+        source: 'projectile',
+        target: 'tree',
+        point: { x, y, z },
+        speed: Math.abs(contact.getImpactVelocityAlongNormal()),
+        branchIndex: shapeIndex > 0 ? shapeIndex - 1 : null,
+      },
     };
   });
 
@@ -49,8 +57,14 @@ export function createRoundPhysics() {
     },
     step(elapsed) {
       world.step(1 / 60, elapsed, 5);
-      const impact = pendingImpact;
-      pendingImpact = undefined;
+      if (!pendingHit) return;
+
+      const { position, quaternion, impact } = pendingHit;
+      pendingHit = undefined;
+      // Let the solver process the collision, then restore the pose from before the bounce.
+      world.removeBody(projectile);
+      projectile.position.copy(position);
+      projectile.quaternion.copy(quaternion);
       return impact;
     },
   };
