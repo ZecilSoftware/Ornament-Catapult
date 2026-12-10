@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three';
+import { Box3, MathUtils, Vector3 } from 'three';
 
 function boxCorners({ min, max }) {
   return [min.x, max.x].flatMap((x) =>
@@ -75,7 +75,9 @@ export function createFraming(subjects) {
     center.copy(right).multiplyScalar(centeredX)
       .addScaledVector(up, (top - bottom) * ySlope / 2);
     camera.aspect = aspect;
-    camera.zoom = aspect / fittingAspect;
+    // Leave space for the ornament to move toward the foreground at full draw.
+    const drawZoom = 1 - 0.15 * MathUtils.smoothstep(aspect, 0.5, 0.68);
+    camera.zoom = aspect / fittingAspect * drawZoom;
     camera.position.copy(center).addScaledVector(direction, distance);
     camera.lookAt(center);
 
@@ -94,8 +96,9 @@ export function createFraming(subjects) {
     // Taller portrait views have room to lower the composition. Fade out the
     // shift as the playfield gets shorter to preserve room below the ornament.
     const portraitDrop = 0.05 * Math.min(1, Math.max(0, (0.73 - aspect) / 0.16));
+    const landscapeLift = 0.035 * landscape;
     // The wider bauble display shifts the fitted subjects right in tall playfields.
     const portraitShift = portraitDrop * 0.25;
-    camera.setViewOffset(aspect, 1, aspect * portraitShift, -portraitDrop, aspect, 1);
+    camera.setViewOffset(aspect, 1, aspect * portraitShift, landscapeLift - portraitDrop, aspect, 1);
   };
 }

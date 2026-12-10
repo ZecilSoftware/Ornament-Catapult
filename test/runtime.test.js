@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { treeZ } from '../src/layout.js';
+import { launchSpeed, maxPull } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -21,6 +21,15 @@ async function withBrowserPage(run, plugins = []) {
   } finally {
     await server.close();
   }
+}
+
+async function assertOpposesPull(page, start, end) {
+  const shot = await page.evaluate(() => window.projectLatestShot());
+  const x = start.x - end.x;
+  const y = start.y - end.y;
+  const cosine = (shot.x * x + shot.y * y) / (Math.hypot(shot.x, shot.y) * Math.hypot(x, y));
+  assert.ok(cosine > 0.999, `projected launch must oppose the pull (cosine ${cosine.toFixed(3)})`);
+  return Math.acos(Math.min(cosine, 1)) * 180 / Math.PI;
 }
 
 test('disposing from an impact subscriber leaves zero pending animation frames', async () => {
@@ -77,9 +86,8 @@ test('disposing from an impact subscriber leaves zero pending animation frames',
   });
 });
 
-test('full mouse and touch pulls hit the upper tier and reset draws a fresh round', async () => {
+test('mouse and touch aim the loaded ornament and reset draws a fresh round', async (t) => {
   await withBrowserPage(async (page, url) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(url);
     const status = page.locator('#round-status');
     await status.getByText(/^Ready/).waitFor();
@@ -87,19 +95,10 @@ test('full mouse and touch pulls hit the upper tier and reset draws a fresh roun
 
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
-    const { readyPoint: grab, pullPoint: pull, localPosition: [readyX, , readyZ] } =
+    const { readyPoint: grab, pullPoint: pull, z: readyZ } =
       await page.evaluate(() => window.ornamentFrame);
-
-    async function assertStraightFlight() {
-      const sample = await page.waitForFunction(({ readyZ, treeZ }) => {
-        const [x, , z] = window.ornamentFrame.localPosition;
-        return z < readyZ - 1 && z > treeZ + 3 && { x, z };
-      }, { readyZ, treeZ });
-      const { x, z } = await sample.jsonValue();
-      const laneX = readyX * (treeZ - z) / (treeZ - readyZ);
-      assert.ok(Math.abs(x - laneX) < 1e-6, 'The straight shot follows the tree-facing launch axis');
-    }
     const reset = page.getByRole('button', { name: 'Reset' });
+    const shots = () => page.evaluate(() => window.ornamentShots);
 
     await page.evaluate(() => {
       window.ornamentDraws = 0;
@@ -119,18 +118,26 @@ test('full mouse and touch pulls hit the upper tier and reset draws a fresh roun
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 1);
-    await assertStraightFlight();
-    await status.getByText('Tree hit', { exact: true }).waitFor();
-    await page.waitForFunction(() => window.ornamentFrame.parentName === 'tree-branch-2');
+    await assertOpposesPull(page, grab, pull);
+    await status.getByText(/^(Tree hit|Missed)$/).waitFor();
+    assert.equal(await status.textContent(), 'Tree hit', JSON.stringify((await shots()).at(-1)));
 
     await reset.click();
     const touch = await page.context().newCDPSession(page);
     const dispatch = (type, touchPoints = []) =>
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
     await dispatch('touchStart', [grab]);
-    await dispatch('touchMove', [pull]);
+    await dispatch('touchMove', [{ x: grab.x + 18, y: pull.y }]);
+    await page.waitForFunction(({ x, y }) => {
+      const { readyPoint, bandEndErrors } = window.ornamentFrame;
+      return readyPoint.x > x + 2 && readyPoint.y > y + 3 &&
+        bandEndErrors.every((error) => error < 1e-6);
+    }, grab);
     await dispatch('touchCancel');
     await status.getByText(/^Ready/).waitFor();
+    await page.waitForFunction((z) => window.ornamentFrame.z === z, readyZ);
+    assert.equal((await shots()).length, 1, 'a cancelled pull never adds a second projectile');
+    t.diagnostic('Touch cancellation restored the loaded position and added zero shots.');
     assert.equal(await draws(), 2);
 
     await dispatch('touchStart', [grab]);
@@ -142,12 +149,14 @@ test('full mouse and touch pulls hit the upper tier and reset draws a fresh roun
 
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [pull]);
+    await dispatch('touchMove', [{ x: canvas.x - 8, y: pull.y }]);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 3);
-    await assertStraightFlight();
-    await status.getByText('Tree hit', { exact: true }).waitFor();
-    await page.waitForFunction(() => window.ornamentFrame.parentName === 'tree-branch-2');
+    const afterTouchRelease = await shots();
+    assert.equal(afterTouchRelease.length, 2);
+    await assertOpposesPull(page, grab, { x: canvas.x - 8, y: pull.y });
+    t.diagnostic('Touch release 8 CSS px beyond the canvas added exactly one steered shot.');
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await draws(), 4);
@@ -155,22 +164,26 @@ test('full mouse and touch pulls hit the upper tier and reset draws a fresh roun
     await page.mouse.click(grab.x, grab.y);
     await status.getByText(/^Ready/).waitFor();
     await page.mouse.down();
-    await page.mouse.move(grab.x, grab.y - 50);
+    await page.mouse.move(grab.x, grab.y - 2);
     await page.mouse.up();
     await status.getByText(/^Ready/).waitFor();
+    assert.equal((await shots()).length, 2, 'a short pull cannot fire');
     await page.mouse.move(grab.x, grab.y);
     await page.mouse.down();
     await page.mouse.move(pull.x, pull.y);
-    await page.mouse.move(pull.x, canvas.y + canvas.height + 5);
+    await page.mouse.move(canvas.x - 8, pull.y);
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 4);
+    const afterOutsideRelease = await shots();
+    assert.equal(afterOutsideRelease.length, 3);
+    await assertOpposesPull(page, grab, { x: canvas.x - 8, y: pull.y });
+    t.diagnostic('Mouse release 8 CSS px beyond the canvas added exactly one steered shot.');
 
     await reset.click();
     await page.getByRole('button', { name: 'Test launch' }).press('Enter');
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 5);
-    await status.getByText('Tree hit', { exact: true }).waitFor();
   }, [renderProbe]);
 });
 
@@ -182,7 +195,26 @@ const renderProbe = {
   load(id) {
     if (id !== '/ornament-render-probe.js') return;
     return `
+      import { World } from 'cannon-es';
       import { Scene, Vector3 } from 'three';
+      import { projectileRadius, slingshot, treeStar, treeZ } from '/src/layout.js';
+
+      window.ornamentShots = [];
+      window.ornamentHits = [];
+      let attachedShotCount = 0;
+      const addBody = World.prototype.addBody;
+      World.prototype.addBody = function (body) {
+        const result = addBody.call(this, body);
+        if (body.velocity.lengthSquared() > 0) {
+          window.ornamentShots.push({
+            position: body.position.clone(),
+            velocity: body.velocity.clone(),
+            speed: body.velocity.length(),
+          });
+        }
+        return result;
+      };
+
       Scene.prototype.onBeforeRender = (renderer, scene, camera) => {
         const projectile = scene.getObjectByName('launcher-projectile');
         if (!projectile) return;
@@ -194,15 +226,54 @@ const renderProbe = {
             y: canvas.top + (1 - position.y) * canvas.height / 2,
           };
         };
-        const readyPoint = toScreen(projectile.position.clone());
+        const worldPosition = projectile.getWorldPosition(new Vector3());
+        if (projectile.parent !== scene && attachedShotCount !== window.ornamentShots.length) {
+          attachedShotCount = window.ornamentShots.length;
+          window.ornamentHits.push(worldPosition.y);
+        }
+        const readyPoint = toScreen(worldPosition.clone());
+        const bands = scene.getObjectsByProperty('name', 'slingshot-band');
+        const bandEndErrors = bands.map((strap, index) => {
+          const end = strap.localToWorld(new Vector3(0, -0.5, 0));
+          const offset = new Vector3(
+            Math.sign(slingshot.anchors[index].x) * projectileRadius * 0.64,
+            -projectileRadius * 0.38,
+            projectileRadius * 0.48,
+          ).applyAxisAngle(new Vector3(0, 1, 0), slingshot.yaw);
+          const expected = projectile.getWorldPosition(new Vector3()).add(offset);
+          return end.distanceTo(expected);
+        });
+        const treeTip = toScreen(new Vector3().copy(treeStar.position).add(new Vector3(0, 0, treeZ)));
+        const away = { x: readyPoint.x - treeTip.x, y: readyPoint.y - treeTip.y };
+        const awayLength = Math.hypot(away.x, away.y);
+        // These fixtures put the release below and to the right of the loaded ornament.
+        const fullDrag = Math.min(264, Math.max(96, canvas.height * 0.42),
+          (Math.min(canvas.bottom, innerHeight) - readyPoint.y - 3) * awayLength / away.y,
+          (Math.min(canvas.right, innerWidth) - readyPoint.x - 3) * awayLength / away.x);
+        const pull = (distance) => ({
+          x: readyPoint.x + away.x / awayLength * distance,
+          y: readyPoint.y + away.y / awayLength * distance,
+        });
+        window.projectLatestShot = () => {
+          const shot = window.ornamentShots.at(-1);
+          const start = new Vector3().copy(shot.position);
+          const end = toScreen(start.clone().addScaledVector(shot.velocity, 0.05));
+          const projectedStart = toScreen(start);
+          return { x: end.x - projectedStart.x, y: end.y - projectedStart.y };
+        };
         const fallingBauble = scene.getObjectByName('tree-decoration-14');
         const gift = scene.getObjectByName('present-0');
         const decorations = fallingBauble.parent.children.filter(({ name }) => name.startsWith('tree-decoration-'));
         const position = new Vector3();
         window.ornamentFrame = {
           readyPoint,
-          // Pull straight toward the bottom of the screen regardless of camera angle.
-          pullPoint: { x: readyPoint.x, y: Math.min(readyPoint.y + 72, canvas.bottom - 2) },
+          gentlePullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag * 0.25 },
+          fullDrag,
+          treeTip,
+          bandEndErrors,
+          pullPoint: pull(fullDrag + 1),
+          overPullPoint: pull(fullDrag + 13),
+          canvasBottom: canvas.bottom,
           z: projectile.position.z,
           localPosition: projectile.position.toArray(),
           worldPosition: projectile.getWorldPosition(new Vector3()).toArray(),
@@ -220,6 +291,134 @@ const renderProbe = {
     `;
   },
 };
+
+test('pull length changes physics launch speed up to the cap and focus loss cancels', async (t) => {
+  await withBrowserPage(async (page, url) => {
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const { readyPoint, gentlePullPoint, pullPoint, overPullPoint, z, worldPosition } =
+      await page.evaluate(() => window.ornamentFrame);
+    const status = page.locator('#round-status');
+    const reset = page.getByRole('button', { name: 'Reset' });
+    const shots = () => page.evaluate(() => window.ornamentShots);
+
+    async function pullTo(point) {
+      await page.mouse.move(readyPoint.x, readyPoint.y);
+      await page.mouse.down();
+      await page.mouse.move(point.x, point.y);
+    }
+
+    await pullTo(pullPoint);
+    await page.waitForFunction((readyZ) => window.ornamentFrame.z > readyZ + 0.5, z);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.mouse.up();
+    await page.waitForFunction((readyZ) => window.ornamentFrame.z === readyZ, z);
+    await status.getByText(/^Ready/).waitFor();
+    assert.equal((await shots()).length, 0);
+
+    for (const point of [gentlePullPoint, pullPoint, overPullPoint]) {
+      await pullTo(point);
+      await page.mouse.up();
+      await status.getByText('In flight', { exact: true }).waitFor();
+      await reset.click();
+    }
+    const launches = await shots();
+    const [gentle, strong, beyondCap] = launches;
+    const maxSpeed = launchSpeed * 1.25;
+    const drawDistance = ({ position }) => Math.hypot(
+      position.x - worldPosition[0], position.y - worldPosition[1], position.z - worldPosition[2],
+    );
+    assert.equal(launches.length, 3);
+    assert.ok(gentle.speed > 0 && strong.speed > gentle.speed * 2);
+    assert.ok(Math.abs(strong.speed - maxSpeed) < 0.01);
+    assert.ok(Math.abs(beyondCap.speed - maxSpeed) < 0.01);
+    assert.ok(Math.abs(drawDistance(gentle) - maxPull * 0.25) < 0.08);
+    const fullDistance = drawDistance(beyondCap);
+    assert.ok(Math.abs(fullDistance - maxPull) < 0.01);
+    assert.ok(Math.hypot(pullPoint.x - readyPoint.x, pullPoint.y - readyPoint.y) > 176);
+    t.diagnostic(`Full draw moved the ornament ${fullDistance.toFixed(2)} world units.`);
+    t.diagnostic(`Physics launch speeds in world units/s (gentle, strong, beyond cap) ${[
+      gentle.speed, strong.speed, beyondCap.speed,
+    ].map((speed) => speed.toFixed(2)).join(', ')}.`);
+  }, [renderProbe]);
+});
+
+test('desktop mouse and phone touch reverse angled pulls and reach the tree', async (t) => {
+  await withBrowserPage(async (page, url) => {
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+      const phone = viewport.width < 500;
+      await page.setViewportSize(viewport);
+      await page.goto(url);
+      await page.evaluate(() => import('/ornament-render-probe.js'));
+      await page.waitForFunction(() => window.ornamentFrame);
+      const status = page.locator('#round-status');
+      const reset = page.getByRole('button', { name: 'Reset' });
+      const touch = await page.context().newCDPSession(page);
+      const dispatch = (type, touchPoints = []) =>
+        touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+      const { readyPoint, treeTip, fullDrag, z } = await page.evaluate(() => window.ornamentFrame);
+      const grab = { x: Math.round(readyPoint.x), y: Math.round(readyPoint.y) };
+      const away = Math.atan2(readyPoint.y - treeTip.y, readyPoint.x - treeTip.x);
+      const errors = [];
+
+      for (const { angle, draw, checkHit } of [
+        { angle: away, draw: 0.85, checkHit: true },
+        { angle: away, draw: 1.02, checkHit: true },
+        { angle: away + 0.035, draw: 0.92, checkHit: true },
+        { angle: away + 0.6, draw: 0.95 },
+        { angle: away - 0.65, draw: 0.75 },
+      ]) {
+        const end = {
+          x: grab.x + Math.round(Math.cos(angle) * fullDrag * draw),
+          y: grab.y + Math.round(Math.sin(angle) * fullDrag * draw),
+        };
+        const shotCount = errors.length + 1;
+        if (phone) {
+          await dispatch('touchStart', [grab]);
+          await dispatch('touchMove', [end]);
+        } else {
+          await page.mouse.move(grab.x, grab.y);
+          await page.mouse.down();
+          await page.mouse.move(end.x, end.y);
+        }
+
+        await page.waitForFunction(({ grab, end }) => {
+          const { readyPoint, bandEndErrors } = window.ornamentFrame;
+          const deltaX = readyPoint.x - grab.x;
+          const deltaY = readyPoint.y - grab.y;
+          return deltaX * (end.x - grab.x) + deltaY * (end.y - grab.y) > 100 &&
+            bandEndErrors.length === 2 && bandEndErrors.every((error) => error < 1e-6);
+        }, { grab, end });
+
+        if (phone) await dispatch('touchEnd');
+        else await page.mouse.up();
+        await page.waitForFunction((count) => window.ornamentShots.length === count, shotCount);
+        errors.push(await assertOpposesPull(page, grab, end));
+        if (checkHit) {
+          await status.getByText(/^(Tree hit|Missed)$/).waitFor({ timeout: 8000 });
+          assert.equal(await status.textContent(), 'Tree hit', `draw ${draw} at viewport ${viewport.width}`);
+        }
+        if (checkHit) {
+          const expectedHits = shotCount;
+          await page.waitForFunction((count) => window.ornamentHits.length === count, expectedHits);
+        }
+        await reset.click();
+        await page.waitForFunction((readyZ) => window.ornamentFrame.z === readyZ, z);
+      }
+
+      const { shots, hits } = await page.evaluate(() => ({
+        shots: window.ornamentShots, hits: window.ornamentHits,
+      }));
+      assert.equal(hits.length, 3);
+      assert.ok(hits[1] >= 3.75 && hits[1] > hits[0] + 0.6, `contact heights: ${hits}`);
+      assert.ok(shots[1].speed > shots[0].speed + 2);
+      t.diagnostic(`${phone ? 'Phone touch' : 'Desktop mouse'} maximum screen-angle error ${Math.max(...errors)
+        .toFixed(2)}° across five shots. Tree hits at ${hits.map((y) => y.toFixed(2)).join(', ')} world units.`);
+      await touch.detach();
+    }
+  }, [renderProbe]);
+});
 
 test('the preset holds every bauble still until impact, then tips a present and resets', async () => {
   await withBrowserPage(async (page, url) => {
@@ -354,11 +553,11 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
     await page.waitForFunction(() => window.ornamentFrame);
     const { readyPoint, pullPoint } = await page.evaluate(() => window.ornamentFrame);
     const canvas = await page.locator('canvas').boundingBox();
-    const target = await page.locator('.ornament-touch-target').boundingBox();
+    const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.width >= 32 && target.height >= 32);
     assert.ok(target.x >= canvas.x && target.x + target.width <= canvas.x + canvas.width);
     assert.ok(target.y >= canvas.y && target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(pullPoint.y - readyPoint.y >= Math.min(64, canvas.height * 0.12),
+    assert.ok(pullPoint.y - readyPoint.y >= 88,
       'There is room for a full-power pull inside the playfield');
 
     const touch = await page.context().newCDPSession(page);
@@ -367,14 +566,14 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
       type: 'touchStart', touchPoints: [{ x, y: readyPoint.y }],
     });
     await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchMove', touchPoints: [{ x, y: pullPoint.y }],
+      type: 'touchMove', touchPoints: [{ x: pullPoint.x + 10, y: pullPoint.y }],
     });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
   }, [renderProbe]);
 });
 
-test('touch drag hits the tree and an off-ornament swipe reaches Reset at 320 × 200', async () => {
+test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 200', async (t) => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 200 });
     await page.goto(url);
@@ -407,7 +606,7 @@ test('touch drag hits the tree and an off-ornament swipe reaches Reset at 320 ×
     }
 
     const initial = await page.evaluate(() => window.ornamentFrame);
-    const target = await page.locator('.ornament-touch-target').boundingBox();
+    const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
     assert.ok(initial.pullPoint.y - initial.readyPoint.y >= 32,
       'There is room for a full-power pull in the short playfield');
@@ -418,9 +617,20 @@ test('touch drag hits the tree and an off-ornament swipe reaches Reset at 320 ×
       window.scrollY === 0 && window.ornamentFrame.readyPoint.y === y, initial.readyPoint.y);
 
     const ready = await page.evaluate(() => window.ornamentFrame);
-    await dispatch('touchStart', [ready.readyPoint]);
-    await dispatch('touchMove', [ready.pullPoint]);
-    await page.waitForFunction((z) => window.ornamentFrame.z > z + 0.5, ready.z);
+    const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
+    const endY = ready.canvasBottom - 2;
+    const slope = (ready.readyPoint.x - ready.treeTip.x) / (ready.readyPoint.y - ready.treeTip.y);
+    const fullPull = { x: grab.x + (endY - grab.y) * slope, y: endY };
+    const travel = Math.hypot(fullPull.x - grab.x, fullPull.y - grab.y);
+    assert.ok(travel < 96, 'the low grab leaves less than the normal minimum travel');
+    await dispatch('touchStart', [grab]);
+    await dispatch('touchMove', [fullPull]);
+    await page.waitForFunction(({ origin, maxDistance }) => {
+      const offset = window.ornamentFrame.worldPosition.map((value, index) => value - origin[index]);
+      return Math.hypot(...offset) > maxDistance - 0.02;
+    }, { origin: ready.worldPosition, maxDistance: maxPull });
+    await page.getByText('Draw 100%', { exact: true }).waitFor();
+    t.diagnostic(`320 × 200 touch reached 100% draw with ${travel.toFixed(0)} CSS px of travel.`);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();

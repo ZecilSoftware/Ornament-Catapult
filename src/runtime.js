@@ -40,7 +40,10 @@ export function createRuntime({ viewport, onRoundState }) {
   function resize() {
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
-    if (width === 0 || height === 0) return;
+    if (width === 0 || height === 0) {
+      aim.clear();
+      return;
+    }
 
     playfield.resize(width / height);
     camera.updateMatrixWorld();
@@ -107,12 +110,13 @@ export function createRuntime({ viewport, onRoundState }) {
     setState('ready');
   }
 
-  function launch({ x, y, z }, position = launchOrigin) {
+  function launch({ velocity, position = launchOrigin }) {
+    const { x, y, z } = velocity;
     if (disposed || state !== 'ready' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
     aim.clear();
-    round.launch({ x, y, z }, position);
+    round.launch(velocity, position);
     syncProjectile();
     setState('in-flight');
     return true;
@@ -157,7 +161,7 @@ export function createRuntime({ viewport, onRoundState }) {
 
   return {
     launch({ velocity }) {
-      return launch(velocity);
+      return launch({ velocity });
     },
     onImpact(handler) {
       impactHandlers.add(handler);
