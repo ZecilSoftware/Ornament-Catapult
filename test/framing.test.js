@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
-import { launchOrigin, testVelocity, treeZ } from '../src/layout.js';
+import { Box3, Vector3 } from 'three';
+import { launchOrigin, maxPull, testVelocity, treeZ } from '../src/layout.js';
 import { createScene } from '../src/scene.js';
 
 test('the tree and loaded slingshot fit desktop and touch playfields even after launch', () => {
@@ -32,22 +32,24 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
       }
     }
 
-    const placements = [
-      { width: 1230, height: 605, beforeX: 0.818, beforeY: 0.789 },
-      { width: 294, height: 471, beforeX: 0.689, beforeY: 0.787 },
-      { width: 294, height: 192, beforeX: 0.757, beforeY: 0.804 },
-      { width: 1280, height: 360, beforeX: 0.842, beforeY: 0.784 },
-    ];
-    for (const { width, height, beforeX, beforeY } of placements) {
+    const origin = new Vector3().copy(launchOrigin);
+    for (const [width, height] of playfields) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
-      const center = new Vector3().copy(launchOrigin).project(camera);
-      const leftward = beforeX - (1 + center.x) / 2;
-      const downward = (1 - center.y) / 2 - beforeY;
-      assert.ok(Math.abs(leftward - 0.15) < 0.015,
-        `Expected about 15% more leftward travel at ${width} × ${height}`);
-      assert.ok(downward > 0.01 && downward < 0.05,
-        `Expected a modest downward shift at ${width} × ${height}`);
+      const towardCamera = camera.position.clone().sub(origin).normalize();
+      const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 12) {
+        const center = towardCamera.clone()
+          .addScaledVector(right, Math.cos(angle) * 0.75)
+          .addScaledVector(up, Math.sin(angle) * 0.75)
+          .setLength(maxPull).add(origin);
+        for (const y of [-0.4, 0.4]) {
+          const point = center.clone().add(new Vector3(0, y, 0)).project(camera);
+          assert.ok(Math.abs(point.x) <= 0.95 && Math.abs(point.y) <= 0.98,
+            `Full draw clipped the ornament at ${width} × ${height}`);
+        }
+      }
     }
   } finally {
     playfield.dispose();
@@ -70,12 +72,15 @@ test('a taller portrait playfield opens the lens while keeping the camera pose',
   }
 });
 
-test('the rendered slingshot and preset shot face the tree', () => {
+test('the rendered slingshot is twice as tall and the preset still faces the tree', () => {
   const playfield = createScene();
   try {
     const modelForward = new Vector3(0, 0, -1).applyQuaternion(playfield.slingshot.quaternion);
     const shotForward = new Vector3(testVelocity.x, 0, testVelocity.z).normalize();
     const towardTree = new Vector3(-launchOrigin.x, 0, treeZ - launchOrigin.z).normalize();
+    const forkHeight = new Box3().setFromObject(playfield.slingshot).max.y;
+    assert.ok(Math.abs(forkHeight - 3.61) < 1e-6);
+    assert.equal(playfield.projectile.position.y, 2.8);
     assert.ok(modelForward.distanceTo(towardTree) < 1e-9);
     assert.ok(shotForward.distanceTo(towardTree) < 1e-9);
   } finally {

@@ -1,59 +1,92 @@
-import { Raycaster, Sphere, Vector2, Vector3 } from 'three';
-import { launchForward, launchOrigin, launchSpeed, projectileRadius, fullPullLift } from './layout.js';
+import { MathUtils, Vector2, Vector3 } from 'three';
+import { launchOrigin, launchSpeed, maxPull, projectileRadius, treeStar, treeZ } from './layout.js';
 
-const maxPull = 0.85;
-const minPull = 0.09;
+const minDraw = 0.54 / maxPull;
+const maxSpeed = launchSpeed * 1.25;
+const arcLift = 3;
+const referencePoint = new Vector3().copy(treeStar.position).add(new Vector3(0, 0, treeZ));
+const grabRadius = projectileRadius * 1.4;
 
 export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   const bindings = new AbortController();
   const origin = new Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z);
-  const grabArea = new Sphere(origin, projectileRadius * 1.4);
-  const touchTarget = document.createElement('div');
-  touchTarget.className = 'ornament-touch-target';
-  touchTarget.hidden = true;
-  touchTarget.setAttribute('aria-hidden', 'true');
-  canvas.after(touchTarget);
-  const raycaster = new Raycaster();
-  const pointer = new Vector2();
+  const grabTarget = document.createElement('div');
+  grabTarget.className = 'ornament-grab-target';
+  grabTarget.hidden = true;
+  grabTarget.setAttribute('aria-hidden', 'true');
+  const drawReadout = document.createElement('span');
+  drawReadout.className = 'draw-readout';
+  drawReadout.hidden = true;
+  canvas.after(grabTarget, drawReadout);
   const anchor = new Vector2();
-  const backward = new Vector3(-launchForward.x, 0, -launchForward.z);
-  const right = new Vector3(-launchForward.z, 0, launchForward.x);
-  const pull = new Vector3();
+  const direction = new Vector2();
+  const towardCamera = new Vector3();
+  const screenRight = new Vector3();
+  const screenUp = new Vector3();
+  const screenPull = new Vector3();
   const aimPosition = new Vector3();
+  const viewRay = new Vector3();
+  const viewForward = new Vector3();
+  const velocity = new Vector3();
+  const projectedOrigin = new Vector3();
+  const projectedReference = new Vector3();
   let pointerId;
-  let pullPerPixel;
-
-  function pointRay(event) {
-    const { left, top, width, height } = canvas.getBoundingClientRect();
-    pointer.set((event.clientX - left) / width * 2 - 1,
-      1 - (event.clientY - top) / height * 2);
-    raycaster.setFromCamera(pointer, camera);
-  }
+  let fullDrag;
+  let targetWidth;
+  let targetHeight;
 
   function start(event) {
     if (event.button !== 0 || pointerId !== undefined || !isReady()) return;
-    const touch = event.pointerType === 'touch';
-    if (touch && event.currentTarget !== touchTarget) return;
-    if (!touch) {
-      pointRay(event);
-      if (!raycaster.ray.intersectsSphere(grabArea)) return;
-    }
+    const { left, right, top, bottom, width, height } = canvas.getBoundingClientRect();
+    if (height === 0) return;
 
     anchor.set(event.clientX, event.clientY);
-    const fullPowerDrag = Math.min(64, Math.max(32, canvas.clientHeight * 0.12));
-    pullPerPixel = maxPull / fullPowerDrag;
+    const preferredDrag = MathUtils.clamp(height * 0.42, 96, 264);
+    // Preserve the longer gesture wherever it fits along the tree-to-launcher line.
+    projectedOrigin.copy(origin).project(camera);
+    projectedReference.copy(referencePoint).project(camera);
+    direction.set(
+      (projectedOrigin.x - projectedReference.x) * width,
+      (projectedReference.y - projectedOrigin.y) * height,
+    ).normalize();
+    const horizontalRoom = direction.x < 0
+      ? anchor.x - Math.max(left, 0) : Math.min(right, window.innerWidth) - anchor.x;
+    const verticalRoom = direction.y < 0
+      ? anchor.y - Math.max(top, 0) : Math.min(bottom, window.innerHeight) - anchor.y;
+    fullDrag = Math.min(
+      preferredDrag,
+      Math.max(1, horizontalRoom - 3) / Math.max(Math.abs(direction.x), 0.001),
+      Math.max(1, verticalRoom - 3) / Math.max(Math.abs(direction.y), 0.001),
+    );
+    towardCamera.subVectors(camera.position, origin).normalize();
+    screenRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    screenUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    camera.getWorldDirection(viewForward);
     pointerId = event.pointerId;
-    pull.set(0, 0, 0);
     canvas.setPointerCapture(pointerId);
+    canvas.classList.add('is-aiming');
+    drawReadout.textContent = 'Draw 0%';
+    drawReadout.hidden = false;
+  }
+
+  function updatePull(event) {
+    direction.set(event.clientX - anchor.x, event.clientY - anchor.y);
+    const draw = Math.min(direction.length() / fullDrag, 1);
+    direction.normalize();
+
+    // Moving along the camera ray adds depth without shifting the projected origin.
+    screenPull.copy(screenRight).multiplyScalar(direction.x).addScaledVector(screenUp, -direction.y);
+    aimPosition.copy(towardCamera)
+      .addScaledVector(screenPull, 0.75)
+      .setLength(draw * maxPull)
+      .add(origin);
+    setAimPosition(aimPosition);
+    drawReadout.textContent = `Draw ${Math.round(draw * 100)}%`;
+    return draw;
   }
 
   function move(event) {
-    if (event.pointerId !== pointerId) return;
-    const lateral = (event.clientX - anchor.x) * pullPerPixel * 0.45;
-    const draw = Math.max(0, event.clientY - anchor.y) * pullPerPixel;
-    pull.copy(backward).multiplyScalar(draw).addScaledVector(right, lateral);
-    pull.clampLength(0, maxPull);
-    setAimPosition(aimPosition.copy(origin).add(pull));
+    if (event.pointerId === pointerId) updatePull(event);
   }
 
   function clear() {
@@ -61,19 +94,30 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     const captured = pointerId;
     pointerId = undefined;
     if (canvas.hasPointerCapture(captured)) canvas.releasePointerCapture(captured);
+    canvas.classList.remove('is-aiming');
+    drawReadout.hidden = true;
     setAimPosition(origin);
   }
 
   function release(event) {
     if (event.pointerId !== pointerId) return;
-    move(event);
-    const distance = pull.length();
-    if (pull.dot(backward) >= minPull) {
-      launch({
-        x: -pull.x * launchSpeed / maxPull,
-        y: fullPullLift * distance / maxPull,
-        z: -pull.z * launchSpeed / maxPull,
-      }, aimPosition);
+    const draw = updatePull(event);
+    if (draw >= minDraw) {
+      viewRay.subVectors(aimPosition, camera.position).normalize();
+      velocity.subVectors(referencePoint, aimPosition);
+      // Allow for the drop over the longer flight from the pulled position.
+      velocity.y += arcLift;
+      const depth = velocity.dot(viewForward) / viewRay.dot(viewForward);
+      const spread = velocity.addScaledVector(viewRay, -depth).length();
+
+      // Motion along the view ray changes depth without moving the projectile on screen.
+      // The remaining component controls its screen direction and reverses the pull.
+      velocity.copy(viewRay)
+        .multiplyScalar(depth)
+        .addScaledVector(screenPull, -spread)
+        .setLength(draw * maxSpeed);
+      const accepted = launch({ velocity, position: aimPosition });
+      if (accepted) return;
     }
     clear();
   }
@@ -83,30 +127,34 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   }
 
   const options = { signal: bindings.signal };
-  canvas.addEventListener('pointerdown', start, options);
-  touchTarget.addEventListener('pointerdown', start, options);
+  grabTarget.addEventListener('pointerdown', start, options);
   canvas.addEventListener('pointermove', move, options);
   canvas.addEventListener('pointerup', release, options);
   canvas.addEventListener('pointercancel', cancel, options);
   canvas.addEventListener('lostpointercapture', cancel, options);
+  window.addEventListener('blur', clear, options);
 
   return {
     clear,
     resize(width, height) {
+      if (width !== targetWidth || height !== targetHeight) clear();
+      targetWidth = width;
+      targetHeight = height;
       const center = origin.clone().project(camera);
       const top = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
-        .multiplyScalar(grabArea.radius).add(origin).project(camera);
-      touchTarget.style.left = `${(1 + center.x) * width / 2}px`;
-      touchTarget.style.top = `${(1 - center.y) * height / 2}px`;
-      touchTarget.style.setProperty('--grab-size', `${(top.y - center.y) * height}px`);
+        .multiplyScalar(grabRadius).add(origin).project(camera);
+      grabTarget.style.left = `${(1 + center.x) * width / 2}px`;
+      grabTarget.style.top = `${(1 - center.y) * height / 2}px`;
+      grabTarget.style.setProperty('--grab-size', `${(top.y - center.y) * height}px`);
     },
     setReady(ready) {
-      touchTarget.hidden = !ready;
+      grabTarget.hidden = !ready;
     },
     dispose() {
       clear();
       bindings.abort();
-      touchTarget.remove();
+      grabTarget.remove();
+      drawReadout.remove();
     },
   };
 }
