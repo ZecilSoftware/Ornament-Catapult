@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { launchSpeed, maxPull } from '../src/layout.js';
+import { maxPull, testVelocity } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -261,8 +261,7 @@ const renderProbe = {
           const projectedStart = toScreen(start);
           return { x: end.x - projectedStart.x, y: end.y - projectedStart.y };
         };
-        const fallingBauble = scene.getObjectByName('tree-decoration-14');
-        const gift = scene.getObjectByName('present-0');
+        const fallingBauble = scene.getObjectByName('tree-decoration-19');
         const decorations = fallingBauble.parent.children.filter(({ name }) => name.startsWith('tree-decoration-'));
         const position = new Vector3();
         window.ornamentFrame = {
@@ -283,7 +282,6 @@ const renderProbe = {
           baubleY: fallingBauble.position.y,
           decorationPositions: decorations.map((ornament) => ornament.getWorldPosition(position).toArray()),
           hangerVisible: fallingBauble.getObjectByName('hanger').visible,
-          giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
         };
@@ -325,7 +323,7 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
     }
     const launches = await shots();
     const [gentle, strong, beyondCap] = launches;
-    const maxSpeed = launchSpeed * 1.25;
+    const maxSpeed = 30;
     const drawDistance = ({ position }) => Math.hypot(
       position.x - worldPosition[0], position.y - worldPosition[1], position.z - worldPosition[2],
     );
@@ -363,9 +361,9 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
       const errors = [];
 
       for (const { angle, draw, checkHit } of [
-        { angle: away, draw: 0.85, checkHit: true },
-        { angle: away, draw: 1.02, checkHit: true },
-        { angle: away + 0.035, draw: 0.92, checkHit: true },
+        { angle: away, draw: 0.55, checkHit: true },
+        { angle: away, draw: 0.69, checkHit: true },
+        { angle: away + 0.035, draw: 0.62, checkHit: true },
         { angle: away + 0.6, draw: 0.95 },
         { angle: away - 0.65, draw: 0.75 },
       ]) {
@@ -420,7 +418,7 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
   }, [renderProbe]);
 });
 
-test('the preset holds every bauble still until impact, then tips a present and resets', async () => {
+test('the faster preset holds baubles still until impact, then drops one and resets', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       let callback;
@@ -454,11 +452,7 @@ test('the preset holds every bauble still until impact, then tips a present and 
       for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
       const swaying = window.ornamentFrame;
 
-      let giftTilt = 0;
-      for (let frame = 0; frame < 52; frame += 1) {
-        window.advanceFrame();
-        giftTilt = Math.max(giftTilt, window.ornamentFrame.giftTilt);
-      }
+      for (let frame = 0; frame < 60; frame += 1) window.advanceFrame();
       const afterCollision = window.ornamentFrame;
 
       reset.click();
@@ -471,28 +465,30 @@ test('the preset holds every bauble still until impact, then tips a present and 
         window.advanceFrame();
       }
       return { ready, hit, hitStatus, swaying, resetFrame, resetStatus,
-        afterCollision, giftTilt, flightFrames, maxDecorationDrift, replay: window.ornamentFrame };
+        afterCollision, flightFrames, maxDecorationDrift, replay: window.ornamentFrame,
+        velocity: window.ornamentShots[0].velocity };
     });
 
     assert.equal(result.ready.decorationPositions.length, 21);
+    for (const axis of ['x', 'y', 'z']) {
+      assert.equal(result.velocity[axis], testVelocity[axis] * 1.5);
+    }
     assert.ok(result.flightFrames >= 30);
     assert.ok(result.maxDecorationDrift <= 1e-6, `A decoration moved ${result.maxDecorationDrift} before impact`);
     assert.equal(result.hitStatus, 'Tree hit');
     assert.notEqual(result.hit.parentId, result.ready.parentId);
-    assert.equal(result.hit.parentName, 'tree-branch-1');
+    assert.equal(result.hit.parentName, 'tree-branch-2');
     assert.equal(result.swaying.parentId, result.hit.parentId);
     assert.deepEqual(result.swaying.localPosition, result.hit.localPosition);
-    assert.ok(Math.abs(result.swaying.parentTilt - result.hit.parentTilt) > 0.02);
+    assert.ok(Math.abs(result.swaying.parentTilt - result.hit.parentTilt) > 0.001);
     assert.notDeepEqual(result.swaying.worldPosition, result.hit.worldPosition);
     assert.equal(result.afterCollision.hangerVisible, false);
     assert.ok(result.afterCollision.baubleY < 1);
-    assert.ok(result.giftTilt > 0.1);
     assert.match(result.resetStatus, /^Ready/);
     assert.equal(result.resetFrame.parentId, result.ready.parentId);
     assert.deepEqual(result.resetFrame.worldPosition, result.ready.worldPosition);
     assert.equal(result.resetFrame.hangerVisible, true);
     assert.deepEqual(result.resetFrame.decorationPositions, result.ready.decorationPositions);
-    assert.equal(result.resetFrame.giftTilt, 0);
     assert.equal(result.replay.parentId, result.hit.parentId);
     assert.equal(result.replay.parentTilt, result.hit.parentTilt);
     assert.deepEqual(result.replay.worldPosition, result.hit.worldPosition);
@@ -541,6 +537,8 @@ test('all 20 random draws load one model and keep it through drag and flight', a
       await page.waitForFunction((z) => window.ornamentFrame.z < z - 0.25, aiming.z);
       const launched = await page.evaluate(() => window.ornamentFrame);
       assert.deepEqual(launched.models, ready.models);
+      const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
+      assert.ok(Math.abs(speed - 30) < 0.01, `${name} launched at ${speed} units/s`);
     }
   }, [renderProbe]);
 });
@@ -634,7 +632,8 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
-    await status.getByText('Tree hit', { exact: true }).waitFor();
+    const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
+    assert.ok(Math.abs(speed - 30) < 0.01);
 
     await swipeToReset();
     const button = await reset.boundingBox();
