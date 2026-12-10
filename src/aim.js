@@ -7,7 +7,7 @@ const arcLift = 3;
 const referencePoint = new Vector3().copy(treeStar.position).add(new Vector3(0, 0, treeZ));
 const grabRadius = projectileRadius * 1.4;
 
-export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
+export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, launch }) {
   const bindings = new AbortController();
   const origin = new Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z);
   const grabTarget = document.createElement('div');
@@ -82,11 +82,28 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
       .add(origin);
     setAimPosition(aimPosition);
     drawReadout.textContent = `Draw ${Math.round(draw * 100)}%`;
-    return draw;
+    if (draw < minDraw) return false;
+
+    viewRay.subVectors(aimPosition, camera.position).normalize();
+    velocity.subVectors(referencePoint, aimPosition);
+    // Allow for the drop over the longer flight from the pulled position.
+    velocity.y += arcLift;
+    const depth = velocity.dot(viewForward) / viewRay.dot(viewForward);
+    const spread = velocity.addScaledVector(viewRay, -depth).length();
+
+    // Motion along the view ray changes depth without moving the projectile on screen.
+    // The remaining component controls its screen direction and reverses the pull.
+    velocity.copy(viewRay)
+      .multiplyScalar(depth)
+      .addScaledVector(screenPull, -spread)
+      .setLength(draw * maxSpeed);
+    return true;
   }
 
   function move(event) {
-    if (event.pointerId === pointerId) updatePull(event);
+    if (event.pointerId !== pointerId) return;
+    if (updatePull(event)) setAimSight(aimPosition, velocity);
+    else setAimSight();
   }
 
   function clear() {
@@ -96,29 +113,13 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     if (canvas.hasPointerCapture(captured)) canvas.releasePointerCapture(captured);
     canvas.classList.remove('is-aiming');
     drawReadout.hidden = true;
+    setAimSight();
     setAimPosition(origin);
   }
 
   function release(event) {
     if (event.pointerId !== pointerId) return;
-    const draw = updatePull(event);
-    if (draw >= minDraw) {
-      viewRay.subVectors(aimPosition, camera.position).normalize();
-      velocity.subVectors(referencePoint, aimPosition);
-      // Allow for the drop over the longer flight from the pulled position.
-      velocity.y += arcLift;
-      const depth = velocity.dot(viewForward) / viewRay.dot(viewForward);
-      const spread = velocity.addScaledVector(viewRay, -depth).length();
-
-      // Motion along the view ray changes depth without moving the projectile on screen.
-      // The remaining component controls its screen direction and reverses the pull.
-      velocity.copy(viewRay)
-        .multiplyScalar(depth)
-        .addScaledVector(screenPull, -spread)
-        .setLength(draw * maxSpeed);
-      const accepted = launch({ velocity, position: aimPosition });
-      if (accepted) return;
-    }
+    if (updatePull(event) && launch({ velocity, position: aimPosition })) return;
     clear();
   }
 

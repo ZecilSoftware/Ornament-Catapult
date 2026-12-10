@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createImpactEffects } from './impact-effects.js';
 import {
   canopyProfile, canopyScallop, decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
   slingshot as slingshotLayout, slingshotHeightScale, treeLayers, treeScale, treeStar, treeZ, trunk,
@@ -374,6 +375,7 @@ export function createScene() {
   scene.add(templates);
   const frameCamera = createFraming([tree, gifts, slingshot, templates]);
   const updateSnow = buildSnow(scene, texture);
+  const impactEffects = createImpactEffects(scene, camera, texture);
 
   return {
     scene, camera, templates, tree, branches, decorations, gifts: gifts.children, ground, slingshot, loadOrnament, moveBands,
@@ -381,6 +383,7 @@ export function createScene() {
       frameCamera(camera, aspect);
     },
     updateSnow,
+    impactEffects,
     dispose() {
       const geometries = new Set();
       const materials = new Set();

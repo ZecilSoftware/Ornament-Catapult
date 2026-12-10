@@ -42,6 +42,10 @@ Grab the loaded ornament and pull it back. The ornament moves toward the foregro
 
 ZEC-351 increases launch velocity by 50% for every ornament. The boost applies to mouse and touch releases at any draw strength and to **Test launch**. Full draw reaches 30 world units per second.
 
+## Laser sight
+
+Pull far enough to fire and a thin pink laser sight traces the ornament’s expected arc. Change the pull angle or strength to move where the guide ends. It follows the predicted path through the air to the first contact and clears as soon as you release, cancel, or Reset. The guide stays steady and dims with reduced motion. Its width stays readable on narrow touch screens.
+
 ## ZEC-352 automatic reload
 
 The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another drag or preset shot immediately. The status shows Tree hit or Missed until the next launch. Shots that escape the playfield or time out also count as misses and reload.
@@ -73,3 +77,9 @@ To reproduce the preset reaction, click **Test launch**. The shot sticks to the 
 The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 15 when it hits the upper tier and knocks a bauble loose, then reaches 16 when the bauble hits the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
 Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
+
+## ZEC-341 impact feedback
+
+At first contact, warm sparks spread from the struck spot. Follow-up bursts mark collisions as baubles fall and presents tip. Impacts at or above 10 world units per second briefly shake the view. For a stronger hit, pull away from the star along the star-to-launcher line to about 55% Draw, then release. The shake settles within a quarter second and the sparks fade in about half a second or less.
+
+With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the bauble lands in the snow.

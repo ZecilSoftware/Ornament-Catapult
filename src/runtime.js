@@ -1,10 +1,19 @@
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
+import { createAimSight } from './aim-sight.js';
 import { launchOrigin, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
 const launchVelocityMultiplier = 1.5;
+
+function scaleLaunchVelocity({ x, y, z }) {
+  return {
+    x: x * launchVelocityMultiplier,
+    y: y * launchVelocityMultiplier,
+    z: z * launchVelocityMultiplier,
+  };
+}
 
 export function createRuntime({ viewport, onRoundState, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
@@ -18,6 +27,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
 
   const playfield = createScene();
   const { scene, camera, tree, branches, decorations, gifts, loadOrnament, moveBands } = playfield;
+  const { impactEffects } = playfield;
+  const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
   const firedOrnaments = new Set();
@@ -39,6 +50,10 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     setAimPosition(position) {
       projectile.position.copy(position);
       moveBands(position);
+    },
+    setAimSight(position, velocity) {
+      if (position) aimSight.show(round, position, scaleLaunchVelocity(velocity));
+      else aimSight.clear();
     },
     launch,
   });
@@ -92,6 +107,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
 
   function dispatchImpacts(activeRound, impacts) {
     for (const impact of impacts) {
+      if (round !== activeRound) return;
+      impactEffects.emit(impact, reduceMotion.matches);
       for (const handler of impactHandlers) {
         if (round !== activeRound) return;
         handler(impact);
@@ -118,6 +135,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   function reset() {
     if (disposed) return;
     aim.clear();
+    impactEffects.clear();
     projectile?.removeFromParent();
     for (const ornament of firedOrnaments) ornament.removeFromParent();
     firedOrnaments.clear();
@@ -135,11 +153,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     if (disposed || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
-    const scaledVelocity = {
-      x: x * launchVelocityMultiplier,
-      y: y * launchVelocityMultiplier,
-      z: z * launchVelocityMultiplier,
-    };
+    const scaledVelocity = scaleLaunchVelocity(velocity);
     if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
 
     aim.clear();
@@ -154,6 +168,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   function frame(now) {
     const elapsed = previousFrame === undefined ? 0 : Math.min((now - previousFrame) / 1000, 0.08);
     previousFrame = now;
+    impactEffects.update(elapsed, reduceMotion.matches);
     if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0)) {
       const activeRound = round;
       reactionTime -= elapsed;
@@ -201,7 +216,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
 
     if (disposed) return;
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
-    renderer.render(scene, camera);
+    aimSight.setReducedMotion(reduceMotion.matches);
+    renderer.render(scene, impactEffects.getCamera());
     frameId = requestAnimationFrame(frame);
   }
 

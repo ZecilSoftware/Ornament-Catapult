@@ -1,7 +1,35 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRoundPhysics } from '../src/physics.js';
-import { decorations, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
+import { decorations, groundY, launchOrigin, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
+
+test('the aim sight follows free flight and ends at a tree or snow contact', () => {
+  const round = createRoundPhysics();
+  const treePath = new Float32Array(40 * 6);
+  const snowPath = new Float32Array(40 * 6);
+  const world = round.branches[0].world;
+  const readyBodyCount = world.bodies.length;
+  const treeCount = round.traceAim(launchOrigin, testVelocity, treePath);
+  const snowCount = round.traceAim(launchOrigin, { x: -5, y: 0, z: 0 }, snowPath);
+
+  assert.ok(treeCount < 40 && snowCount < 40);
+  assert.ok(treePath[treeCount * 6 - 2] > groundY);
+  assert.ok(Math.abs(snowPath[snowCount * 6 - 2] - groundY) < 1e-6);
+  assert.equal(world.bodies.length, readyBodyCount);
+
+  const shot = round.launch(testVelocity);
+  for (let segment = 0; segment < 5; segment += 1) {
+    round.step(3 / 60);
+    const end = treePath.slice(segment * 6 + 3, segment * 6 + 6);
+    assert.ok(Math.hypot(...shot.body.position.toArray().map((value, axis) => value - end[axis])) < 1e-6);
+  }
+
+  for (let frame = 0; frame < 60 && !shot.impact; frame += 1) round.step(1 / 60);
+  const estimatedContact = treePath.slice(treeCount * 6 - 3, treeCount * 6);
+  assert.ok(shot.impact);
+  const { x, y, z } = shot.impact.point;
+  assert.ok(Math.hypot(x - estimatedContact[0], y - estimatedContact[1], z - estimatedContact[2]) < projectileRadius);
+});
 
 test('trunk, lower, upper, and side hits move tiers and stop the shot at contact', () => {
   const laneVelocity = { x: 0, y: 0, z: -14 };
