@@ -4,6 +4,8 @@ import { launchOrigin, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
+const launchVelocityMultiplier = 1.5;
+
 export function createRuntime({ viewport, onRoundState, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
@@ -133,8 +135,15 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     if (disposed || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
+    const scaledVelocity = {
+      x: x * launchVelocityMultiplier,
+      y: y * launchVelocityMultiplier,
+      z: z * launchVelocityMultiplier,
+    };
+    if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
+
     aim.clear();
-    const shot = round.launch(velocity, position);
+    const shot = round.launch(scaledVelocity, position);
     projectile.position.copy(shot.body.position);
     firedOrnaments.add(projectile);
     activeShots.set(shot, { model: projectile, age: 0 });
