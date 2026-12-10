@@ -44,10 +44,12 @@ export function createRuntime({ viewport, onRoundState }) {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     renderer.setSize(width, height, false);
+    aim.resize(width, height);
   }
 
   function setState(nextState) {
     state = nextState;
+    aim.setReady(state === 'ready');
     onRoundState(nextState);
   }
 

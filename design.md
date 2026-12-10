@@ -14,7 +14,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the space above the controls, and the game title sits centered below them at the same text size as the round status. The status and buttons stay in normal page flow so they can wrap on narrow screens. Short windows can scroll to reach the controls while keeping a usable playfield.
+The playfield fills the space above the controls, and the game title sits centered below them at the same text size as the round status. The status and buttons stay in normal page flow so they can wrap on narrow screens. In short touch windows, swipe anywhere outside the loaded ornament’s grab region to scroll the page and reach Reset. A touch that starts on the ornament aims the shot.
 
 ## Playable slice
 

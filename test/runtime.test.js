@@ -227,3 +227,58 @@ test('all 20 random draws load one model and keep it through drag and flight', a
     }
   }, [renderProbe]);
 });
+
+test('touch drag launches and an off-ornament swipe reaches Reset at 320 × 200', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 320, height: 200 });
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const status = page.locator('#round-status');
+    const reset = page.getByRole('button', { name: 'Reset' });
+    const canvas = await page.locator('canvas').boundingBox();
+    const touch = await page.context().newCDPSession(page);
+    const dispatch = (type, touchPoints = []) =>
+      touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+
+    async function swipeToReset() {
+      assert.ok((await reset.boundingBox()).y >= 200, 'Reset starts below the viewport');
+      await page.evaluate(() => {
+        window.swipeSettled = false;
+        document.addEventListener('scrollend', () => { window.swipeSettled = true; }, { once: true });
+      });
+      const x = canvas.x + canvas.width * 0.8;
+      await dispatch('touchStart', [{ x, y: 165 }]);
+      for (const y of [135, 105, 75, 45, 15]) {
+        await dispatch('touchMove', [{ x, y }]);
+      }
+      await dispatch('touchEnd');
+      await page.waitForFunction(() => {
+        const reset = document.querySelector('#reset').getBoundingClientRect();
+        return window.swipeSettled && window.scrollY > 0 &&
+          reset.top >= 0 && reset.bottom <= window.innerHeight;
+      }, undefined, { timeout: 3000 });
+    }
+
+    const initial = await page.evaluate(() => window.ornamentFrame);
+    await swipeToReset();
+    await status.getByText(/^Ready/).waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction((y) =>
+      window.scrollY === 0 && window.ornamentFrame.readyPoint.y === y, initial.readyPoint.y);
+
+    const ready = await page.evaluate(() => window.ornamentFrame);
+    await dispatch('touchStart', [ready.readyPoint]);
+    await dispatch('touchMove', [ready.pullPoint]);
+    await page.waitForFunction((z) => window.ornamentFrame.z > z + 0.5, ready.z);
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    await dispatch('touchEnd');
+    await status.getByText('In flight', { exact: true }).waitFor();
+
+    await swipeToReset();
+    const button = await reset.boundingBox();
+    await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+    await status.getByText(/^Ready/).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Test launch' }).isEnabled(), true);
+  }, [renderProbe]);
+});

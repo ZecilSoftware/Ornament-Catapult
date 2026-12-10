@@ -8,6 +8,11 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   const bindings = new AbortController();
   const origin = new Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z);
   const grabArea = new Sphere(origin, projectileRadius * 1.4);
+  const touchTarget = document.createElement('div');
+  touchTarget.className = 'ornament-touch-target';
+  touchTarget.hidden = true;
+  touchTarget.setAttribute('aria-hidden', 'true');
+  canvas.after(touchTarget);
   const pullPlane = new Plane(new Vector3(0, 1, 0), -origin.y);
   const raycaster = new Raycaster();
   const pointer = new Vector2();
@@ -26,8 +31,10 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
 
   function start(event) {
     if (event.button !== 0 || pointerId !== undefined || !isReady()) return;
+    const touch = event.pointerType === 'touch';
+    if (touch && event.currentTarget !== touchTarget) return;
     pointRay(event);
-    if (!raycaster.ray.intersectsSphere(grabArea) ||
+    if ((!touch && !raycaster.ray.intersectsSphere(grabArea)) ||
         !raycaster.ray.intersectPlane(pullPlane, anchor)) return;
 
     pointerId = event.pointerId;
@@ -75,6 +82,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
 
   const options = { signal: bindings.signal };
   canvas.addEventListener('pointerdown', start, options);
+  touchTarget.addEventListener('pointerdown', start, options);
   canvas.addEventListener('pointermove', move, options);
   canvas.addEventListener('pointerup', release, options);
   canvas.addEventListener('pointercancel', cancel, options);
@@ -82,9 +90,21 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
 
   return {
     clear,
+    resize(width, height) {
+      const center = origin.clone().project(camera);
+      const top = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
+        .multiplyScalar(grabArea.radius).add(origin).project(camera);
+      touchTarget.style.left = `${(1 + center.x) * width / 2}px`;
+      touchTarget.style.top = `${(1 - center.y) * height / 2}px`;
+      touchTarget.style.setProperty('--grab-size', `${(top.y - center.y) * height}px`);
+    },
+    setReady(ready) {
+      touchTarget.hidden = !ready;
+    },
     dispose() {
       clear();
       bindings.abort();
+      touchTarget.remove();
     },
   };
 }
