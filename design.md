@@ -30,7 +30,7 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 5.1 world units from its ready position. The Draw readout shows how much of that range you are using. The gesture has more travel on larger playfields. Short screens need less finger travel to reach 100%.
 
-To retest on desktop and phone, follow the line from the tree’s star through the loaded ornament. Grab the ornament and pull away from the star along that line to about 85% Draw, then release. Reset and repeat at full Draw to hit higher along the same aim. Change the pull angle to steer left or right. Gravity curves the shot as it travels. Test launch fires its preset shot.
+To retest on desktop and phone, follow the line from the tree’s star through the loaded ornament. Grab the ornament and pull away from the star along that line to about 55% Draw, then release. Reset and repeat with a stronger pull to hit higher along the same aim. Change the pull angle to steer left or right. Gravity curves the shot as it travels. Test launch fires its preset shot.
 
 Release anywhere on or off the playfield to fire the loaded ornament from its pulled position. The bands snap back immediately. A tap or short pull leaves the ornament loaded. Losing focus or resizing the playfield during a pull cancels it and restores the ready pose, as does a browser-cancelled gesture.
 
@@ -39,6 +39,8 @@ Release anywhere on or off the playfield to fire the loaded ornament from its pu
 The launcher loads one of 20 equally likely ornaments when the playfield starts and whenever the player resets. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive rounds can draw the same ornament. Each design uses the same shot physics so a familiar pull behaves consistently.
 
 Grab the loaded ornament and pull it back. The ornament moves toward the foreground and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
+
+ZEC-351 increases launch velocity by 50% for every ornament. The boost applies to mouse and touch releases at any draw strength and to **Test launch**. Full draw reaches 30 world units per second.
 
 ## Laser sight
 
@@ -62,16 +64,16 @@ Reset clears the attached shot and tree motion and loads an ornament at the slin
 
 The tree, baubles, and presents hold their ready poses until the shot first hits the tree, including a direct hit on a hanging bauble. Each bauble hangs vertically from a short branch tip beyond the foliage so its full shape is visible at rest. A missed shot leaves the decorations in place. After contact, the tiers can rock independently, and their baubles can swing through the foliage before settling below their hangers. A hard jolt or a direct hit can snap a hanger. A falling bauble can bounce off the snow, strike another decoration, or tip a present. The shot sticks to the struck tier, including when it first hits a bauble on that tier or grazes the star on the upper tier. The rest of the scene keeps moving after the status changes to Tree hit.
 
-To reproduce the chain reaction, click **Test launch**. The shot sticks to the middle tier just under a second after launch. A blue bauble on that tier drops, hits the snow, and tips the red present on landing about 1.5 seconds after launch. Click **Reset** and **Test launch** again to repeat it. The launcher can draw a different model on reset, and each model uses the same physics. The preset fires straight along the launcher’s forward axis at a tuned speed and lift.
+To reproduce the preset reaction, click **Test launch**. The shot sticks to the upper tier about half a second after launch and knocks a bauble loose. The bauble hits the snow about 1.5 seconds after launch. Click **Reset** and **Test launch** again to repeat it. A shot into the middle tier can still knock a bauble into a present.
 
 ## ZEC-340 chaos score and reset
 
-The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset shows the score rise at the tree hit and again as its chain reaction plays out. Resting contacts and repeated collisions between the same pair earn no additional points.
+The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 15 when it hits the upper tier and knocks a bauble loose, then reaches 16 when the bauble hits the snow. Resting contacts and repeated collisions between the same pair earn no additional points.
 
 Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
 
 ## ZEC-341 impact feedback
 
-At first contact, warm sparks spread from the struck spot. Smaller bursts mark the baubles and presents as the chain reaction moves down toward the snow. Impacts at or above 10 world units per second briefly shake the view. The preset shakes on the tree hit and keeps the view steady for the lighter follow-up contacts. The shake settles within a quarter second and the sparks fade in about half a second or less.
+At first contact, warm sparks spread from the struck spot. Follow-up bursts mark collisions as baubles fall and presents tip. Impacts at or above 10 world units per second briefly shake the view. For a stronger hit, pull away from the star along the star-to-launcher line to about 55% Draw, then release. The shake settles within a quarter second and the sparks fade in about half a second or less.
 
-With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see the initial tree hit and the smaller bursts around the falling bauble and present.
+With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the bauble lands in the snow.
