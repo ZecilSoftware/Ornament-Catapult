@@ -61,3 +61,9 @@ Reset clears the attached shot and tree motion and loads an ornament at the slin
 The tree, baubles, and presents hold their ready poses until the shot first hits the tree, including a direct hit on a hanging bauble. Each bauble hangs vertically from a short branch tip beyond the foliage so its full shape is visible at rest. A missed shot leaves the decorations in place. After contact, the tiers can rock independently, and their baubles can swing through the foliage before settling below their hangers. A hard jolt or a direct hit can snap a hanger. A falling bauble can bounce off the snow, strike another decoration, or tip a present. The shot sticks to the struck tier, including when it first hits a bauble on that tier or grazes the star on the upper tier. The rest of the scene keeps moving after the status changes to Tree hit.
 
 To reproduce the preset reaction, click **Test launch**. The shot sticks to the upper tier about half a second after launch and knocks a bauble loose. The bauble hits the snow about 1.5 seconds after launch. Click **Reset** and **Test launch** again to repeat it. A shot into the middle tier can still knock a bauble into a present.
+
+## ZEC-340 chaos score and reset
+
+The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 15 when it hits the upper tier and knocks a bauble loose, then reaches 16 when the bauble hits the snow. Resting contacts and repeated collisions between the same pair earn no additional points.
+
+Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.

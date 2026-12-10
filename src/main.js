@@ -4,6 +4,7 @@ import './style.css';
 
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
+const score = document.querySelector('#chaos-score');
 const launchButton = document.querySelector('#launch');
 const resetButton = document.querySelector('#reset');
 const roundLabels = {
@@ -18,6 +19,9 @@ const runtime = createRuntime({
   onRoundState(state) {
     status.textContent = roundLabels[state];
     launchButton.disabled = state !== 'ready';
+  },
+  onScoreChange(value) {
+    score.textContent = `Chaos score: ${value}`;
   },
 });
 

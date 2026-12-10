@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { maxPull, testVelocity } from '../src/layout.js';
+import { decorations, maxPull, presents, testVelocity, treeLayers } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -142,9 +142,17 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
 
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [pull]);
-    await reset.evaluate((button) => button.click());
+    const drawReadout = page.locator('.draw-readout');
+    await drawReadout.waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Test launch' }).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await reset.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Enter');
     await dispatch('touchEnd');
     await status.getByText(/^Ready/).waitFor();
+    await drawReadout.waitFor({ state: 'hidden' });
+    await page.waitForFunction((z) => window.ornamentFrame.z === z, readyZ);
+    assert.equal((await shots()).length, 1, 'releasing a reset drag cannot launch');
     assert.equal(await draws(), 3);
 
     await dispatch('touchStart', [grab]);
@@ -159,6 +167,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     t.diagnostic('Touch release 8 CSS px beyond the canvas added exactly one steered shot.');
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
+    assert.equal(await page.locator('#chaos-score').textContent(), 'Chaos score: 0');
     assert.equal(await draws(), 4);
 
     await page.mouse.click(grab.x, grab.y);
@@ -210,6 +219,10 @@ const renderProbe = {
             position: body.position.clone(),
             velocity: body.velocity.clone(),
             speed: body.velocity.length(),
+            bodyCount: this.bodies.length,
+            uniqueBodyCount: new Set(this.bodies).size,
+            constraintCount: this.constraints.length,
+            collisionListeners: this.bodies.map((entry) => entry._listeners?.collide?.length ?? 0),
           });
         }
         return result;
@@ -262,6 +275,7 @@ const renderProbe = {
           return { x: end.x - projectedStart.x, y: end.y - projectedStart.y };
         };
         const fallingBauble = scene.getObjectByName('tree-decoration-19');
+        const gift = scene.getObjectByName('present-0');
         const decorations = fallingBauble.parent.children.filter(({ name }) => name.startsWith('tree-decoration-'));
         const position = new Vector3();
         window.ornamentFrame = {
@@ -282,6 +296,7 @@ const renderProbe = {
           baubleY: fallingBauble.position.y,
           decorationPositions: decorations.map((ornament) => ornament.getWorldPosition(position).toArray()),
           hangerVisible: fallingBauble.getObjectByName('hanger').visible,
+          giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
         };
@@ -418,13 +433,24 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
   }, [renderProbe]);
 });
 
-test('the faster preset holds baubles still until impact, then drops one and resets', async () => {
+test('the preset scores its chain reaction and replays two complete rounds without duplicate bodies or listeners', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
+      const addEventListener = EventTarget.prototype.addEventListener;
+      window.controlBindings = [];
+      EventTarget.prototype.addEventListener = function (type, listener, options) {
+        if ((this === window && type === 'blur') ||
+            (this instanceof Element && this.matches('#launch, #reset, #viewport canvas, .ornament-grab-target') &&
+             (type === 'click' || type.startsWith('pointer') || type === 'lostpointercapture'))) {
+          window.controlBindings.push(type);
+        }
+        return addEventListener.call(this, type, listener, options);
+      };
+
       let callback;
-      let frame = 0;
+      let frame = -1;
       window.requestAnimationFrame = (next) => { callback = next; };
-      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+      window.advanceFrame = (steps = 1) => callback((frame += steps) * 1000 / 60);
     });
     await page.goto(url);
     const result = await page.evaluate(async () => {
@@ -432,8 +458,28 @@ test('the faster preset holds baubles still until impact, then drops one and res
       const status = document.querySelector('#round-status');
       const launch = document.querySelector('#launch');
       const reset = document.querySelector('#reset');
+      const score = () => document.querySelector('#chaos-score').textContent;
+      const advance = (frames) => {
+        // Batch up to four fixed steps within the runtime's catch-up limit.
+        for (let frame = 0; frame < frames; frame += 4) {
+          window.advanceFrame(Math.min(4, frames - frame));
+        }
+      };
       window.advanceFrame();
       const ready = window.ornamentFrame;
+      const bindings = [...window.controlBindings];
+
+      launch.click();
+      window.advanceFrame();
+      const flightStatus = status.textContent;
+      const flightScore = score();
+      reset.click();
+      advance(90);
+      const afterAbortedFlight = {
+        status: status.textContent,
+        score: score(),
+        position: window.ornamentFrame.worldPosition,
+      };
 
       launch.click();
       let flightFrames = 0;
@@ -449,30 +495,45 @@ test('the faster preset holds baubles still until impact, then drops one and res
       }
       const hit = window.ornamentFrame;
       const hitStatus = status.textContent;
+      const hitScore = score();
       for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
       const swaying = window.ornamentFrame;
 
       for (let frame = 0; frame < 60; frame += 1) window.advanceFrame();
       const afterCollision = window.ornamentFrame;
+      const chainScore = score();
+      advance(90);
+      const afterRepeatContacts = score();
+      advance(260);
+      const settledScore = score();
+      advance(30);
+      const restingScore = score();
 
       reset.click();
       window.advanceFrame();
       const resetFrame = window.ornamentFrame;
       const resetStatus = status.textContent;
+      const resetScore = score();
 
       launch.click();
       for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
         window.advanceFrame();
       }
+      const replay = window.ornamentFrame;
+      advance(420);
+      const replayScore = score();
+      reset.click();
+      window.advanceFrame();
+
       return { ready, hit, hitStatus, swaying, resetFrame, resetStatus,
-        afterCollision, flightFrames, maxDecorationDrift, replay: window.ornamentFrame,
-        velocity: window.ornamentShots[0].velocity };
+        afterCollision, flightFrames, maxDecorationDrift, replay,
+        flightStatus, flightScore, afterAbortedFlight, hitScore, chainScore, afterRepeatContacts,
+        settledScore, restingScore, resetScore, replayScore, finalScore: score(),
+        finalStatus: status.textContent, finalPosition: window.ornamentFrame.worldPosition,
+        bindings, finalBindings: window.controlBindings, launches: window.ornamentShots };
     });
 
     assert.equal(result.ready.decorationPositions.length, 21);
-    for (const axis of ['x', 'y', 'z']) {
-      assert.equal(result.velocity[axis], testVelocity[axis] * 1.5);
-    }
     assert.ok(result.flightFrames >= 30);
     assert.ok(result.maxDecorationDrift <= 1e-6, `A decoration moved ${result.maxDecorationDrift} before impact`);
     assert.equal(result.hitStatus, 'Tree hit');
@@ -489,9 +550,40 @@ test('the faster preset holds baubles still until impact, then drops one and res
     assert.deepEqual(result.resetFrame.worldPosition, result.ready.worldPosition);
     assert.equal(result.resetFrame.hangerVisible, true);
     assert.deepEqual(result.resetFrame.decorationPositions, result.ready.decorationPositions);
+    assert.equal(result.resetFrame.giftTilt, 0);
     assert.equal(result.replay.parentId, result.hit.parentId);
     assert.equal(result.replay.parentTilt, result.hit.parentTilt);
     assert.deepEqual(result.replay.worldPosition, result.hit.worldPosition);
+    assert.equal(result.flightStatus, 'In flight');
+    assert.equal(result.flightScore, 'Chaos score: 0');
+    assert.match(result.afterAbortedFlight.status, /^Ready/);
+    assert.equal(result.afterAbortedFlight.score, 'Chaos score: 0');
+    assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
+    assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
+      ['Chaos score: 15', 'Chaos score: 16', 'Chaos score: 16']);
+    assert.equal(result.afterRepeatContacts, result.chainScore);
+    assert.equal(result.restingScore, result.settledScore);
+    assert.equal(result.resetScore, 'Chaos score: 0');
+    assert.equal(result.replayScore, result.settledScore);
+    assert.equal(result.finalScore, 'Chaos score: 0');
+    assert.match(result.finalStatus, /^Ready/);
+    assert.deepEqual(result.finalPosition, result.ready.worldPosition);
+
+    assert.equal(result.bindings.length, 8);
+    assert.deepEqual(result.finalBindings, result.bindings);
+    assert.equal(result.launches.length, 3);
+    for (const launch of result.launches) {
+      for (const axis of ['x', 'y', 'z']) {
+        assert.equal(launch.velocity[axis], testVelocity[axis] * 1.5);
+      }
+      const expectedBodies = 3 + treeLayers.length + decorations.length + presents.length;
+      assert.equal(launch.bodyCount, expectedBodies);
+      assert.equal(launch.uniqueBodyCount, expectedBodies);
+      assert.equal(launch.constraintCount, treeLayers.length + decorations.length);
+      assert.ok(launch.collisionListeners.every((count) => count === 0 || count === 1));
+      assert.equal(launch.collisionListeners.filter((count) => count === 1).length,
+        1 + decorations.length + presents.length);
+    }
   }, [renderProbe]);
 });
 
