@@ -678,22 +678,24 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
 
     async function swipeToReset() {
-      assert.ok((await reset.boundingBox()).y >= 200, 'Reset starts below the viewport');
-      await page.evaluate(() => {
-        window.swipeSettled = false;
-        document.addEventListener('scrollend', () => { window.swipeSettled = true; }, { once: true });
-      });
-      const x = canvas.x + canvas.width * 0.2;
-      await dispatch('touchStart', [{ x, y: 165 }]);
+      const start = { x: 72, y: 165 };
+      assert.equal(await page.evaluate(({ x, y }) =>
+        document.elementFromPoint(x, y)?.tagName, start), 'CANVAS');
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      await dispatch('touchStart', [start]);
       for (const y of [135, 105, 75, 45, 15]) {
-        await dispatch('touchMove', [{ x, y }]);
+        await dispatch('touchMove', [{ x: start.x, y }]);
       }
+      // Hold the finger still at the end of the swipe so momentum cannot finish the scroll.
+      await page.waitForTimeout(300);
       await dispatch('touchEnd');
-      await page.waitForFunction(() => {
-        const reset = document.querySelector('#reset').getBoundingClientRect();
-        return window.swipeSettled && window.scrollY > 0 &&
-          reset.top >= 0 && reset.bottom <= window.innerHeight;
-      }, undefined, { timeout: 3000 });
+      const { top, bottom, height, scrollY } = await reset.evaluate((button) => {
+        const { top, bottom } = button.getBoundingClientRect();
+        return { top, bottom, height: window.innerHeight, scrollY: window.scrollY };
+      });
+      assert.ok(scrollY > 0, 'The off-ornament swipe scrolls the page');
+      assert.ok(top >= 0 && bottom <= height,
+        `Reset spans y=${top} to ${bottom} after one swipe in a ${height}px viewport`);
     }
 
     const initial = await page.evaluate(() => window.ornamentFrame);
