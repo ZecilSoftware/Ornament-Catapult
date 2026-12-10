@@ -7,7 +7,7 @@ export const launchForward = {
   z: (treeZ - launchOrigin.z) / laneLength,
 };
 export const launchSpeed = 16;
-export const fullPullLift = 5.8;
+export const fullPullLift = 8.8;
 const presetSpeed = 15.5;
 export const testVelocity = { x: launchForward.x * presetSpeed, y: 5.75, z: launchForward.z * presetSpeed };
 
@@ -25,10 +25,14 @@ export const treeLayers = [
 }));
 
 export const groundY = 0;
-export const treeTop = {
-  x: 0,
-  y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23 * treeScale,
-  z: 0,
+export const treeStar = {
+  position: { x: 0, y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23 * treeScale, z: 0 },
+  points: 5,
+  outerRadius: 0.41,
+  innerRadius: 0.19,
+  depth: 0.09,
+  bevel: 0.035,
+  yaw: -0.35,
 };
 
 // Decoration positions and hanger anchors are local to the tree root.

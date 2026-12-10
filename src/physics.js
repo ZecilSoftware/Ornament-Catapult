@@ -1,6 +1,6 @@
-import { Body, Box, Cylinder, Plane, PointToPointConstraint, Sphere, Vec3, World } from 'cannon-es';
+import { Body, Box, Cylinder, Plane, PointToPointConstraint, Quaternion, Sphere, Vec3, World } from 'cannon-es';
 import {
-  decorations, groundY, launchOrigin, presents, projectileRadius, treeLayers, treeTop, treeZ, trunk,
+  decorations, groundY, launchOrigin, presents, projectileRadius, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 
 const fixedStep = 1 / 60;
@@ -49,7 +49,13 @@ export function createRoundPhysics() {
     });
     body.addShape(new Cylinder(tipRadius, radius, height, 12), new Vec3(0, height / 2, 0));
     if (index === treeLayers.length - 1) {
-      body.addShape(new Sphere(0.28), new Vec3(0, treeTop.y - bottom, 0));
+      const { position, points, outerRadius, depth, bevel, yaw } = treeStar;
+      // The prism connects the star's outer tips and includes the bevel.
+      const starRadius = (outerRadius + Math.SQRT2 * bevel) * treeScale;
+      const thickness = (depth + 2 * bevel) * treeScale;
+      const orientation = new Quaternion().setFromEuler(-Math.PI / 2, yaw, 0, 'YXZ');
+      body.addShape(new Cylinder(starRadius, starRadius, thickness, points),
+        new Vec3(position.x, position.y - bottom, position.z), orientation);
     }
     world.addBody(body);
     world.addConstraint(new PointToPointConstraint(tree, new Vec3(0, bottom, 0), body, new Vec3()));

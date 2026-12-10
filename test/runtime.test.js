@@ -77,7 +77,7 @@ test('disposing from an impact subscriber leaves zero pending animation frames',
   });
 });
 
-test('mouse and touch aim the loaded ornament and reset draws a fresh round', async () => {
+test('full mouse and touch pulls hit the upper tier and reset draws a fresh round', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(url);
@@ -121,6 +121,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     assert.equal(await draws(), 1);
     await assertStraightFlight();
     await status.getByText('Tree hit', { exact: true }).waitFor();
+    await page.waitForFunction(() => window.ornamentFrame.parentName === 'tree-branch-2');
 
     await reset.click();
     const touch = await page.context().newCDPSession(page);
@@ -146,6 +147,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     assert.equal(await draws(), 3);
     await assertStraightFlight();
     await status.getByText('Tree hit', { exact: true }).waitFor();
+    await page.waitForFunction(() => window.ornamentFrame.parentName === 'tree-branch-2');
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await draws(), 4);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRoundPhysics } from '../src/physics.js';
-import { projectileRadius, testVelocity, treeZ } from '../src/layout.js';
+import { projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
 
 test('trunk, lower, upper, and side hits move tiers and stop the shot at contact', () => {
   const laneVelocity = { x: 0, y: 0, z: -14 };
@@ -42,6 +42,24 @@ test('trunk, lower, upper, and side hits move tiers and stop the shot at contact
   }
 });
 
+test('a shot grazing the star’s upper tip attaches to the top tier', () => {
+  const round = createRoundPhysics();
+  const { position, outerRadius } = treeStar;
+  const tipY = position.y + outerRadius * treeScale;
+  round.launch({ x: 0, y: 0, z: -16 }, {
+    x: position.x,
+    y: tipY + projectileRadius / 2,
+    z: treeZ + position.z + 2,
+  });
+
+  let impact;
+  for (let frame = 0; frame < 20 && !impact; frame += 1) impact = round.step(1 / 60);
+  assert.ok(impact);
+  assert.equal(impact.branchIndex, treeLayers.length - 1);
+  assert.ok(impact.point.y >= tipY - 0.05);
+  assert.equal(round.projectile.world, null);
+});
+
 test('ground contact keeps the projectile in play and does not emit a tree impact', () => {
   const round = createRoundPhysics();
   round.launch({ x: 0, y: -5, z: 0 }, { x: 0, y: 0.6, z: 0 });
@@ -56,7 +74,7 @@ test('ground contact keeps the projectile in play and does not emit a tree impac
   assert.ok(round.projectile.world);
 });
 
-test('the preset drops a bauble that bounces into a present, including after a rebuild', () => {
+test('the preset drops a bauble that hits the snow and tips a present on landing, including after a rebuild', () => {
   function runShot(frameTime) {
     const round = createRoundPhysics();
     assert.ok(round.ornaments.every(({ hanger }) => hanger));

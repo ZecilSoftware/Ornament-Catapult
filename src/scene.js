@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
-  slingshot as slingshotLayout, treeLayers, treeScale, treeTop, treeZ, trunk,
+  slingshot as slingshotLayout, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 import { createFraming } from './framing.js';
 import { createLauncherOrnaments } from './ornaments.js';
@@ -96,9 +96,10 @@ function canopyGeometry(radius, height, phase) {
 
 function starGeometry() {
   const shape = new THREE.Shape();
-  for (let index = 0; index < 10; index += 1) {
-    const angle = PI / 2 + index * PI / 5;
-    const radius = index % 2 === 0 ? 0.41 : 0.19;
+  const { points, outerRadius, innerRadius, depth, bevel } = treeStar;
+  for (let index = 0; index < points * 2; index += 1) {
+    const angle = PI / 2 + index * PI / points;
+    const radius = index % 2 === 0 ? outerRadius : innerRadius;
     const x = Math.cos(angle) * radius;
     const y = Math.sin(angle) * radius;
     if (index === 0) shape.moveTo(x, y);
@@ -106,9 +107,9 @@ function starGeometry() {
   }
   shape.closePath();
   const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.09, bevelSize: 0.035, bevelThickness: 0.035, bevelSegments: 2,
+    depth, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2,
   });
-  geometry.translate(0, 0, -0.045);
+  geometry.translate(0, 0, -depth / 2);
   return geometry;
 }
 
@@ -161,10 +162,11 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
     return { ornament, hanger };
   });
 
+  const { position, yaw } = treeStar;
   const star = mesh(branches.at(-1), starGeometry(), standard(0xffca4e, {
     roughness: 0.28, emissive: 0xff9719, emissiveIntensity: 0.66,
-  }), treeTop.x, treeTop.y - treeLayers.at(-1).bottom, treeTop.z);
-  star.rotation.y = -0.35;
+  }), position.x, position.y - treeLayers.at(-1).bottom, position.z);
+  star.rotation.y = yaw;
   star.scale.setScalar(treeScale);
   return { tree, branches, decorations };
 }
