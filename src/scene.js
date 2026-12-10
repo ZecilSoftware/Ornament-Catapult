@@ -191,6 +191,7 @@ function buildPresents(scene, gold, box) {
 
 function buildSlingshot(scene, gold, sphere) {
   const support = group(scene, slingshotLayout.origin);
+  support.rotation.y = slingshotLayout.yaw;
   const wood = standard(0xa84735);
   const base = standard(0x66333c);
   const band = standard(0xeab565, { roughness: 0.83 });
@@ -210,16 +211,18 @@ function buildSlingshot(scene, gold, sphere) {
     return {
       anchor: new THREE.Vector3().copy(anchor),
       endOffset: new THREE.Vector3(side * projectileRadius * 0.64, -projectileRadius * 0.38,
-        projectileRadius * 0.48).sub(support.position),
+        projectileRadius * 0.48),
       mesh: mesh(support, bandGeometry, band),
     };
   });
+  const localPosition = new THREE.Vector3();
   const end = new THREE.Vector3();
   const axis = new THREE.Vector3();
 
   function moveBands(position) {
+    support.worldToLocal(localPosition.copy(position));
     for (const { anchor, endOffset, mesh: strap } of bands) {
-      end.copy(position).add(endOffset);
+      end.copy(localPosition).add(endOffset);
       axis.subVectors(anchor, end);
       strap.position.copy(end).addScaledVector(axis, 0.5);
       strap.scale.y = axis.length();

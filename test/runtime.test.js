@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { treeZ } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -86,7 +87,18 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
 
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
-    const { readyPoint: grab, pullPoint: pull } = await page.evaluate(() => window.ornamentFrame);
+    const { readyPoint: grab, pullPoint: pull, localPosition: [readyX, , readyZ] } =
+      await page.evaluate(() => window.ornamentFrame);
+
+    async function assertStraightFlight() {
+      const sample = await page.waitForFunction(({ readyZ, treeZ }) => {
+        const [x, , z] = window.ornamentFrame.localPosition;
+        return z < readyZ - 1 && z > treeZ + 3 && { x, z };
+      }, { readyZ, treeZ });
+      const { x, z } = await sample.jsonValue();
+      const laneX = readyX * (treeZ - z) / (treeZ - readyZ);
+      assert.ok(Math.abs(x - laneX) < 1e-6, 'The straight shot follows the tree-facing launch axis');
+    }
     const reset = page.getByRole('button', { name: 'Reset' });
 
     await page.evaluate(() => {
@@ -107,6 +119,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 1);
+    await assertStraightFlight();
     await status.getByText('Tree hit', { exact: true }).waitFor();
 
     await reset.click();
@@ -131,6 +144,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 3);
+    await assertStraightFlight();
     await status.getByText('Tree hit', { exact: true }).waitFor();
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
@@ -298,6 +312,34 @@ test('all 20 random draws load one model and keep it through drag and flight', a
   }, [renderProbe]);
 });
 
+test('the portrait grab target accepts an off-center touch at 320 × 640', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const { readyPoint, pullPoint } = await page.evaluate(() => window.ornamentFrame);
+    const canvas = await page.locator('canvas').boundingBox();
+    const target = await page.locator('.ornament-touch-target').boundingBox();
+    assert.ok(target.width >= 32 && target.height >= 32);
+    assert.ok(target.x >= canvas.x && target.x + target.width <= canvas.x + canvas.width);
+    assert.ok(target.y >= canvas.y && target.y + target.height <= canvas.y + canvas.height);
+    assert.ok(pullPoint.y - readyPoint.y >= Math.min(64, canvas.height * 0.12),
+      'There is room for a full-power pull inside the playfield');
+
+    const touch = await page.context().newCDPSession(page);
+    const x = readyPoint.x + 10;
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x, y: readyPoint.y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x, y: pullPoint.y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
+  }, [renderProbe]);
+});
+
 test('touch drag hits the tree and an off-ornament swipe reaches Reset at 320 × 200', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 200 });
@@ -331,6 +373,10 @@ test('touch drag hits the tree and an off-ornament swipe reaches Reset at 320 ×
     }
 
     const initial = await page.evaluate(() => window.ornamentFrame);
+    const target = await page.locator('.ornament-touch-target').boundingBox();
+    assert.ok(target.y + target.height <= canvas.y + canvas.height);
+    assert.ok(initial.pullPoint.y - initial.readyPoint.y >= 32,
+      'There is room for a full-power pull in the short playfield');
     await swipeToReset();
     await status.getByText(/^Ready/).waitFor();
     await page.evaluate(() => window.scrollTo(0, 0));
