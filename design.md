@@ -28,7 +28,7 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 ## ZEC-339 drag controls
 
-Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 1.7 world units from its ready position. The Draw readout shows how much of that range you are using. Short playfields require less finger travel to reach 100%.
+Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 5.1 world units from its ready position. The Draw readout shows how much of that range you are using. The gesture has more travel on larger playfields. Short screens need less finger travel to reach 100%.
 
 To retest on desktop and phone, follow the line from the tree’s star through the loaded ornament. Grab the ornament and pull away from the star along that line to about 85% Draw, then release. Reset and repeat at full Draw to hit higher along the same aim. Change the pull angle to steer left or right. Gravity curves the shot as it travels. Test launch fires its preset shot.
 
@@ -44,7 +44,7 @@ Grab the loaded ornament and pull it back. The ornament moves toward the foregro
 
 The playfield is a toy-scale snow clearing framed at a three-quarter angle. The scalloped fir, gold star, glossy baubles, warm string lights, wrapped presents, and loaded slingshot stay in view together. The fir is 50% larger than in the first scene pass so it still dominates the clearing from farther downrange. Snowy evergreens and snowbanks leave an open stretch of snow along the launch lane. The entire tree is the target.
 
-The loaded ornament sits about 15 percentage points of the playfield width farther left than the earlier PR #8 layout and slightly lower. Its center and touch target leave room to pull away from the tree on narrow and short screens. The slingshot faces the tree across the clearing.
+The slingshot is twice as tall, with a raised fork and a loaded ornament 2.8 world units above the snow. The camera leaves room for the longer pull so the launcher and tree stay visible on desktop and touch screens.
 
 Snow drifts through the scene during play and stays still when reduced motion is enabled. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
 

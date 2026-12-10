@@ -1,5 +1,7 @@
 export const projectileRadius = 0.28;
-export const launchOrigin = { x: -3.6, y: 1.4, z: 4.6 };
+export const slingshotHeightScale = 2;
+export const maxPull = 5.1;
+export const launchOrigin = { x: -3.6, y: 1.4 * slingshotHeightScale, z: 4.6 };
 export const treeZ = -11;
 const laneLength = Math.hypot(launchOrigin.x, treeZ - launchOrigin.z);
 export const launchForward = {
@@ -7,7 +9,7 @@ export const launchForward = {
   z: (treeZ - launchOrigin.z) / laneLength,
 };
 export const launchSpeed = 16;
-export const testVelocity = { x: launchForward.x * launchSpeed, y: 5.8, z: launchForward.z * launchSpeed };
+export const testVelocity = { x: launchForward.x * launchSpeed, y: 4.4, z: launchForward.z * launchSpeed };
 
 export const treeScale = 1.5;
 export const trunk = { radius: 0.3 * treeScale, height: 1.3 * treeScale };
@@ -53,7 +55,7 @@ export const slingshot = {
   },
   yaw: Math.atan2(-launchForward.x, -launchForward.z),
   // Band anchors are local to the slingshot root.
-  anchors: [{ x: -0.69, y: 1.64, z: 0 }, { x: 0.69, y: 1.64, z: 0 }],
+  anchors: [{ x: -0.69, y: 1.64 * slingshotHeightScale, z: 0 }, { x: 0.69, y: 1.64 * slingshotHeightScale, z: 0 }],
 };
 
 export const presents = [

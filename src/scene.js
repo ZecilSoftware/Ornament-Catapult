@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
-  slingshot as slingshotLayout, treeLayers, treeScale, treeTop, treeZ, trunk,
+  slingshot as slingshotLayout, slingshotHeightScale, treeLayers, treeScale, treeTop, treeZ, trunk,
 } from './layout.js';
 import { createFraming } from './framing.js';
 import { createLauncherOrnaments } from './ornaments.js';
@@ -192,22 +192,26 @@ function buildPresents(scene, gold, box) {
 function buildSlingshot(scene, gold, sphere) {
   const support = group(scene, slingshotLayout.origin);
   support.rotation.y = slingshotLayout.yaw;
+  const frame = new THREE.Group();
+  frame.scale.y = slingshotHeightScale;
+  support.add(frame);
   const wood = standard(0xa84735);
   const base = standard(0x66333c);
   const band = standard(0xeab565, { roughness: 0.83 });
-  mesh(support, new THREE.CylinderGeometry(0.91, 1.02, 0.24, 32), base, 0, 0.13, -0.05)
+  mesh(frame, new THREE.CylinderGeometry(0.91, 1.02, 0.24, 32), base, 0, 0.13, -0.05)
     .scale.z = 0.72;
-  mesh(support, new THREE.CylinderGeometry(0.89, 0.92, 0.036, 32), gold, 0, 0.252, -0.05)
+  mesh(frame, new THREE.CylinderGeometry(0.89, 0.92, 0.036, 32), gold, 0, 0.252, -0.05)
     .scale.z = 0.72;
   const bandGeometry = new THREE.CylinderGeometry(0.048, 0.047, 1, 12);
   const bands = slingshotLayout.anchors.map((anchor) => {
     const side = Math.sign(anchor.x);
     const elbow = { x: side * 0.54, y: 1.04, z: -0.09 };
     const foot = { x: side * 0.32, y: 0.25, z: 0.04 };
-    beam(support, foot, elbow, 0.21, 0.17, wood);
-    beam(support, elbow, anchor, 0.17, 0.15, wood);
-    mesh(support, sphere, wood, elbow.x, elbow.y, elbow.z).scale.setScalar(0.17);
-    mesh(support, sphere, gold, anchor.x, anchor.y, anchor.z).scale.setScalar(0.165);
+    const fork = { ...anchor, y: anchor.y / slingshotHeightScale };
+    beam(frame, foot, elbow, 0.21, 0.17, wood);
+    beam(frame, elbow, fork, 0.17, 0.15, wood);
+    mesh(frame, sphere, wood, elbow.x, elbow.y, elbow.z).scale.setScalar(0.17);
+    mesh(frame, sphere, gold, fork.x, fork.y, fork.z).scale.setScalar(0.165);
     const strap = mesh(support, bandGeometry, band);
     strap.name = 'slingshot-band';
     return {

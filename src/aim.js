@@ -1,9 +1,9 @@
 import { MathUtils, Vector2, Vector3 } from 'three';
-import { launchOrigin, launchSpeed, projectileRadius, treeTop, treeZ } from './layout.js';
+import { launchOrigin, launchSpeed, maxPull, projectileRadius, treeTop, treeZ } from './layout.js';
 
-const maxPull = 1.7;
-const minPull = 0.18;
+const minDraw = 0.54 / maxPull;
 const maxSpeed = launchSpeed * 1.25;
+const arcLift = 3;
 const referencePoint = new Vector3(treeTop.x, treeTop.y, treeZ + treeTop.z);
 const grabRadius = projectileRadius * 1.4;
 
@@ -28,6 +28,8 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   const viewRay = new Vector3();
   const viewForward = new Vector3();
   const velocity = new Vector3();
+  const projectedOrigin = new Vector3();
+  const projectedReference = new Vector3();
   let pointerId;
   let fullDrag;
   let targetWidth;
@@ -35,13 +37,27 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
 
   function start(event) {
     if (event.button !== 0 || pointerId !== undefined || !isReady()) return;
-    const { bottom, height } = canvas.getBoundingClientRect();
+    const { left, right, top, bottom, width, height } = canvas.getBoundingClientRect();
     if (height === 0) return;
 
     anchor.set(event.clientX, event.clientY);
-    const preferredDrag = MathUtils.clamp(height * 0.14, 32, 88);
-    const availableDrag = Math.max(1, Math.min(bottom, window.innerHeight) - anchor.y - 3);
-    fullDrag = Math.min(preferredDrag, availableDrag);
+    const preferredDrag = MathUtils.clamp(height * 0.42, 96, 264);
+    // Preserve the longer gesture wherever it fits along the tree-to-launcher line.
+    projectedOrigin.copy(origin).project(camera);
+    projectedReference.copy(referencePoint).project(camera);
+    direction.set(
+      (projectedOrigin.x - projectedReference.x) * width,
+      (projectedReference.y - projectedOrigin.y) * height,
+    ).normalize();
+    const horizontalRoom = direction.x < 0
+      ? anchor.x - Math.max(left, 0) : Math.min(right, window.innerWidth) - anchor.x;
+    const verticalRoom = direction.y < 0
+      ? anchor.y - Math.max(top, 0) : Math.min(bottom, window.innerHeight) - anchor.y;
+    fullDrag = Math.min(
+      preferredDrag,
+      Math.max(1, horizontalRoom - 3) / Math.max(Math.abs(direction.x), 0.001),
+      Math.max(1, verticalRoom - 3) / Math.max(Math.abs(direction.y), 0.001),
+    );
     towardCamera.subVectors(camera.position, origin).normalize();
     screenRight.setFromMatrixColumn(camera.matrixWorld, 0);
     screenUp.setFromMatrixColumn(camera.matrixWorld, 1);
@@ -86,9 +102,11 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   function release(event) {
     if (event.pointerId !== pointerId) return;
     const draw = updatePull(event);
-    if (draw * maxPull >= minPull) {
+    if (draw >= minDraw) {
       viewRay.subVectors(aimPosition, camera.position).normalize();
       velocity.subVectors(referencePoint, aimPosition);
+      // Allow for the drop over the longer flight from the pulled position.
+      velocity.y += arcLift;
       const depth = velocity.dot(viewForward) / viewRay.dot(viewForward);
       const spread = velocity.addScaledVector(viewRay, -depth).length();
 

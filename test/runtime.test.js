@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { launchSpeed } from '../src/layout.js';
+import { launchSpeed, maxPull } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -244,10 +244,13 @@ const renderProbe = {
           const expected = projectile.getWorldPosition(new Vector3()).add(offset);
           return end.distanceTo(expected);
         });
-        const fullDrag = Math.min(Math.max(canvas.height * 0.14, 32), 88, canvas.bottom - readyPoint.y - 3);
         const treeTip = toScreen(new Vector3(treeTop.x, treeTop.y, treeZ + treeTop.z));
         const away = { x: readyPoint.x - treeTip.x, y: readyPoint.y - treeTip.y };
         const awayLength = Math.hypot(away.x, away.y);
+        // These fixtures put the release below and to the right of the loaded ornament.
+        const fullDrag = Math.min(264, Math.max(96, canvas.height * 0.42),
+          (Math.min(canvas.bottom, innerHeight) - readyPoint.y - 3) * awayLength / away.y,
+          (Math.min(canvas.right, innerWidth) - readyPoint.x - 3) * awayLength / away.x);
         const pull = (distance) => ({
           x: readyPoint.x + away.x / awayLength * distance,
           y: readyPoint.y + away.y / awayLength * distance,
@@ -264,7 +267,6 @@ const renderProbe = {
           gentlePullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag * 0.25 },
           fullDrag,
           treeTip,
-          fullDownPullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag + 1 },
           bandEndErrors,
           pullPoint: pull(fullDrag + 1),
           overPullPoint: pull(fullDrag + 13),
@@ -324,8 +326,11 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
     assert.ok(gentle.speed > 0 && strong.speed > gentle.speed * 2);
     assert.ok(Math.abs(strong.speed - maxSpeed) < 0.01);
     assert.ok(Math.abs(beyondCap.speed - maxSpeed) < 0.01);
-    assert.ok(Math.abs(drawDistance(gentle) - 0.425) < 0.04);
-    assert.ok(Math.abs(drawDistance(beyondCap) - 1.7) < 0.01);
+    assert.ok(Math.abs(drawDistance(gentle) - maxPull * 0.25) < 0.08);
+    const fullDistance = drawDistance(beyondCap);
+    assert.ok(Math.abs(fullDistance - maxPull) < 0.01);
+    assert.ok(Math.hypot(pullPoint.x - readyPoint.x, pullPoint.y - readyPoint.y) > 176);
+    t.diagnostic(`Full draw moved the ornament ${fullDistance.toFixed(2)} world units.`);
     t.diagnostic(`Physics launch speeds in world units/s (gentle, strong, beyond cap) ${[
       gentle.speed, strong.speed, beyondCap.speed,
     ].map((speed) => speed.toFixed(2)).join(', ')}.`);
@@ -395,7 +400,7 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
         shots: window.ornamentShots, hits: window.ornamentHits,
       }));
       assert.equal(hits.length, 3);
-      assert.ok(hits[1] > hits[0] + 0.6, `contact heights: ${hits}`);
+      assert.ok(hits[1] >= 3.75 && hits[1] > hits[0] + 0.6, `contact heights: ${hits}`);
       assert.ok(shots[1].speed > shots[0].speed + 2);
       t.diagnostic(`${phone ? 'Phone touch' : 'Desktop mouse'} maximum screen-angle error ${Math.max(...errors)
         .toFixed(2)}° across five shots. Tree hits at ${hits.map((y) => y.toFixed(2)).join(', ')} world units.`);
@@ -511,13 +516,13 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
     await page.goto(url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
-    const { readyPoint, pullPoint, fullDownPullPoint } = await page.evaluate(() => window.ornamentFrame);
+    const { readyPoint, pullPoint } = await page.evaluate(() => window.ornamentFrame);
     const canvas = await page.locator('canvas').boundingBox();
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.width >= 32 && target.height >= 32);
     assert.ok(target.x >= canvas.x && target.x + target.width <= canvas.x + canvas.width);
     assert.ok(target.y >= canvas.y && target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(fullDownPullPoint.y - readyPoint.y >= Math.min(64, canvas.height * 0.12),
+    assert.ok(pullPoint.y - readyPoint.y >= 88,
       'There is room for a full-power pull inside the playfield');
 
     const touch = await page.context().newCDPSession(page);
@@ -568,7 +573,7 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
     const initial = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(initial.fullDownPullPoint.y - initial.readyPoint.y >= 32,
+    assert.ok(initial.pullPoint.y - initial.readyPoint.y >= 32,
       'There is room for a full-power pull in the short playfield');
     await swipeToReset();
     await status.getByText(/^Ready/).waitFor();
@@ -581,15 +586,16 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
     const endY = ready.canvasBottom - 2;
     const slope = (ready.readyPoint.x - ready.treeTip.x) / (ready.readyPoint.y - ready.treeTip.y);
     const fullPull = { x: grab.x + (endY - grab.y) * slope, y: endY };
-    assert.ok(fullPull.y - grab.y < 32, 'the low grab leaves less than the normal minimum travel');
+    const travel = Math.hypot(fullPull.x - grab.x, fullPull.y - grab.y);
+    assert.ok(travel < 96, 'the low grab leaves less than the normal minimum travel');
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [fullPull]);
-    await page.waitForFunction((origin) => {
+    await page.waitForFunction(({ origin, maxDistance }) => {
       const offset = window.ornamentFrame.worldPosition.map((value, index) => value - origin[index]);
-      return Math.hypot(...offset) > 1.68;
-    }, ready.worldPosition);
+      return Math.hypot(...offset) > maxDistance - 0.02;
+    }, { origin: ready.worldPosition, maxDistance: maxPull });
     await page.getByText('Draw 100%', { exact: true }).waitFor();
-    t.diagnostic(`320 × 200 touch reached 100% draw with ${(fullPull.y - grab.y).toFixed(0)} CSS px of travel.`);
+    t.diagnostic(`320 × 200 touch reached 100% draw with ${travel.toFixed(0)} CSS px of travel.`);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
