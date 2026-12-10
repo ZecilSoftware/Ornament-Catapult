@@ -7,6 +7,8 @@ export function createScene() {
   scene.fog = new THREE.FogExp2(0x41646e, 0.041);
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 80);
+  camera.position.set(8, 6.1, 11.2);
+  camera.lookAt(0, 1.7, -1.5);
   scene.add(new THREE.HemisphereLight(0xf0fbff, 0x7b645d, 2));
   const keyLight = new THREE.DirectionalLight(0xffe0b0, 2.4);
   keyLight.position.set(-4, 8, 5);

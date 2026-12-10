@@ -10,35 +10,40 @@ body {
 }
 
 main {
-  max-width: 72rem;
-  margin-inline: auto;
-  padding: clamp(1rem, 4vw, 3rem);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  gap: 0.75rem;
+  padding: 0.75rem clamp(0.75rem, 2vw, 1.5rem);
+}
+
+h1,
+#round-status {
+  margin: 0;
+  font-size: 1rem;
 }
 
 h1 {
-  margin: 0 0 0.55em;
-  font-family: Georgia, serif;
-  font-size: clamp(2rem, 6vw, 4rem);
   font-weight: 600;
-  line-height: 1;
+  text-align: center;
 }
 
 #viewport {
-  display: grid;
-  place-items: center;
-  height: clamp(19rem, 62vh, 42rem);
+  position: relative;
+  flex: 1 0 12rem;
   overflow: hidden;
   border: 1px solid #54746c;
   border-radius: 1rem;
   background: #1b3637;
 }
 
-canvas {
+#viewport > canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
-  min-width: 0;
-  min-height: 0;
 }
 
 .controls {
@@ -46,12 +51,17 @@ canvas {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-  margin-top: 1rem;
 }
 
-.controls p {
-  flex: 1 1 10rem;
-  margin: 0;
+#round-status {
+  flex: 1 1 auto;
+}
+
+@media (max-height: 30rem) {
+  main {
+    gap: 0.25rem;
+    padding-block: 0.25rem;
+  }
 }
 
 button {
