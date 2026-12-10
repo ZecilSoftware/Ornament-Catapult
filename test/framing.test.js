@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 import { decorations, launchOrigin, testVelocity, treeZ } from '../src/layout.js';
+import { createRoundPhysics } from '../src/physics.js';
 import { createScene } from '../src/scene.js';
 
 test('the tree and loaded slingshot fit desktop and touch playfields even after launch', () => {
@@ -83,44 +84,65 @@ test('the rendered slingshot and preset shot face the tree', () => {
   }
 });
 
-test('every resting bauble and its vertical hanger clear the rendered foliage', () => {
+test('hanging baubles clear the rendered foliage at Ready and after the preset reaction', () => {
   const playfield = createScene();
   const { tree, branches } = playfield;
   const canopies = branches.map((branch) => branch.children.find(({ geometry }) =>
     geometry?.type === 'LatheGeometry'));
   const ray = new Raycaster();
-  const outside = new Vector3();
-  const outward = new Vector3();
-  const inward = new Vector3();
+  const rayOriginRadius = 10;
+
+  function assertClearance({ x, y, z }, width, index, phase) {
+    const centerRadius = Math.hypot(x, z - treeZ);
+    const outward = new Vector3(x, 0, z - treeZ).normalize();
+    const outside = new Vector3(outward.x * rayOriginRadius, y, treeZ + outward.z * rayOriginRadius);
+    ray.set(outside, outward.negate());
+    const [foliage] = ray.intersectObjects(canopies, false);
+    if (foliage) {
+      assert.ok(centerRadius - width > rayOriginRadius - foliage.distance,
+        `Decoration ${index} clips foliage ${phase} at y=${y}`);
+    }
+  }
+
+  function assertBaubleClearance({ x, y, z }, radius, index, phase) {
+    for (const fraction of [-0.75, -0.5, 0, 0.5, 0.75]) {
+      assertClearance({ x, y: y + fraction * radius, z }, radius * Math.sqrt(1 - fraction ** 2), index, phase);
+    }
+  }
 
   try {
     tree.updateWorldMatrix(true, true);
     playfield.decorations.forEach(({ ornament, hanger }, index) => {
       const { radius, anchor } = decorations[index];
       const center = ornament.getWorldPosition(new Vector3());
-      const centerRadius = Math.hypot(center.x, center.z - treeZ);
-      outward.set(center.x, 0, center.z - treeZ).normalize();
-      inward.copy(outward).negate();
-      const hangerTip = hanger.localToWorld(new Vector3(0, hanger.geometry.parameters.height / 2, 0));
+      const { height, radiusBottom, radiusTop } = hanger.geometry.parameters;
+      const hangerTip = hanger.localToWorld(new Vector3(0, height / 2, 0));
       assert.ok(hangerTip.distanceTo({ x: anchor.x, y: anchor.y, z: treeZ + anchor.z }) < 1e-6);
       assert.ok(Math.hypot(hangerTip.x - center.x, hangerTip.z - center.z) < 1e-6);
+      assertBaubleClearance(center, radius, index, 'at Ready');
+      assertClearance({ x: center.x, y: center.y + radius, z: center.z }, radiusBottom, index, 'at Ready');
+      assertClearance(hangerTip, radiusTop, index, 'at Ready');
+    });
 
-      const sections = [-0.75, -0.5, 0, 0.5, 0.75].map((fraction) => ({
-        y: center.y + fraction * radius,
-        width: radius * Math.sqrt(1 - fraction ** 2),
-      }));
-      sections.push(
-        { y: center.y + radius, width: hanger.geometry.parameters.radiusBottom },
-        { y: hangerTip.y, width: hanger.geometry.parameters.radiusTop },
-      );
-      for (const { y, width } of sections) {
-        outside.set(outward.x * 10, y, treeZ + outward.z * 10);
-        ray.set(outside, inward);
-        const [foliage] = ray.intersectObjects(canopies, false);
-        if (foliage) {
-          assert.ok(centerRadius - width > 10 - foliage.distance, `Decoration ${index} clips foliage at y=${y}`);
-        }
-      }
+    const round = createRoundPhysics();
+    const fixedStep = 1 / 60;
+    round.launch(testVelocity);
+    let impact;
+    for (let step = 0; step < 120 && !impact; step += 1) impact = round.step(fixedStep);
+    assert.equal(impact?.target, 'tree');
+    for (let step = 0; step < 5 * 60; step += 1) round.step(fixedStep);
+
+    // Use the final physics poses for the rendered canopy and surviving baubles.
+    branches.forEach((branch, index) => {
+      const { position, quaternion } = round.branches[index];
+      branch.position.set(position.x, position.y, position.z - treeZ);
+      branch.quaternion.copy(quaternion);
+    });
+    tree.updateWorldMatrix(true, true);
+    assert.ok(round.ornaments.some(({ hanger }) => hanger), 'The preset should leave baubles hanging');
+    round.ornaments.forEach(({ body, hanger }, index) => {
+      if (!hanger) return;
+      assertBaubleClearance(body.position, decorations[index].radius, index, 'after the reaction');
     });
   } finally {
     playfield.dispose();
