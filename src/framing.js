@@ -1,11 +1,22 @@
 import { Box3, Vector3 } from 'three';
 
+function boxCorners({ min, max }) {
+  return [min.x, max.x].flatMap((x) =>
+    [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z))));
+}
+
 export function createFraming(subjects) {
-  const corners = subjects.flatMap((subject) => {
-    const { min, max } = new Box3().setFromObject(subject);
-    return [min.x, max.x].flatMap((x) =>
-      [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z))));
-  });
+  const corners = subjects.flatMap((subject) => boxCorners(new Box3().setFromObject(subject)));
+  const meshCorners = [];
+  for (const subject of subjects) {
+    subject.traverse((object) => {
+      if (!object.isMesh) return;
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+      for (const corner of boxCorners(object.geometry.boundingBox)) {
+        meshCorners.push(corner.applyMatrix4(object.matrixWorld));
+      }
+    });
+  }
   const direction = new Vector3();
   const right = new Vector3();
   const up = new Vector3();
@@ -17,15 +28,15 @@ export function createFraming(subjects) {
     const landscape = Math.min(1, Math.max(0, (aspect - 1.35) / 0.4));
     // Swing farther across the lane on wide screens so the tree and launcher span the canvas.
     const wide = Math.min(1, Math.max(0, (aspect - 2.05) / 0.4));
-    const sideOffset = 0.38 + 0.62 * side + (1.55 + 2.9 * wide) * landscape;
-    const elevation = 0.33 + (0.14 * Math.hypot(sideOffset, 1) - 0.33) * landscape;
+    const sideOffset = 0.38 + 0.62 * side + (2.2 + 2.25 * wide) * landscape;
+    const elevation = 0.33 + (0.11 * Math.hypot(sideOffset, 1) - 0.33) * landscape;
     direction.set(-sideOffset, elevation, 1)
       .normalize();
     right.crossVectors(camera.up, direction).normalize();
     up.crossVectors(direction, right);
     const padding = 0.86;
     const verticalSlope = Math.tan(camera.fov * Math.PI / 360);
-    const ySlope = verticalSlope * (padding + 0.045 * landscape);
+    const ySlope = verticalSlope * (padding + 0.06 * landscape);
     const horizontalSlope = verticalSlope * aspect;
     const xSlope = horizontalSlope * padding;
 
@@ -42,6 +53,21 @@ export function createFraming(subjects) {
       rightEdge = Math.max(rightEdge, depth + x / xSlope);
       bottom = Math.max(bottom, depth - y / ySlope);
       top = Math.max(top, depth + y / ySlope);
+    }
+
+    // Fit the height to the meshes in landscape. A whole-tree box pairs the wide
+    // lower branches with the height of the narrow topper and wastes vertical space.
+    if (landscape > 0) {
+      let meshBottom = -Infinity;
+      let meshTop = -Infinity;
+      for (const point of meshCorners) {
+        const depth = point.dot(direction);
+        const y = point.dot(up);
+        meshBottom = Math.max(meshBottom, depth - y / ySlope);
+        meshTop = Math.max(meshTop, depth + y / ySlope);
+      }
+      bottom += (meshBottom - bottom) * landscape;
+      top += (meshTop - top) * landscape;
     }
 
     const distance = Math.max((left + rightEdge) / 2, (bottom + top) / 2);

@@ -12,21 +12,32 @@ function projectBounds({ min, max }, camera) {
 test('the tree and loaded slingshot fit desktop and touch playfields even after launch', () => {
   const playfield = createScene();
   const { tree, slingshot, projectile, camera } = playfield;
-  const readyBounds = [tree, slingshot, projectile].map((object) => new Box3().setFromObject(object));
+  const slingshotBounds = new Box3().setFromObject(slingshot);
+  const readyVertices = [];
+  for (const subject of [tree, slingshot, projectile]) {
+    subject.updateWorldMatrix(true, true);
+    subject.traverse((object) => {
+      if (!object.isMesh) return;
+      const positions = object.geometry.attributes.position;
+      for (let vertex = 0; vertex < positions.count; vertex += 1) {
+        readyVertices.push(new Vector3().fromBufferAttribute(positions, vertex).applyMatrix4(object.matrixWorld));
+      }
+    });
+  }
 
   try {
     projectile.position.set(30, 15, -50);
     for (const [width, height] of [[1150, 558], [356, 523], [286, 440], [774, 316], [660, 430]]) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
-      for (const point of readyBounds.flatMap((bounds) => projectBounds(bounds, camera))) {
-        assert.ok(Math.abs(point.x) <= 0.87 && Math.abs(point.y) <= 0.91,
+      for (const vertex of readyVertices) {
+        const point = vertex.clone().project(camera);
+        assert.ok(Math.abs(point.x) <= 0.87 && Math.abs(point.y) <= 0.925,
           `Framing clipped a subject at ${width} × ${height}`);
       }
     }
 
-    const slingshotBounds = readyBounds[1];
-    for (const [width, height, maxTreeX] of [[1150, 558, -0.14], [774, 316, -0.07]]) {
+    for (const [width, height, maxTreeX] of [[1150, 558, -0.30], [774, 316, -0.18]]) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
       const rightEdge = Math.max(...projectBounds(slingshotBounds, camera).map(({ x }) => x));
