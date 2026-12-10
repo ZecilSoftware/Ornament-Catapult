@@ -14,6 +14,8 @@ Vite serves native JavaScript modules. Three.js owns rendering and cannon-es own
 
 Both libraries use Y up, X across the launch lane, and negative Z downrange. Distances use the same units in both libraries, and velocity is in units per second. `src/layout.js` contains shared launch and target dimensions so the scene and physics use the same positions. `src/scene.js` builds the visual objects. `src/physics.js` builds a round world with ground, a static tree proxy, and one dynamic projectile.
 
+The page uses a flex column sized to at least the dynamic viewport height. The playfield grows above the controls and title and has a 12rem minimum. CSS makes the canvas fill the playfield without contributing intrinsic size to the layout. The resize observer reads the playfield's content dimensions and updates the renderer size and camera aspect ratio. Below a 1.1 aspect ratio, it reduces camera zoom to keep the launch lane in frame. The camera stays at a fixed position so the taller mobile layout does not increase the fog over the tree.
+
 ## Integration contracts
 
 - `runtime.launch({ velocity: { x, y, z } })` accepts a finite, nonzero world-space velocity once per round and returns whether the shot was accepted. Input maps pull direction and strength to that vector. The test button uses the shared preset from `layout.js`.
