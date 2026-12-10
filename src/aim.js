@@ -1,4 +1,4 @@
-import { Plane, Raycaster, Sphere, Vector2, Vector3 } from 'three';
+import { Raycaster, Sphere, Vector2, Vector3 } from 'three';
 import { launchOrigin, projectileRadius, testVelocity } from './layout.js';
 
 const maxPull = 0.85;
@@ -13,14 +13,13 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   touchTarget.hidden = true;
   touchTarget.setAttribute('aria-hidden', 'true');
   canvas.after(touchTarget);
-  const pullPlane = new Plane(new Vector3(0, 1, 0), -origin.y);
   const raycaster = new Raycaster();
   const pointer = new Vector2();
-  const anchor = new Vector3();
-  const intersection = new Vector3();
+  const anchor = new Vector2();
   const pull = new Vector3();
   const aimPosition = new Vector3();
   let pointerId;
+  let pullPerPixel;
 
   function pointRay(event) {
     const { left, top, width, height } = canvas.getBoundingClientRect();
@@ -33,10 +32,14 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     if (event.button !== 0 || pointerId !== undefined || !isReady()) return;
     const touch = event.pointerType === 'touch';
     if (touch && event.currentTarget !== touchTarget) return;
-    pointRay(event);
-    if ((!touch && !raycaster.ray.intersectsSphere(grabArea)) ||
-        !raycaster.ray.intersectPlane(pullPlane, anchor)) return;
+    if (!touch) {
+      pointRay(event);
+      if (!raycaster.ray.intersectsSphere(grabArea)) return;
+    }
 
+    anchor.set(event.clientX, event.clientY);
+    const fullPowerDrag = Math.min(64, Math.max(32, canvas.clientHeight * 0.12));
+    pullPerPixel = maxPull / fullPowerDrag;
     pointerId = event.pointerId;
     pull.set(0, 0, 0);
     canvas.setPointerCapture(pointerId);
@@ -44,12 +47,11 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
 
   function move(event) {
     if (event.pointerId !== pointerId) return;
-    pointRay(event);
-    if (!raycaster.ray.intersectPlane(pullPlane, intersection)) return;
-
-    pull.subVectors(intersection, anchor);
-    pull.y = 0;
-    pull.z = Math.max(0, pull.z);
+    pull.set(
+      (event.clientX - anchor.x) * pullPerPixel * 0.45,
+      0,
+      Math.max(0, event.clientY - anchor.y) * pullPerPixel,
+    );
     pull.clampLength(0, maxPull);
     setAimPosition(aimPosition.copy(origin).add(pull));
   }
@@ -66,7 +68,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     if (event.pointerId !== pointerId) return;
     move(event);
     const distance = pull.length();
-    if (distance >= minPull) {
+    if (pull.z >= minPull) {
       launch({
         x: pull.x * testVelocity.z / maxPull,
         y: testVelocity.y * distance / maxPull,
