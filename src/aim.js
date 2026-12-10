@@ -1,5 +1,5 @@
 import { Raycaster, Sphere, Vector2, Vector3 } from 'three';
-import { launchForward, launchOrigin, launchSpeed, projectileRadius, testVelocity } from './layout.js';
+import { launchForward, launchOrigin, launchSpeed, projectileRadius, fullPullLift } from './layout.js';
 
 const maxPull = 0.85;
 const minPull = 0.09;
@@ -71,7 +71,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     if (pull.dot(backward) >= minPull) {
       launch({
         x: -pull.x * launchSpeed / maxPull,
-        y: testVelocity.y * distance / maxPull,
+        y: fullPullLift * distance / maxPull,
         z: -pull.z * launchSpeed / maxPull,
       }, aimPosition);
     }

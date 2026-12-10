@@ -42,6 +42,12 @@ Snow drifts through the scene during play and stays still when reduced motion is
 
 ## ZEC-349 tree attachments
 
-On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier wobble with its lights, decorations, and the new ornament. A trunk hit makes the tree sway from its base. The ornament stays on the tree when the motion settles. Ground contact before a tree hit still allows the ornament to bounce.
+On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier, its lights, and the new ornament wobble. The fixed trunk transfers a jolt to the lowest tier when struck. The ornament stays on the tree when the motion settles. Ground contact before a tree hit still allows the ornament to bounce.
 
 Reset clears the attached shot and tree motion and loads an ornament at the slingshot for the next round.
+
+## ZEC-338 decoration chain reaction
+
+The tiers can rock independently, and their baubles swing from small hangers. A hard jolt or a direct hit can snap a hanger. A falling bauble can bounce off the snow, strike another decoration, or tip a present. The shot sticks to the struck tier, including when it first hits a bauble on that tier. The rest of the scene keeps moving after the status changes to Tree hit.
+
+To reproduce the chain reaction, click **Test launch**. The shot sticks to the middle tier just under a second after launch. The red bauble on that tier drops, bounces off the snow, and tips the blue present in front of the tree about 1.7 seconds after launch. Click **Reset** and **Test launch** again to repeat it. The launcher can draw a different model on reset, and each model uses the same physics. The preset fires straight along the launcher’s forward axis at a tuned speed and lift.

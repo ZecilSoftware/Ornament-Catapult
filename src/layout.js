@@ -7,7 +7,9 @@ export const launchForward = {
   z: (treeZ - launchOrigin.z) / laneLength,
 };
 export const launchSpeed = 16;
-export const testVelocity = { x: launchForward.x * launchSpeed, y: 5.8, z: launchForward.z * launchSpeed };
+export const fullPullLift = 5.8;
+const presetSpeed = 15.5;
+export const testVelocity = { x: launchForward.x * presetSpeed, y: 5.75, z: launchForward.z * presetSpeed };
 
 export const treeScale = 1.5;
 export const trunk = { radius: 0.3 * treeScale, height: 1.3 * treeScale };
@@ -62,4 +64,7 @@ export const presents = [
   { x: 0.66, z: 1.60, size: 0.56, angle: 0.22 },
   { x: 1.48, z: 0.95, size: 0.89, angle: -0.22 },
   { x: 1.70, z: 0.10, size: 0.48, angle: 0.49 },
-].map(({ x, z, ...gift }) => ({ ...gift, x: x * treeScale, z: treeZ + z * treeScale }));
+].map(({ x, z, size, angle }, index) => ({
+  x: x * treeScale, z: treeZ + z * treeScale, size, angle,
+  height: size * (index % 2 ? 0.79 : 0.64),
+}));

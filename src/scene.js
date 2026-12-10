@@ -127,6 +127,7 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
 
   const branches = treeLayers.map(({ radius, bottom, height }, index) => {
     const branch = group(tree, { y: bottom });
+    branch.name = `tree-branch-${index}`;
     mesh(branch, canopyGeometry(radius, height, index * 0.13), standard(greens[index], { roughness: 0.72 }));
     const points = [];
     for (let step = 0; step <= 48; step += 1) {
@@ -149,19 +150,20 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
     }
     return branch;
   });
-  const decorations = decorationLayout.map(({ branch, position, anchor, radius }, index) => {
-    const branchGroup = branches[branch];
-    const y = treeLayers[branch].bottom;
-    const ornament = bauble(branchGroup, { ...position, y: position.y - y }, radius,
+  const decorations = decorationLayout.map(({ position, anchor, radius }, index) => {
+    const ornament = bauble(tree, position, radius,
       baubleMaterials[index % baubleMaterials.length], gold, sphere, index % 3 === 0);
-    beam(branchGroup, { ...position, y: position.y - y + radius },
-      { ...anchor, y: anchor.y - y }, 0.012 * treeScale, 0.012 * treeScale, cord);
-    return ornament;
+    ornament.name = `tree-decoration-${index}`;
+    const hanger = beam(ornament, { x: 0, y: radius, z: 0 },
+      { x: anchor.x - position.x, y: anchor.y - position.y, z: anchor.z - position.z },
+      0.012 * treeScale, 0.012 * treeScale, cord);
+    hanger.name = 'hanger';
+    return { ornament, hanger };
   });
 
-  const star = mesh(tree, starGeometry(), standard(0xffca4e, {
+  const star = mesh(branches.at(-1), starGeometry(), standard(0xffca4e, {
     roughness: 0.28, emissive: 0xff9719, emissiveIntensity: 0.66,
-  }), treeTop.x, treeTop.y, treeTop.z);
+  }), treeTop.x, treeTop.y - treeLayers.at(-1).bottom, treeTop.z);
   star.rotation.y = -0.35;
   star.scale.setScalar(treeScale);
   return { tree, branches, decorations };
@@ -171,10 +173,11 @@ function buildPresents(scene, gold, box) {
   const wraps = [standard(0xb92444), standard(0x279982), standard(0x365e9c)];
   const groupOfPresents = group(scene);
   const bow = new THREE.TorusGeometry(0.12, 0.033, 8, 16);
-  for (const [index, { x, z, size, angle }] of presents.entries()) {
-    const gift = group(groupOfPresents, { x, y: groundY, z });
-    gift.rotation.y = angle;
-    const height = size * (index % 2 ? 0.79 : 0.64);
+  for (const [index, { x, z, size, angle, height }] of presents.entries()) {
+    const model = group(groupOfPresents, { x, y: groundY + height / 2, z });
+    model.name = `present-${index}`;
+    model.rotation.y = angle;
+    const gift = group(model, { y: -height / 2 });
     const wrap = wraps[index % wraps.length];
     mesh(gift, box, wrap, 0, height / 2, 0).scale.set(size, height, size * 0.84);
     mesh(gift, box, wrap, 0, height, 0).scale.set(size * 1.05, 0.08, size * 0.9);
@@ -345,7 +348,7 @@ export function createScene() {
   const updateSnow = buildSnow(scene, texture);
 
   return {
-    scene, camera, projectile, tree, branches, decorations, ground, slingshot, loadOrnament, moveBands,
+    scene, camera, projectile, tree, branches, decorations, gifts: gifts.children, ground, slingshot, loadOrnament, moveBands,
     resize(aspect) {
       frameCamera(camera, aspect);
     },

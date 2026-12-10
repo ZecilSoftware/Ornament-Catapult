@@ -193,6 +193,8 @@ const renderProbe = {
           };
         };
         const readyPoint = toScreen(projectile.position.clone());
+        const fallingBauble = scene.getObjectByName('tree-decoration-15');
+        const gift = scene.getObjectByName('present-2');
         window.ornamentFrame = {
           readyPoint,
           // Pull straight toward the bottom of the screen regardless of camera angle.
@@ -201,8 +203,11 @@ const renderProbe = {
           localPosition: projectile.position.toArray(),
           worldPosition: projectile.getWorldPosition(new Vector3()).toArray(),
           parentId: projectile.parent.uuid,
-          parentY: projectile.parent.position.y,
+          parentName: projectile.parent.name,
           parentTilt: projectile.parent.rotation.x,
+          baubleY: fallingBauble.position.y,
+          hangerVisible: fallingBauble.getObjectByName('hanger').visible,
+          giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
         };
@@ -211,7 +216,7 @@ const renderProbe = {
   },
 };
 
-test('the preset shot follows the struck branch and Reset clears the attachment and wobble', async () => {
+test('the preset shot animates a detached bauble and present, and Reset restores the tree', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       let callback;
@@ -237,6 +242,13 @@ test('the preset shot follows the struck branch and Reset clears the attachment 
       for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
       const swaying = window.ornamentFrame;
 
+      let giftTilt = 0;
+      for (let frame = 0; frame < 52; frame += 1) {
+        window.advanceFrame();
+        giftTilt = Math.max(giftTilt, window.ornamentFrame.giftTilt);
+      }
+      const afterCollision = window.ornamentFrame;
+
       reset.click();
       window.advanceFrame();
       const resetFrame = window.ornamentFrame;
@@ -246,22 +258,28 @@ test('the preset shot follows the struck branch and Reset clears the attachment 
       for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
         window.advanceFrame();
       }
-      return { ready, hit, hitStatus, swaying, resetFrame, resetStatus, replay: window.ornamentFrame };
+      return { ready, hit, hitStatus, swaying, resetFrame, resetStatus,
+        afterCollision, giftTilt, replay: window.ornamentFrame };
     });
 
-    const { treeLayers } = await import('../src/layout.js');
     assert.equal(result.hitStatus, 'Tree hit');
     assert.notEqual(result.hit.parentId, result.ready.parentId);
-    assert.equal(result.hit.parentY, treeLayers[1].bottom);
+    assert.equal(result.hit.parentName, 'tree-branch-1');
     assert.equal(result.swaying.parentId, result.hit.parentId);
     assert.deepEqual(result.swaying.localPosition, result.hit.localPosition);
-    assert.ok(Math.abs(result.swaying.parentTilt) > 0.05);
+    assert.ok(Math.abs(result.swaying.parentTilt - result.hit.parentTilt) > 0.02);
     assert.notDeepEqual(result.swaying.worldPosition, result.hit.worldPosition);
+    assert.equal(result.afterCollision.hangerVisible, false);
+    assert.ok(result.afterCollision.baubleY < 1);
+    assert.ok(result.giftTilt > 0.1);
     assert.match(result.resetStatus, /^Ready/);
     assert.equal(result.resetFrame.parentId, result.ready.parentId);
     assert.deepEqual(result.resetFrame.worldPosition, result.ready.worldPosition);
+    assert.equal(result.resetFrame.hangerVisible, true);
+    assert.equal(result.resetFrame.baubleY, result.ready.baubleY);
+    assert.equal(result.resetFrame.giftTilt, 0);
     assert.equal(result.replay.parentId, result.hit.parentId);
-    assert.equal(result.replay.parentTilt, 0);
+    assert.equal(result.replay.parentTilt, result.hit.parentTilt);
     assert.deepEqual(result.replay.worldPosition, result.hit.worldPosition);
   }, [renderProbe]);
 });
