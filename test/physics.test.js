@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRoundPhysics } from '../src/physics.js';
-import { projectileRadius, testVelocity } from '../src/layout.js';
+import { projectileRadius, treeZ } from '../src/layout.js';
 
 test('the first tree contact removes the projectile at its contact pose', () => {
   const laneVelocity = { x: 0, y: 0, z: -14 };
   const shots = [
-    { branchIndex: null, position: { x: 0, y: 0.55, z: -5.2 } },
-    { branchIndex: 0, velocity: testVelocity },
-    { branchIndex: 1, position: { x: 0, y: 3.25, z: -3 } },
-    { branchIndex: 2, position: { x: 0, y: 4.9, z: -3 } },
+    { branchIndex: null, position: { x: 0, y: 0.55, z: treeZ + 1.8 } },
+    { branchIndex: 0, position: { x: 0, y: 1.9, z: treeZ + 4 } },
+    { branchIndex: 1, position: { x: 0, y: 3.25, z: treeZ + 4 } },
+    { branchIndex: 2, position: { x: 0, y: 4.9, z: treeZ + 4 } },
   ];
 
-  for (const { branchIndex, position, velocity = laneVelocity } of shots) {
+  for (const { branchIndex, position } of shots) {
     const round = createRoundPhysics();
-    round.launch(velocity, position);
+    round.launch(laneVelocity, position);
 
     let impact;
     for (let frame = 0; frame < 30 && !impact; frame += 1) impact = round.step(0.08);

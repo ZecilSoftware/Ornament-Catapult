@@ -78,6 +78,7 @@ test('disposing from an impact subscriber leaves zero pending animation frames',
 
 test('mouse and touch aim the loaded ornament and reset draws a fresh round', async () => {
   await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(url);
     const status = page.locator('#round-status');
     await status.getByText(/^Ready/).waitFor();
@@ -130,6 +131,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 3);
+    await status.getByText('Tree hit', { exact: true }).waitFor();
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await draws(), 4);
@@ -137,8 +139,13 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.mouse.click(grab.x, grab.y);
     await status.getByText(/^Ready/).waitFor();
     await page.mouse.down();
+    await page.mouse.move(grab.x, grab.y - 50);
+    await page.mouse.up();
+    await status.getByText(/^Ready/).waitFor();
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
     await page.mouse.move(pull.x, pull.y);
-    await page.mouse.move(canvas.x - 8, pull.y);
+    await page.mouse.move(pull.x, canvas.y + canvas.height + 5);
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 4);
@@ -147,6 +154,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.getByRole('button', { name: 'Test launch' }).press('Enter');
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 5);
+    await status.getByText('Tree hit', { exact: true }).waitFor();
   }, [renderProbe]);
 });
 
@@ -170,9 +178,11 @@ const renderProbe = {
             y: canvas.top + (1 - position.y) * canvas.height / 2,
           };
         };
+        const readyPoint = toScreen(projectile.position.clone());
         window.ornamentFrame = {
-          readyPoint: toScreen(projectile.position.clone()),
-          pullPoint: toScreen(projectile.position.clone().add(new Vector3(0, 0, 0.85))),
+          readyPoint,
+          // Pull straight toward the bottom of the screen regardless of camera angle.
+          pullPoint: { x: readyPoint.x, y: Math.min(readyPoint.y + 72, canvas.bottom - 2) },
           z: projectile.position.z,
           localPosition: projectile.position.toArray(),
           worldPosition: projectile.getWorldPosition(new Vector3()).toArray(),
@@ -228,7 +238,7 @@ test('the preset shot follows the struck branch and Reset clears the attachment 
     const { treeLayers } = await import('../src/layout.js');
     assert.equal(result.hitStatus, 'Tree hit');
     assert.notEqual(result.hit.parentId, result.ready.parentId);
-    assert.equal(result.hit.parentY, treeLayers[0].bottom);
+    assert.equal(result.hit.parentY, treeLayers[1].bottom);
     assert.equal(result.swaying.parentId, result.hit.parentId);
     assert.deepEqual(result.swaying.localPosition, result.hit.localPosition);
     assert.ok(Math.abs(result.swaying.parentTilt) > 0.05);
@@ -288,7 +298,7 @@ test('all 20 random draws load one model and keep it through drag and flight', a
   }, [renderProbe]);
 });
 
-test('touch drag launches and an off-ornament swipe reaches Reset at 320 × 200', async () => {
+test('touch drag hits the tree and an off-ornament swipe reaches Reset at 320 × 200', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 200 });
     await page.goto(url);
@@ -307,7 +317,7 @@ test('touch drag launches and an off-ornament swipe reaches Reset at 320 × 200'
         window.swipeSettled = false;
         document.addEventListener('scrollend', () => { window.swipeSettled = true; }, { once: true });
       });
-      const x = canvas.x + canvas.width * 0.8;
+      const x = canvas.x + canvas.width * 0.2;
       await dispatch('touchStart', [{ x, y: 165 }]);
       for (const y of [135, 105, 75, 45, 15]) {
         await dispatch('touchMove', [{ x, y }]);
@@ -334,6 +344,7 @@ test('touch drag launches and an off-ornament swipe reaches Reset at 320 × 200'
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
+    await status.getByText('Tree hit', { exact: true }).waitFor();
 
     await swipeToReset();
     const button = await reset.boundingBox();

@@ -25,13 +25,11 @@ export function createFraming(subjects) {
   return function frame(camera, aspect) {
     // Keep the portrait camera pose on taller playfields and open up the lens vertically.
     const fittingAspect = Math.max(aspect, 0.68);
-    // Turn toward the lane on narrow screens so the foreground takes less horizontal space.
-    const side = Math.min(1, Math.max(0, (fittingAspect - 0.65) / 0.95));
     const landscape = Math.min(1, Math.max(0, (aspect - 1.35) / 0.4));
-    // Swing farther across the lane on wide screens so the tree and launcher span the canvas.
-    const wide = Math.min(1, Math.max(0, (aspect - 2.05) / 0.4));
-    const sideOffset = 0.38 + 0.62 * side + (2.2 + 2.25 * wide) * landscape;
-    const elevation = 0.33 + (0.11 * Math.hypot(sideOffset, 1) - 0.33) * landscape;
+    const wide = Math.min(1, Math.max(0, (aspect - 1.8) / 0.8));
+    // Look down the lane, with more horizontal separation in wider playfields.
+    const sideOffset = 0.34 + 1.26 * landscape + 0.95 * wide;
+    const elevation = 0.55 + 0.35 * landscape + 0.25 * wide;
     direction.set(-sideOffset, elevation, 1)
       .normalize();
     right.crossVectors(camera.up, direction).normalize();
