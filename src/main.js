@@ -7,7 +7,7 @@ const status = document.querySelector('#round-status');
 const launchButton = document.querySelector('#launch');
 const resetButton = document.querySelector('#reset');
 const roundLabels = {
-  ready: 'Ready. Pull the ornament down to aim high or up to aim low. Release to launch.',
+  ready: 'Ready. Pull the ornament away from the tree, then release.',
   'in-flight': 'In flight',
   hit: 'Tree hit',
   missed: 'Missed',

@@ -1,12 +1,10 @@
 import { MathUtils, Vector2, Vector3 } from 'three';
-import { launchOrigin, projectileRadius, testVelocity, treeZ } from './layout.js';
+import { launchOrigin, launchSpeed, projectileRadius, treeTop, treeZ } from './layout.js';
 
 const maxPull = 1.7;
 const minPull = 0.18;
-const maxSpeed = Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z);
-const lowPitch = MathUtils.degToRad(15);
-const highPitch = MathUtils.degToRad(39);
-const maxYaw = MathUtils.degToRad(24);
+const maxSpeed = launchSpeed * 1.25;
+const referencePoint = new Vector3(treeTop.x, treeTop.y, treeZ + treeTop.z);
 const grabRadius = projectileRadius * 1.4;
 
 export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
@@ -25,7 +23,11 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   const towardCamera = new Vector3();
   const screenRight = new Vector3();
   const screenUp = new Vector3();
+  const screenPull = new Vector3();
   const aimPosition = new Vector3();
+  const viewRay = new Vector3();
+  const viewForward = new Vector3();
+  const velocity = new Vector3();
   let pointerId;
   let fullDrag;
   let targetWidth;
@@ -43,6 +45,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     towardCamera.subVectors(camera.position, origin).normalize();
     screenRight.setFromMatrixColumn(camera.matrixWorld, 0);
     screenUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    camera.getWorldDirection(viewForward);
     pointerId = event.pointerId;
     canvas.setPointerCapture(pointerId);
     canvas.classList.add('is-aiming');
@@ -56,9 +59,9 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     direction.normalize();
 
     // Moving along the camera ray adds depth without shifting the projected origin.
+    screenPull.copy(screenRight).multiplyScalar(direction.x).addScaledVector(screenUp, -direction.y);
     aimPosition.copy(towardCamera)
-      .addScaledVector(screenRight, direction.x * 0.75)
-      .addScaledVector(screenUp, -direction.y * 0.75)
+      .addScaledVector(screenPull, 0.75)
       .setLength(draw * maxPull)
       .add(origin);
     setAimPosition(aimPosition);
@@ -84,19 +87,18 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
     if (event.pointerId !== pointerId) return;
     const draw = updatePull(event);
     if (draw * maxPull >= minPull) {
-      const pitch = MathUtils.lerp(lowPitch, highPitch, (direction.y + 1) / 2);
-      const laneYaw = Math.atan2(-aimPosition.x, aimPosition.z - treeZ);
-      const yaw = laneYaw - direction.x * maxYaw;
-      const speed = draw * maxSpeed;
-      const horizontalSpeed = speed * Math.cos(pitch);
-      const accepted = launch({
-        velocity: {
-          x: horizontalSpeed * Math.sin(yaw),
-          y: speed * Math.sin(pitch),
-          z: -horizontalSpeed * Math.cos(yaw),
-        },
-        position: aimPosition,
-      });
+      viewRay.subVectors(aimPosition, camera.position).normalize();
+      velocity.subVectors(referencePoint, aimPosition);
+      const depth = velocity.dot(viewForward) / viewRay.dot(viewForward);
+      const spread = velocity.addScaledVector(viewRay, -depth).length();
+
+      // Motion along the view ray changes depth without moving the projectile on screen.
+      // The remaining component controls its screen direction and reverses the pull.
+      velocity.copy(viewRay)
+        .multiplyScalar(depth)
+        .addScaledVector(screenPull, -spread)
+        .setLength(draw * maxSpeed);
+      const accepted = launch({ velocity, position: aimPosition });
       if (accepted) return;
     }
     clear();

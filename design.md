@@ -18,7 +18,7 @@ The playfield fills the space above the controls, and the game title sits center
 
 ## Playable slice
 
-1. Grab the loaded ornament with a mouse or touch gesture. Pull down to aim high or up to aim low. Pull diagonally to steer toward the opposite side. Pull farther for more power. The ornament and bands follow the pull. Release to fire. Cancellation returns to Ready, and releasing outside the canvas completes an active pull.
+1. Grab the loaded ornament with a mouse or touch gesture. Pull away from the spot you want to aim toward. The shot starts in the opposite direction on screen. Pull farther for more power. The ornament and bands follow the pull. Release to fire. Cancellation returns to Ready, and releasing outside the canvas completes an active pull.
 2. Hit the tree anywhere. Upper, lower, and side hits should move branches or decorations. A reproducible shot should knock a decoration loose and cause a secondary collision.
 3. Show impact particles, brief camera feedback, and a chaos score. Reset restores the scene and score for another try.
 
@@ -30,7 +30,7 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 1.7 world units from its ready position. The Draw readout shows how much of that range you are using. Short playfields require less finger travel to reach 100%.
 
-To compare shot heights on desktop and phone, grab the center of the loaded ornament, pull straight down to about 93% Draw, then release for an upper-tree hit. Reset and pull straight up to the same Draw percentage for a lower-tree hit. The same draw length gives both shots the same launch speed. Test launch fires its preset shot.
+To retest on desktop and phone, follow the line from the tree’s star through the loaded ornament. Grab the ornament and pull away from the star along that line to about 85% Draw, then release. Reset and repeat at full Draw to hit higher along the same aim. Change the pull angle to steer left or right. Gravity curves the shot as it travels. Test launch fires its preset shot.
 
 Release anywhere on or off the playfield to fire the loaded ornament from its pulled position. The bands snap back immediately. A tap or short pull leaves the ornament loaded. Losing focus or resizing the playfield during a pull cancels it and restores the ready pose, as does a browser-cancelled gesture.
 
@@ -44,7 +44,7 @@ Grab the loaded ornament and pull it back. The ornament moves toward the foregro
 
 The playfield is a toy-scale snow clearing framed at a three-quarter angle. The scalloped fir, gold star, glossy baubles, warm string lights, wrapped presents, and loaded slingshot stay in view together. The fir is 50% larger than in the first scene pass so it still dominates the clearing from farther downrange. Snowy evergreens and snowbanks leave an open stretch of snow along the launch lane. The entire tree is the target.
 
-The loaded ornament sits about 15 percentage points of the playfield width farther left than the earlier PR #8 layout and slightly lower. Its center and touch target leave room for a full downward pull on narrow and short screens. The slingshot faces the tree across the clearing. A straight vertical pull sends the ornament toward the center of the tree, with the pull direction setting shot height. A diagonal pull adjusts side aim.
+The loaded ornament sits about 15 percentage points of the playfield width farther left than the earlier PR #8 layout and slightly lower. Its center and touch target leave room to pull away from the tree on narrow and short screens. The slingshot faces the tree across the clearing.
 
 Snow drifts through the scene during play and stays still when reduced motion is enabled. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
 

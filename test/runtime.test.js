@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { treeZ } from '../src/layout.js';
+import { launchSpeed } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -21,6 +21,15 @@ async function withBrowserPage(run, plugins = []) {
   } finally {
     await server.close();
   }
+}
+
+async function assertOpposesPull(page, start, end) {
+  const shot = await page.evaluate(() => window.projectLatestShot());
+  const x = start.x - end.x;
+  const y = start.y - end.y;
+  const cosine = (shot.x * x + shot.y * y) / (Math.hypot(shot.x, shot.y) * Math.hypot(x, y));
+  assert.ok(cosine > 0.999, `projected launch must oppose the pull (cosine ${cosine.toFixed(3)})`);
+  return Math.acos(Math.min(cosine, 1)) * 180 / Math.PI;
 }
 
 test('disposing from an impact subscriber leaves zero pending animation frames', async () => {
@@ -109,14 +118,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
     assert.equal(await draws(), 1);
-    const { position: start } = (await shots()).at(-1);
-    const sample = await page.waitForFunction(({ readyZ, treeZ }) => {
-      const [x, , z] = window.ornamentFrame.localPosition;
-      return z < readyZ - 1 && z > treeZ + 3 && { x, z };
-    }, { readyZ, treeZ });
-    const { x, z } = await sample.jsonValue();
-    const laneX = start.x * (treeZ - z) / (treeZ - start.z);
-    assert.ok(Math.abs(x - laneX) < 1e-6, 'The straight shot follows the bearing to the tree');
+    await assertOpposesPull(page, grab, pull);
     await status.getByText(/^(Tree hit|Missed)$/).waitFor();
     assert.equal(await status.textContent(), 'Tree hit', JSON.stringify((await shots()).at(-1)));
 
@@ -153,7 +155,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     assert.equal(await draws(), 3);
     const afterTouchRelease = await shots();
     assert.equal(afterTouchRelease.length, 2);
-    assert.ok(Math.abs(afterTouchRelease.at(-1).velocity.x) > 1);
+    await assertOpposesPull(page, grab, { x: canvas.x - 8, y: pull.y });
     t.diagnostic('Touch release 8 CSS px beyond the canvas added exactly one steered shot.');
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
@@ -175,8 +177,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     assert.equal(await draws(), 4);
     const afterOutsideRelease = await shots();
     assert.equal(afterOutsideRelease.length, 3);
-    assert.ok(Math.abs(afterOutsideRelease.at(-1).velocity.x) > 1,
-      'the release point beyond the canvas still steers the shot');
+    await assertOpposesPull(page, grab, { x: canvas.x - 8, y: pull.y });
     t.diagnostic('Mouse release 8 CSS px beyond the canvas added exactly one steered shot.');
 
     await reset.click();
@@ -196,7 +197,7 @@ const renderProbe = {
     return `
       import { World } from 'cannon-es';
       import { Scene, Vector3 } from 'three';
-      import { projectileRadius, slingshot, treeZ } from '/src/layout.js';
+      import { projectileRadius, slingshot, treeTop, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
       window.ornamentHits = [];
@@ -244,13 +245,29 @@ const renderProbe = {
           return end.distanceTo(expected);
         });
         const fullDrag = Math.min(Math.max(canvas.height * 0.14, 32), 88, canvas.bottom - readyPoint.y - 3);
+        const treeTip = toScreen(new Vector3(treeTop.x, treeTop.y, treeZ + treeTop.z));
+        const away = { x: readyPoint.x - treeTip.x, y: readyPoint.y - treeTip.y };
+        const awayLength = Math.hypot(away.x, away.y);
+        const pull = (distance) => ({
+          x: readyPoint.x + away.x / awayLength * distance,
+          y: readyPoint.y + away.y / awayLength * distance,
+        });
+        window.projectLatestShot = () => {
+          const shot = window.ornamentShots.at(-1);
+          const start = new Vector3().copy(shot.position);
+          const end = toScreen(start.clone().addScaledVector(shot.velocity, 0.05));
+          const projectedStart = toScreen(start);
+          return { x: end.x - projectedStart.x, y: end.y - projectedStart.y };
+        };
         window.ornamentFrame = {
           readyPoint,
           gentlePullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag * 0.25 },
           fullDrag,
+          treeTip,
+          fullDownPullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag + 1 },
           bandEndErrors,
-          pullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag + 1 },
-          overPullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag + 13 },
+          pullPoint: pull(fullDrag + 1),
+          overPullPoint: pull(fullDrag + 13),
           canvasBottom: canvas.bottom,
           z: projectile.position.z,
           localPosition: projectile.position.toArray(),
@@ -299,8 +316,7 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
     }
     const launches = await shots();
     const [gentle, strong, beyondCap] = launches;
-    const { testVelocity } = await import('../src/layout.js');
-    const maxSpeed = Math.hypot(...Object.values(testVelocity));
+    const maxSpeed = launchSpeed * 1.25;
     const drawDistance = ({ position }) => Math.hypot(
       position.x - worldPosition[0], position.y - worldPosition[1], position.z - worldPosition[2],
     );
@@ -316,67 +332,73 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
   }, [renderProbe]);
 });
 
-test('mouse and phone touch can repeat low and high hits at the same partial draw', async (t) => {
+test('desktop mouse and phone touch reverse angled pulls and reach the tree', async (t) => {
   await withBrowserPage(async (page, url) => {
     for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+      const phone = viewport.width < 500;
       await page.setViewportSize(viewport);
       await page.goto(url);
       await page.evaluate(() => import('/ornament-render-probe.js'));
       await page.waitForFunction(() => window.ornamentFrame);
-      const phone = viewport.width < 500;
       const status = page.locator('#round-status');
       const reset = page.getByRole('button', { name: 'Reset' });
-      const draw = page.locator('.draw-readout');
-      const readyZ = await page.evaluate(() => window.ornamentFrame.z);
       const touch = await page.context().newCDPSession(page);
       const dispatch = (type, touchPoints = []) =>
         touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+      const { readyPoint, treeTip, fullDrag, z } = await page.evaluate(() => window.ornamentFrame);
+      const grab = { x: Math.round(readyPoint.x), y: Math.round(readyPoint.y) };
+      const away = Math.atan2(readyPoint.y - treeTip.y, readyPoint.x - treeTip.x);
+      const errors = [];
 
-      for (const high of [false, true]) {
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          const { readyPoint, fullDrag } = await page.evaluate(() => window.ornamentFrame);
-          const grab = { x: Math.round(readyPoint.x), y: Math.round(readyPoint.y) };
-          const distance = Math.round(fullDrag * 0.93);
-          const partialPullPoint = { x: grab.x, y: grab.y + (high ? distance : -distance) };
-          if (phone) {
-            await dispatch('touchStart', [grab]);
-            await dispatch('touchMove', [partialPullPoint]);
-          } else {
-            await page.mouse.move(grab.x, grab.y);
-            await page.mouse.down();
-            await page.mouse.move(partialPullPoint.x, partialPullPoint.y, { steps: 4 });
-          }
-          await draw.getByText(/^Draw (92|93|94)%$/).waitFor({ timeout: 3000 });
-          await page.waitForFunction(({ y, high }) => {
-            const offset = window.ornamentFrame.readyPoint.y - y;
-            return high ? offset > 3 : offset < -3;
-          }, { y: readyPoint.y, high });
-          const errors = await page.evaluate(() => window.ornamentFrame.bandEndErrors);
-          assert.equal(errors.length, 2);
-          assert.ok(errors.every((error) => error < 1e-6), `band end errors: ${errors}`);
-          if (phone) await dispatch('touchEnd');
-          else await page.mouse.up();
-          await status.getByText(/^(Tree hit|Missed)$/).waitFor({ timeout: 8000 });
-          const shot = await page.evaluate(() => window.ornamentShots.at(-1));
-          assert.equal(await status.textContent(), 'Tree hit',
-            `${phone ? 'phone' : 'desktop'} ${high ? 'high' : 'low'}: ${JSON.stringify(shot)}`);
-          await reset.click();
-          await page.waitForFunction((z) => window.ornamentFrame.z === z, readyZ);
+      for (const { angle, draw, checkHit } of [
+        { angle: away, draw: 0.85, checkHit: true },
+        { angle: away, draw: 1.02, checkHit: true },
+        { angle: away + 0.035, draw: 0.92, checkHit: true },
+        { angle: away + 0.6, draw: 0.95 },
+        { angle: away - 0.65, draw: 0.75 },
+      ]) {
+        const end = {
+          x: grab.x + Math.round(Math.cos(angle) * fullDrag * draw),
+          y: grab.y + Math.round(Math.sin(angle) * fullDrag * draw),
+        };
+        const shotCount = errors.length + 1;
+        if (phone) {
+          await dispatch('touchStart', [grab]);
+          await dispatch('touchMove', [end]);
+        } else {
+          await page.mouse.move(grab.x, grab.y);
+          await page.mouse.down();
+          await page.mouse.move(end.x, end.y);
         }
+
+        await page.waitForFunction(({ grab, end }) => {
+          const { readyPoint, bandEndErrors } = window.ornamentFrame;
+          const deltaX = readyPoint.x - grab.x;
+          const deltaY = readyPoint.y - grab.y;
+          return deltaX * (end.x - grab.x) + deltaY * (end.y - grab.y) > 100 &&
+            bandEndErrors.length === 2 && bandEndErrors.every((error) => error < 1e-6);
+        }, { grab, end });
+
+        if (phone) await dispatch('touchEnd');
+        else await page.mouse.up();
+        await page.waitForFunction((count) => window.ornamentShots.length === count, shotCount);
+        errors.push(await assertOpposesPull(page, grab, end));
+        if (checkHit) {
+          await status.getByText(/^(Tree hit|Missed)$/).waitFor({ timeout: 8000 });
+          assert.equal(await status.textContent(), 'Tree hit', `draw ${draw} at viewport ${viewport.width}`);
+        }
+        await reset.click();
+        await page.waitForFunction((readyZ) => window.ornamentFrame.z === readyZ, z);
       }
 
       const { shots, hits } = await page.evaluate(() => ({
         shots: window.ornamentShots, hits: window.ornamentHits,
       }));
-      assert.equal(hits.length, 4);
-      assert.ok(hits.slice(0, 2).every((y) => y > 0.97 && y < 3), `lower hits: ${hits}`);
-      assert.ok(hits.slice(2).every((y) => y > 5.5 && y < 7.45), `upper hits: ${hits}`);
-      const speeds = shots.map(({ speed }) => speed);
-      assert.ok(speeds.every((speed) => speed > 15.6 && speed < 16));
-      assert.ok(Math.max(...speeds) - Math.min(...speeds) < 1e-9);
-      t.diagnostic(`${phone ? 'Phone touch' : 'Desktop mouse'} contact heights at 93% draw (low, low, high, high) ${
-        hits.map((y) => y.toFixed(2)).join(', ')
-      }, at speeds ${speeds.map((speed) => speed.toFixed(2)).join(', ')} world units/s.`);
+      assert.equal(hits.length, 3);
+      assert.ok(hits[1] > hits[0] + 0.6, `contact heights: ${hits}`);
+      assert.ok(shots[1].speed > shots[0].speed + 2);
+      t.diagnostic(`${phone ? 'Phone touch' : 'Desktop mouse'} maximum screen-angle error ${Math.max(...errors)
+        .toFixed(2)}° across five shots. Tree hits at ${hits.map((y) => y.toFixed(2)).join(', ')} world units.`);
       await touch.detach();
     }
   }, [renderProbe]);
@@ -489,13 +511,13 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
     await page.goto(url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
-    const { readyPoint, pullPoint } = await page.evaluate(() => window.ornamentFrame);
+    const { readyPoint, pullPoint, fullDownPullPoint } = await page.evaluate(() => window.ornamentFrame);
     const canvas = await page.locator('canvas').boundingBox();
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.width >= 32 && target.height >= 32);
     assert.ok(target.x >= canvas.x && target.x + target.width <= canvas.x + canvas.width);
     assert.ok(target.y >= canvas.y && target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(pullPoint.y - readyPoint.y >= Math.min(64, canvas.height * 0.12),
+    assert.ok(fullDownPullPoint.y - readyPoint.y >= Math.min(64, canvas.height * 0.12),
       'There is room for a full-power pull inside the playfield');
 
     const touch = await page.context().newCDPSession(page);
@@ -504,7 +526,7 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
       type: 'touchStart', touchPoints: [{ x, y: readyPoint.y }],
     });
     await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchMove', touchPoints: [{ x, y: pullPoint.y }],
+      type: 'touchMove', touchPoints: [{ x: pullPoint.x + 10, y: pullPoint.y }],
     });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
@@ -546,7 +568,7 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
     const initial = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(initial.pullPoint.y - initial.readyPoint.y >= 32,
+    assert.ok(initial.fullDownPullPoint.y - initial.readyPoint.y >= 32,
       'There is room for a full-power pull in the short playfield');
     await swipeToReset();
     await status.getByText(/^Ready/).waitFor();
@@ -556,7 +578,9 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
 
     const ready = await page.evaluate(() => window.ornamentFrame);
     const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
-    const fullPull = { x: grab.x, y: ready.canvasBottom - 2 };
+    const endY = ready.canvasBottom - 2;
+    const slope = (ready.readyPoint.x - ready.treeTip.x) / (ready.readyPoint.y - ready.treeTip.y);
+    const fullPull = { x: grab.x + (endY - grab.y) * slope, y: endY };
     assert.ok(fullPull.y - grab.y < 32, 'the low grab leaves less than the normal minimum travel');
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [fullPull]);
