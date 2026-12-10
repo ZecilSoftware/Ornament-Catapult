@@ -1,5 +1,6 @@
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
+import { createAimSight } from './aim-sight.js';
 import { launchOrigin, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
@@ -17,6 +18,7 @@ export function createRuntime({ viewport, onRoundState }) {
   const playfield = createScene();
   const { scene, camera, tree, branches, decorations, gifts, projectile, loadOrnament, moveBands } = playfield;
   const { impactEffects } = playfield;
+  const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
   let round;
@@ -34,6 +36,10 @@ export function createRuntime({ viewport, onRoundState }) {
     setAimPosition(position) {
       projectile.position.copy(position);
       moveBands(position);
+    },
+    setAimSight(position, velocity) {
+      if (position) aimSight.show(round, position, velocity);
+      else aimSight.clear();
     },
     launch,
   });
@@ -154,6 +160,7 @@ export function createRuntime({ viewport, onRoundState }) {
 
     if (disposed) return;
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
+    aimSight.setReducedMotion(reduceMotion.matches);
     renderer.render(scene, impactEffects.getCamera());
     frameId = requestAnimationFrame(frame);
   }

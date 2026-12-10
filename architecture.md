@@ -34,6 +34,10 @@ Release requires at least 0.54 world units of draw and scales launch speed up to
 
 Release uses the final pointer coordinates even beyond the canvas. Pointer cancellation, capture loss, window blur, playfield resize, reset, or disposal clears the active pull.
 
+The sight and release share the same pull position and velocity calculation in `src/aim.js`. During a valid pull, the runtime asks the current round to sample up to two seconds of free flight from that position using cannon-es gravity, projectile damping, and fixed-step integration order. The centerline stops at the first raycast against a tree or prop collider, or at the snow plane. The estimate uses the projectile’s center and ends before any bounce or other collision response.
+
+`src/aim-sight.js` draws the samples with a single reusable Three.js line buffer and a 2.5 CSS pixel stroke. It lowers opacity under reduced motion and has no animation of its own. The shared aim cleanup hides it on launch, reset, or cancellation, and scene disposal releases its render resources. Desktop mouse and portrait touch checks compare the displayed trajectory with the released shot and verify that the sight clears.
+
 On resize, the runtime updates the scene framing and camera matrices before the aim binding repositions the circular grab target. Its diameter is at least 32 CSS pixels. CSS applies `touch-action: none` to that region so touches elsewhere on the playfield retain native scrolling. The canvas captures the accepted mouse or touch pointer through release. The scene converts the ornament’s world position into the rotated slingshot’s local coordinates so its bands stay connected to the local fork anchors.
 
 ## Browser regression checks

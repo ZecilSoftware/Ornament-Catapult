@@ -1,4 +1,4 @@
-import { Body, Box, Cylinder, Plane, PointToPointConstraint, Quaternion, Sphere, Vec3, World } from 'cannon-es';
+import { Body, Box, Cylinder, Plane, PointToPointConstraint, Quaternion, RaycastResult, Sphere, Vec3, World } from 'cannon-es';
 import {
   decorations, groundY, launchOrigin, presents, projectileRadius, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
@@ -107,6 +107,51 @@ export function createRoundPhysics() {
     position: new Vec3(launchOrigin.x, launchOrigin.y, launchOrigin.z),
     collisionFilterGroup: projectileGroup,
   });
+
+  const previewPosition = new Vec3();
+  const previewVelocity = new Vec3();
+  const segmentStart = new Vec3();
+  const gravityStep = world.gravity.scale(fixedStep);
+  const dampingStep = (1 - projectile.linearDamping) ** fixedStep;
+  const previewHit = new RaycastResult();
+  const rayOptions = {
+    collisionFilterGroup: projectileGroup,
+    collisionFilterMask: treeGroup | propGroup,
+    skipBackfaces: true,
+  };
+
+  function traceAim(position, velocity, segments) {
+    if (position.y < groundY) return 0;
+    previewPosition.copy(position);
+    previewVelocity.copy(velocity);
+    let count = 0;
+    for (let offset = 0; offset < segments.length; offset += 6) {
+      segmentStart.copy(previewPosition);
+      // Sample every third physics step, using the same damping and integration order as cannon-es.
+      for (let step = 0; step < 3; step += 1) {
+        previewVelocity.scale(dampingStep, previewVelocity);
+        previewVelocity.vadd(gravityStep, previewVelocity);
+        previewPosition.addScaledVector(fixedStep, previewVelocity, previewPosition);
+      }
+      // Clip to the infinite snow plane before querying the bounded scene colliders.
+      const hitsGround = previewPosition.y < groundY;
+      if (hitsGround) {
+        const fraction = (segmentStart.y - groundY) / (segmentStart.y - previewPosition.y);
+        segmentStart.lerp(previewPosition, fraction, previewPosition);
+      }
+      const hit = world.raycastClosest(segmentStart, previewPosition, rayOptions, previewHit);
+      const end = hit ? previewHit.hitPointWorld : previewPosition;
+      segments[offset] = segmentStart.x;
+      segments[offset + 1] = segmentStart.y;
+      segments[offset + 2] = segmentStart.z;
+      segments[offset + 3] = end.x;
+      segments[offset + 4] = end.y;
+      segments[offset + 5] = end.z;
+      count += 1;
+      if (hit || hitsGround) break;
+    }
+    return count;
+  }
 
   const roles = new Map([[ground, { role: 'ground', index: null }], [projectile, { role: 'projectile', index: null }]]);
   const ornamentsByBody = new Map(ornaments.map((ornament, index) => {
@@ -221,6 +266,7 @@ export function createRoundPhysics() {
   }
 
   return {
+    traceAim,
     branches,
     ornaments,
     gifts,

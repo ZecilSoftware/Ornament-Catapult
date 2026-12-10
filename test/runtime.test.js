@@ -97,6 +97,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.waitForFunction(() => window.ornamentFrame);
     const { readyPoint: grab, pullPoint: pull, z: readyZ } =
       await page.evaluate(() => window.ornamentFrame);
+    assert.equal(await page.evaluate(() => window.ornamentFrame.aimSight), null);
     const reset = page.getByRole('button', { name: 'Reset' });
     const shots = () => page.evaluate(() => window.ornamentShots);
 
@@ -117,6 +118,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     assert.equal(await draws(), 1);
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
+    await page.waitForFunction(() => window.ornamentFrame.aimSight === null);
     assert.equal(await draws(), 1);
     await assertOpposesPull(page, grab, pull);
     await status.getByText(/^(Tree hit|Missed)$/).waitFor();
@@ -129,22 +131,24 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [{ x: grab.x + 18, y: pull.y }]);
     await page.waitForFunction(({ x, y }) => {
-      const { readyPoint, bandEndErrors } = window.ornamentFrame;
+      const { readyPoint, bandEndErrors, aimSight } = window.ornamentFrame;
       return readyPoint.x > x + 2 && readyPoint.y > y + 3 &&
-        bandEndErrors.every((error) => error < 1e-6);
+        bandEndErrors.every((error) => error < 1e-6) && aimSight !== null;
     }, grab);
     await dispatch('touchCancel');
     await status.getByText(/^Ready/).waitFor();
-    await page.waitForFunction((z) => window.ornamentFrame.z === z, readyZ);
+    await page.waitForFunction((z) => window.ornamentFrame.z === z && window.ornamentFrame.aimSight === null, readyZ);
     assert.equal((await shots()).length, 1, 'a cancelled pull never adds a second projectile');
     t.diagnostic('Touch cancellation restored the loaded position and added zero shots.');
     assert.equal(await draws(), 2);
 
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [pull]);
+    await page.waitForFunction(() => window.ornamentFrame.aimSight !== null);
     await reset.evaluate((button) => button.click());
     await dispatch('touchEnd');
     await status.getByText(/^Ready/).waitFor();
+    await page.waitForFunction(() => window.ornamentFrame.aimSight === null);
     assert.equal(await draws(), 3);
 
     await dispatch('touchStart', [grab]);
@@ -264,6 +268,12 @@ const renderProbe = {
         };
         const fallingBauble = scene.getObjectByName('tree-decoration-14');
         const gift = scene.getObjectByName('present-0');
+        const sight = scene.getObjectByName('aim-sight');
+        const aimSight = sight?.visible ? {
+          segment: Array.from(sight.geometry.getAttribute('instanceStart').data.array.slice(0, 6)),
+          opacity: sight.material.opacity,
+          width: sight.material.linewidth,
+        } : null;
         const decorations = fallingBauble.parent.children.filter(({ name }) => name.startsWith('tree-decoration-'));
         const position = new Vector3();
         framedCamera.copy(camera).updateProjectionMatrix();
@@ -271,6 +281,7 @@ const renderProbe = {
           camera.projectionMatrix.elements[index] - framedCamera.projectionMatrix.elements[index]));
         window.ornamentFrame = {
           readyPoint,
+          aimSight,
           gentlePullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag * 0.25 },
           fullDrag,
           treeTip,
@@ -317,10 +328,12 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
     }
 
     await pullTo(pullPoint);
-    await page.waitForFunction((readyZ) => window.ornamentFrame.z > readyZ + 0.5, z);
+    await page.waitForFunction((readyZ) => window.ornamentFrame.z > readyZ + 0.5 &&
+      window.ornamentFrame.aimSight !== null, z);
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await page.mouse.up();
-    await page.waitForFunction((readyZ) => window.ornamentFrame.z === readyZ, z);
+    await page.waitForFunction((readyZ) => window.ornamentFrame.z === readyZ &&
+      window.ornamentFrame.aimSight === null, z);
     await status.getByText(/^Ready/).waitFor();
     assert.equal((await shots()).length, 0);
 
@@ -356,6 +369,7 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
     for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
       const phone = viewport.width < 500;
       await page.setViewportSize(viewport);
+      await page.emulateMedia({ reducedMotion: phone ? 'reduce' : 'no-preference' });
       await page.goto(url);
       await page.evaluate(() => import('/ornament-render-probe.js'));
       await page.waitForFunction(() => window.ornamentFrame);
@@ -391,16 +405,25 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
         }
 
         await page.waitForFunction(({ grab, end }) => {
-          const { readyPoint, bandEndErrors } = window.ornamentFrame;
+          const { readyPoint, bandEndErrors, aimSight } = window.ornamentFrame;
           const deltaX = readyPoint.x - grab.x;
           const deltaY = readyPoint.y - grab.y;
           return deltaX * (end.x - grab.x) + deltaY * (end.y - grab.y) > 100 &&
-            bandEndErrors.length === 2 && bandEndErrors.every((error) => error < 1e-6);
+            bandEndErrors.length === 2 && bandEndErrors.every((error) => error < 1e-6) && aimSight !== null;
         }, { grab, end });
+        const sight = await page.evaluate(() => window.ornamentFrame.aimSight);
+        assert.equal(sight.opacity, phone ? 0.65 : 0.9);
+        assert.equal(sight.width, 2.5);
 
         if (phone) await dispatch('touchEnd');
         else await page.mouse.up();
         await page.waitForFunction((count) => window.ornamentShots.length === count, shotCount);
+        const { position, velocity } = await page.evaluate(() => window.ornamentShots.at(-1));
+        const [startX, startY, startZ, nextX, nextY, nextZ] = sight.segment;
+        assert.ok(Math.hypot(startX - position.x, startY - position.y, startZ - position.z) < 1e-5);
+        assert.ok(Math.hypot(nextX - startX - velocity.x * 0.05, nextY - startY - velocity.y * 0.05,
+          nextZ - startZ - velocity.z * 0.05) < 0.02);
+        await page.waitForFunction(() => window.ornamentFrame.aimSight === null);
         errors.push(await assertOpposesPull(page, grab, end));
         if (checkHit) {
           await status.getByText(/^(Tree hit|Missed)$/).waitFor({ timeout: 8000 });

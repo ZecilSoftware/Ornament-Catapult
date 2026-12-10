@@ -40,6 +40,10 @@ The launcher loads one of 20 equally likely ornaments when the playfield starts 
 
 Grab the loaded ornament and pull it back. The ornament moves toward the foreground and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
 
+## Laser sight
+
+Pull far enough to fire and a thin pink laser sight traces the ornament’s expected arc. Change the pull angle or strength to move where the guide ends. It follows the predicted path through the air to the first contact and clears as soon as you release, cancel, or Reset. The guide stays steady and dims with reduced motion. Its width stays readable on narrow touch screens.
+
 ## ZEC-337 festive clearing
 
 The playfield is a toy-scale snow clearing framed at a three-quarter angle. The scalloped fir, gold star, glossy baubles, warm string lights, wrapped presents, and loaded slingshot stay in view together. The fir is 50% larger than in the first scene pass so it still dominates the clearing from farther downrange. Snowy evergreens and snowbanks leave an open stretch of snow along the launch lane. The entire tree is the target.
