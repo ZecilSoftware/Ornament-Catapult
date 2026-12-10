@@ -1,10 +1,10 @@
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
-import { launchOrigin, shotElevation } from './layout.js';
+import { launchOrigin } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
-export function createRuntime({ viewport, onRoundState, getElevation = () => shotElevation.default }) {
+export function createRuntime({ viewport, onRoundState }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
   if (!context) return null;
@@ -29,7 +29,6 @@ export function createRuntime({ viewport, onRoundState, getElevation = () => sho
   const aim = bindAim({
     canvas,
     camera,
-    getElevation,
     isReady: () => state === 'ready',
     setAimPosition(position) {
       projectile.position.copy(position);

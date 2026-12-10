@@ -207,11 +207,13 @@ function buildSlingshot(scene, gold, sphere) {
     beam(support, elbow, anchor, 0.17, 0.15, wood);
     mesh(support, sphere, wood, elbow.x, elbow.y, elbow.z).scale.setScalar(0.17);
     mesh(support, sphere, gold, anchor.x, anchor.y, anchor.z).scale.setScalar(0.165);
+    const strap = mesh(support, bandGeometry, band);
+    strap.name = 'slingshot-band';
     return {
       anchor: new THREE.Vector3().copy(anchor),
       endOffset: new THREE.Vector3(side * projectileRadius * 0.64, -projectileRadius * 0.38,
         projectileRadius * 0.48).sub(support.position),
-      mesh: mesh(support, bandGeometry, band),
+      mesh: strap,
     };
   });
   const end = new THREE.Vector3();

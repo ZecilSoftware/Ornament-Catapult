@@ -1,11 +1,15 @@
 import { MathUtils, Vector2, Vector3 } from 'three';
-import { launchOrigin, projectileRadius, testVelocity } from './layout.js';
+import { launchOrigin, projectileRadius, testVelocity, treeZ } from './layout.js';
 
 const maxPull = 1.7;
 const minPull = 0.18;
+const maxSpeed = Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z);
+const lowPitch = MathUtils.degToRad(15);
+const highPitch = MathUtils.degToRad(39);
+const maxYaw = MathUtils.degToRad(24);
 const grabRadius = projectileRadius * 1.4;
 
-export function bindAim({ canvas, camera, getElevation, isReady, setAimPosition, launch }) {
+export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {
   const bindings = new AbortController();
   const origin = new Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z);
   const grabTarget = document.createElement('div');
@@ -17,10 +21,13 @@ export function bindAim({ canvas, camera, getElevation, isReady, setAimPosition,
   drawReadout.hidden = true;
   canvas.after(grabTarget, drawReadout);
   const anchor = new Vector2();
-  const pull = new Vector3();
+  const direction = new Vector2();
+  const towardCamera = new Vector3();
+  const screenRight = new Vector3();
+  const screenUp = new Vector3();
   const aimPosition = new Vector3();
   let pointerId;
-  let pullPerPixel;
+  let fullDrag;
   let targetWidth;
   let targetHeight;
 
@@ -32,7 +39,10 @@ export function bindAim({ canvas, camera, getElevation, isReady, setAimPosition,
     anchor.set(event.clientX, event.clientY);
     const preferredDrag = MathUtils.clamp(height * 0.14, 32, 88);
     const availableDrag = Math.max(1, Math.min(bottom, window.innerHeight) - anchor.y - 3);
-    pullPerPixel = maxPull / Math.min(preferredDrag, availableDrag);
+    fullDrag = Math.min(preferredDrag, availableDrag);
+    towardCamera.subVectors(camera.position, origin).normalize();
+    screenRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    screenUp.setFromMatrixColumn(camera.matrixWorld, 1);
     pointerId = event.pointerId;
     canvas.setPointerCapture(pointerId);
     canvas.classList.add('is-aiming');
@@ -41,14 +51,19 @@ export function bindAim({ canvas, camera, getElevation, isReady, setAimPosition,
   }
 
   function updatePull(event) {
-    pull.set(
-      (event.clientX - anchor.x) * pullPerPixel * 0.45,
-      0,
-      Math.max(0, event.clientY - anchor.y) * pullPerPixel,
-    );
-    pull.clampLength(0, maxPull);
-    setAimPosition(aimPosition.copy(origin).add(pull));
-    drawReadout.textContent = `Draw ${Math.round(pull.length() / maxPull * 100)}%`;
+    direction.set(event.clientX - anchor.x, event.clientY - anchor.y);
+    const draw = Math.min(direction.length() / fullDrag, 1);
+    direction.normalize();
+
+    // Moving along the camera ray adds depth without shifting the projected origin.
+    aimPosition.copy(towardCamera)
+      .addScaledVector(screenRight, direction.x * 0.75)
+      .addScaledVector(screenUp, -direction.y * 0.75)
+      .setLength(draw * maxPull)
+      .add(origin);
+    setAimPosition(aimPosition);
+    drawReadout.textContent = `Draw ${Math.round(draw * 100)}%`;
+    return draw;
   }
 
   function move(event) {
@@ -67,16 +82,18 @@ export function bindAim({ canvas, camera, getElevation, isReady, setAimPosition,
 
   function release(event) {
     if (event.pointerId !== pointerId) return;
-    updatePull(event);
-    if (pull.z >= minPull) {
-      const velocityScale = testVelocity.z / maxPull;
-      const horizontalSpeed = pull.length() * -velocityScale;
-      const elevation = MathUtils.degToRad(getElevation());
+    const draw = updatePull(event);
+    if (draw * maxPull >= minPull) {
+      const pitch = MathUtils.lerp(lowPitch, highPitch, (direction.y + 1) / 2);
+      const laneYaw = Math.atan2(-aimPosition.x, aimPosition.z - treeZ);
+      const yaw = laneYaw - direction.x * maxYaw;
+      const speed = draw * maxSpeed;
+      const horizontalSpeed = speed * Math.cos(pitch);
       const accepted = launch({
         velocity: {
-          x: pull.x * velocityScale,
-          y: horizontalSpeed * Math.tan(elevation),
-          z: pull.z * velocityScale,
+          x: horizontalSpeed * Math.sin(yaw),
+          y: speed * Math.sin(pitch),
+          z: -horizontalSpeed * Math.cos(yaw),
         },
         position: aimPosition,
       });

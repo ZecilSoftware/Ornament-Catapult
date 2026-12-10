@@ -18,7 +18,7 @@ The playfield fills the space above the controls, and the game title sits center
 
 ## Playable slice
 
-1. Set the shot height with the Elevation slider. Grab the loaded ornament with a mouse or touch gesture. Pull down toward yourself to build power. Add a sideways pull to aim across the tree. The bands stretch as you pull. Release to fire. Cancellation returns to Ready, and releasing outside the canvas completes an active pull.
+1. Grab the loaded ornament with a mouse or touch gesture. Pull down to aim high or up to aim low. Pull diagonally to steer toward the opposite side. Pull farther for more power. The ornament and bands follow the pull. Release to fire. Cancellation returns to Ready, and releasing outside the canvas completes an active pull.
 2. Hit the tree anywhere. Upper, lower, and side hits should move branches or decorations. A reproducible shot should knock a decoration loose and cause a secondary collision.
 3. Show impact particles, brief camera feedback, and a chaos score. Reset restores the scene and score for another try.
 
@@ -28,9 +28,9 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 ## ZEC-339 drag controls
 
-Mouse and touch use the same grab region around the loaded ornament. Pull down to build power and pull to either side to aim in the opposite direction. The bands can stretch up to 1.7 world units, and the Draw readout shows how much of that range you are using. Short playfields require less finger travel to reach 100%.
+Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 1.7 world units from its ready position. The Draw readout shows how much of that range you are using. Short playfields require less finger travel to reach 100%.
 
-Drag Elevation to the right for higher shots or to the left for lower ones. Set it before grabbing the ornament. For a centered upper-tree shot, slide all the way right and release at about 76% draw. At the same draw, the left end of the slider sends the ornament into the lower tree. Reset keeps the chosen elevation for another try. Test launch always fires its preset shot.
+To compare shot heights on desktop and phone, grab the center of the loaded ornament, pull straight down to about 93% Draw, then release for an upper-tree hit. Reset and pull straight up to the same Draw percentage for a lower-tree hit. The same draw length gives both shots the same launch speed. Test launch fires its preset shot.
 
 Release anywhere on or off the playfield to fire the loaded ornament from its pulled position. The bands snap back immediately. A tap or short pull leaves the ornament loaded. Losing focus or resizing the playfield during a pull cancels it and restores the ready pose, as does a browser-cancelled gesture.
 
