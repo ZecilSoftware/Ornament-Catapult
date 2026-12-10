@@ -9,7 +9,8 @@ export const launchForward = {
   z: (treeZ - launchOrigin.z) / laneLength,
 };
 export const launchSpeed = 16;
-export const testVelocity = { x: launchForward.x * launchSpeed, y: 4.4, z: launchForward.z * launchSpeed };
+const presetSpeed = 17.5;
+export const testVelocity = { x: launchForward.x * presetSpeed, y: 3.9, z: launchForward.z * presetSpeed };
 
 export const treeScale = 1.5;
 export const trunk = { radius: 0.3 * treeScale, height: 1.3 * treeScale };
@@ -25,10 +26,14 @@ export const treeLayers = [
 }));
 
 export const groundY = 0;
-export const treeTop = {
-  x: 0,
-  y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23 * treeScale,
-  z: 0,
+export const treeStar = {
+  position: { x: 0, y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23 * treeScale, z: 0 },
+  points: 5,
+  outerRadius: 0.41,
+  innerRadius: 0.19,
+  depth: 0.09,
+  bevel: 0.035,
+  yaw: -0.35,
 };
 
 // Decoration positions and hanger anchors are local to the tree root.
@@ -64,4 +69,7 @@ export const presents = [
   { x: 0.66, z: 1.60, size: 0.56, angle: 0.22 },
   { x: 1.48, z: 0.95, size: 0.89, angle: -0.22 },
   { x: 1.70, z: 0.10, size: 0.48, angle: 0.49 },
-].map(({ x, z, ...gift }) => ({ ...gift, x: x * treeScale, z: treeZ + z * treeScale }));
+].map(({ x, z, size, angle }, index) => ({
+  x: x * treeScale, z: treeZ + z * treeScale, size, angle,
+  height: size * (index % 2 ? 0.79 : 0.64),
+}));

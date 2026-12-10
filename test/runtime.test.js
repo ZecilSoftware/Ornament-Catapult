@@ -197,10 +197,11 @@ const renderProbe = {
     return `
       import { World } from 'cannon-es';
       import { Scene, Vector3 } from 'three';
-      import { projectileRadius, slingshot, treeTop, treeZ } from '/src/layout.js';
+      import { projectileRadius, slingshot, treeStar, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
       window.ornamentHits = [];
+      let attachedShotCount = 0;
       const addBody = World.prototype.addBody;
       World.prototype.addBody = function (body) {
         const result = addBody.call(this, body);
@@ -209,13 +210,6 @@ const renderProbe = {
             position: body.position.clone(),
             velocity: body.velocity.clone(),
             speed: body.velocity.length(),
-          });
-          let hit = false;
-          body.addEventListener('collide', ({ body: other, contact }) => {
-            if (hit || other.position.z !== treeZ || other.mass !== 0) return;
-            hit = true;
-            const offset = contact.bi === body ? contact.ri : contact.rj;
-            window.ornamentHits.push(body.position.y + offset.y);
           });
         }
         return result;
@@ -232,7 +226,12 @@ const renderProbe = {
             y: canvas.top + (1 - position.y) * canvas.height / 2,
           };
         };
-        const readyPoint = toScreen(projectile.getWorldPosition(new Vector3()));
+        const worldPosition = projectile.getWorldPosition(new Vector3());
+        if (projectile.parent !== scene && attachedShotCount !== window.ornamentShots.length) {
+          attachedShotCount = window.ornamentShots.length;
+          window.ornamentHits.push(worldPosition.y);
+        }
+        const readyPoint = toScreen(worldPosition.clone());
         const bands = scene.getObjectsByProperty('name', 'slingshot-band');
         const bandEndErrors = bands.map((strap, index) => {
           const end = strap.localToWorld(new Vector3(0, -0.5, 0));
@@ -244,7 +243,7 @@ const renderProbe = {
           const expected = projectile.getWorldPosition(new Vector3()).add(offset);
           return end.distanceTo(expected);
         });
-        const treeTip = toScreen(new Vector3(treeTop.x, treeTop.y, treeZ + treeTop.z));
+        const treeTip = toScreen(new Vector3().copy(treeStar.position).add(new Vector3(0, 0, treeZ)));
         const away = { x: readyPoint.x - treeTip.x, y: readyPoint.y - treeTip.y };
         const awayLength = Math.hypot(away.x, away.y);
         // These fixtures put the release below and to the right of the loaded ornament.
@@ -262,6 +261,10 @@ const renderProbe = {
           const projectedStart = toScreen(start);
           return { x: end.x - projectedStart.x, y: end.y - projectedStart.y };
         };
+        const fallingBauble = scene.getObjectByName('tree-decoration-14');
+        const gift = scene.getObjectByName('present-0');
+        const decorations = fallingBauble.parent.children.filter(({ name }) => name.startsWith('tree-decoration-'));
+        const position = new Vector3();
         window.ornamentFrame = {
           readyPoint,
           gentlePullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag * 0.25 },
@@ -275,8 +278,12 @@ const renderProbe = {
           localPosition: projectile.position.toArray(),
           worldPosition: projectile.getWorldPosition(new Vector3()).toArray(),
           parentId: projectile.parent.uuid,
-          parentY: projectile.parent.position.y,
+          parentName: projectile.parent.name,
           parentTilt: projectile.parent.rotation.x,
+          baubleY: fallingBauble.position.y,
+          decorationPositions: decorations.map((ornament) => ornament.getWorldPosition(position).toArray()),
+          hangerVisible: fallingBauble.getObjectByName('hanger').visible,
+          giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
         };
@@ -392,6 +399,10 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
           await status.getByText(/^(Tree hit|Missed)$/).waitFor({ timeout: 8000 });
           assert.equal(await status.textContent(), 'Tree hit', `draw ${draw} at viewport ${viewport.width}`);
         }
+        if (checkHit) {
+          const expectedHits = shotCount;
+          await page.waitForFunction((count) => window.ornamentHits.length === count, expectedHits);
+        }
         await reset.click();
         await page.waitForFunction((readyZ) => window.ornamentFrame.z === readyZ, z);
       }
@@ -409,7 +420,7 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
   }, [renderProbe]);
 });
 
-test('the preset shot follows the struck branch and Reset clears the attachment and wobble', async () => {
+test('the preset holds every bauble still until impact, then tips a present and resets', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       let callback;
@@ -427,13 +438,28 @@ test('the preset shot follows the struck branch and Reset clears the attachment 
       const ready = window.ornamentFrame;
 
       launch.click();
+      let flightFrames = 0;
+      let maxDecorationDrift = 0;
       for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
         window.advanceFrame();
+        if (status.textContent !== 'In flight') continue;
+        flightFrames += 1;
+        window.ornamentFrame.decorationPositions.forEach(([x, y, z], index) => {
+          const [readyX, readyY, readyZ] = ready.decorationPositions[index];
+          maxDecorationDrift = Math.max(maxDecorationDrift, Math.hypot(x - readyX, y - readyY, z - readyZ));
+        });
       }
       const hit = window.ornamentFrame;
       const hitStatus = status.textContent;
       for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
       const swaying = window.ornamentFrame;
+
+      let giftTilt = 0;
+      for (let frame = 0; frame < 52; frame += 1) {
+        window.advanceFrame();
+        giftTilt = Math.max(giftTilt, window.ornamentFrame.giftTilt);
+      }
+      const afterCollision = window.ornamentFrame;
 
       reset.click();
       window.advanceFrame();
@@ -444,22 +470,31 @@ test('the preset shot follows the struck branch and Reset clears the attachment 
       for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
         window.advanceFrame();
       }
-      return { ready, hit, hitStatus, swaying, resetFrame, resetStatus, replay: window.ornamentFrame };
+      return { ready, hit, hitStatus, swaying, resetFrame, resetStatus,
+        afterCollision, giftTilt, flightFrames, maxDecorationDrift, replay: window.ornamentFrame };
     });
 
-    const { treeLayers } = await import('../src/layout.js');
+    assert.equal(result.ready.decorationPositions.length, 21);
+    assert.ok(result.flightFrames >= 30);
+    assert.ok(result.maxDecorationDrift <= 1e-6, `A decoration moved ${result.maxDecorationDrift} before impact`);
     assert.equal(result.hitStatus, 'Tree hit');
     assert.notEqual(result.hit.parentId, result.ready.parentId);
-    assert.equal(result.hit.parentY, treeLayers[1].bottom);
+    assert.equal(result.hit.parentName, 'tree-branch-1');
     assert.equal(result.swaying.parentId, result.hit.parentId);
     assert.deepEqual(result.swaying.localPosition, result.hit.localPosition);
-    assert.ok(Math.abs(result.swaying.parentTilt) > 0.05);
+    assert.ok(Math.abs(result.swaying.parentTilt - result.hit.parentTilt) > 0.02);
     assert.notDeepEqual(result.swaying.worldPosition, result.hit.worldPosition);
+    assert.equal(result.afterCollision.hangerVisible, false);
+    assert.ok(result.afterCollision.baubleY < 1);
+    assert.ok(result.giftTilt > 0.1);
     assert.match(result.resetStatus, /^Ready/);
     assert.equal(result.resetFrame.parentId, result.ready.parentId);
     assert.deepEqual(result.resetFrame.worldPosition, result.ready.worldPosition);
+    assert.equal(result.resetFrame.hangerVisible, true);
+    assert.deepEqual(result.resetFrame.decorationPositions, result.ready.decorationPositions);
+    assert.equal(result.resetFrame.giftTilt, 0);
     assert.equal(result.replay.parentId, result.hit.parentId);
-    assert.equal(result.replay.parentTilt, 0);
+    assert.equal(result.replay.parentTilt, result.hit.parentTilt);
     assert.deepEqual(result.replay.worldPosition, result.hit.worldPosition);
   }, [renderProbe]);
 });

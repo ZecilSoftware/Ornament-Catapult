@@ -1,10 +1,10 @@
 import { MathUtils, Vector2, Vector3 } from 'three';
-import { launchOrigin, launchSpeed, maxPull, projectileRadius, treeTop, treeZ } from './layout.js';
+import { launchOrigin, launchSpeed, maxPull, projectileRadius, treeStar, treeZ } from './layout.js';
 
 const minDraw = 0.54 / maxPull;
 const maxSpeed = launchSpeed * 1.25;
 const arcLift = 3;
-const referencePoint = new Vector3(treeTop.x, treeTop.y, treeZ + treeTop.z);
+const referencePoint = new Vector3().copy(treeStar.position).add(new Vector3(0, 0, treeZ));
 const grabRadius = projectileRadius * 1.4;
 
 export function bindAim({ canvas, camera, isReady, setAimPosition, launch }) {

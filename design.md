@@ -46,10 +46,16 @@ The playfield is a toy-scale snow clearing framed at a three-quarter angle. The 
 
 The slingshot is twice as tall, with a raised fork and a loaded ornament 2.8 world units above the snow. The camera leaves room for the longer pull so the launcher and tree stay visible on desktop and touch screens.
 
-Snow drifts through the scene during play and stays still when reduced motion is enabled. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
+Snow drifts through the scene during play and stays still when reduced motion is enabled. Flake sizes vary randomly from the original size up to four times that size. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
 
 ## ZEC-349 tree attachments
 
-On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier wobble with its lights, decorations, and the new ornament. A trunk hit makes the tree sway from its base. The ornament stays on the tree when the motion settles. Ground contact before a tree hit still allows the ornament to bounce.
+On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier, its lights, and the new ornament wobble. The fixed trunk transfers a jolt to the lowest tier when struck. The ornament stays on the tree when the motion settles. Ground contact before a tree hit still allows the ornament to bounce.
 
 Reset clears the attached shot and tree motion and loads an ornament at the slingshot for the next round.
+
+## ZEC-338 decoration chain reaction
+
+The tree, baubles, and presents hold their ready poses until the shot first hits the tree, including a direct hit on a hanging bauble. A missed shot leaves the decorations in place. After contact, the tiers can rock independently, and their baubles swing from small hangers. A hard jolt or a direct hit can snap a hanger. A falling bauble can bounce off the snow, strike another decoration, or tip a present. The shot sticks to the struck tier, including when it first hits a bauble on that tier or grazes the star on the upper tier. The rest of the scene keeps moving after the status changes to Tree hit.
+
+To reproduce the chain reaction, click **Test launch**. The shot sticks to the middle tier just under a second after launch. A blue bauble on that tier drops, hits the snow, and tips the red present on landing about 1.5 seconds after launch. Click **Reset** and **Test launch** again to repeat it. The launcher can draw a different model on reset, and each model uses the same physics. The preset fires straight along the launcher’s forward axis at a tuned speed and lift.

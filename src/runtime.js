@@ -1,6 +1,6 @@
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
-import { launchOrigin } from './layout.js';
+import { launchOrigin, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
@@ -15,13 +15,13 @@ export function createRuntime({ viewport, onRoundState }) {
   viewport.append(canvas);
 
   const playfield = createScene();
-  const { scene, camera, tree, branches, projectile, loadOrnament, moveBands } = playfield;
+  const { scene, camera, tree, branches, decorations, gifts, projectile, loadOrnament, moveBands } = playfield;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
   let round;
   let state;
   let shotTime;
-  let treeReaction;
+  let reactionTime;
   let previousFrame;
   let frameId;
   let disposed = false;
@@ -62,40 +62,49 @@ export function createRuntime({ viewport, onRoundState }) {
     projectile.quaternion.copy(round.projectile.quaternion);
   }
 
-  function attachProjectile({ branchIndex, point, speed }) {
-    const part = branchIndex === null ? tree : branches[branchIndex];
-    part.attach(projectile);
-    const direction = Math.atan2(point.x - tree.position.x, point.z - tree.position.z);
-    const strength = Math.min(0.09 + speed * 0.01, 0.25);
-    treeReaction = {
-      part,
-      elapsed: 0,
-      tiltX: -Math.cos(direction) * strength,
-      tiltZ: Math.sin(direction) * strength,
-    };
+  function syncProps() {
+    branches.forEach((model, index) => {
+      const body = round.branches[index];
+      model.position.set(body.position.x, body.position.y, body.position.z - treeZ);
+      model.quaternion.copy(body.quaternion);
+    });
+    decorations.forEach(({ ornament, hanger }, index) => {
+      const physics = round.ornaments[index];
+      const { position, quaternion } = physics.body;
+      ornament.position.set(position.x, position.y, position.z - treeZ);
+      ornament.quaternion.copy(quaternion);
+      hanger.visible = Boolean(physics.hanger);
+    });
+    gifts.forEach((model, index) => {
+      model.position.copy(round.gifts[index].position);
+      model.quaternion.copy(round.gifts[index].quaternion);
+    });
   }
 
-  function updateTreeReaction(elapsed) {
-    treeReaction.elapsed += elapsed;
-    const { part, elapsed: time, tiltX, tiltZ } = treeReaction;
-    if (time >= 1.25) {
-      part.rotation.set(0, 0, 0);
-      treeReaction = undefined;
-      return;
-    }
+  function attachProjectile({ branchIndex }) {
+    const part = branchIndex === null ? tree : branches[branchIndex];
+    part.add(projectile);
+    projectile.position.copy(round.attachment.position);
+    projectile.quaternion.copy(round.attachment.quaternion);
+  }
 
-    const sway = Math.sin(time * 19) * Math.exp(-time * 4.5);
-    part.rotation.set(tiltX * sway, 0, tiltZ * sway);
+  function dispatchImpacts(activeRound, impacts) {
+    for (const impact of impacts) {
+      for (const handler of impactHandlers) {
+        if (round !== activeRound) return;
+        handler(impact);
+      }
+    }
   }
 
   function reset() {
     if (disposed) return;
     aim.clear();
     scene.add(projectile);
-    if (treeReaction) treeReaction.part.rotation.set(0, 0, 0);
-    treeReaction = undefined;
     round = createRoundPhysics();
     shotTime = 0;
+    reactionTime = 0;
+    syncProps();
     loadOrnament();
     syncProjectile();
     setState('ready');
@@ -116,19 +125,26 @@ export function createRuntime({ viewport, onRoundState }) {
   function frame(now) {
     const elapsed = previousFrame === undefined ? 0 : Math.min((now - previousFrame) / 1000, 0.08);
     previousFrame = now;
-    if (elapsed > 0 && treeReaction) updateTreeReaction(elapsed);
-    if (elapsed > 0 && state === 'in-flight') {
+    if (elapsed > 0 && (state === 'in-flight' || (state === 'hit' && reactionTime < 5))) {
+      const activeRound = round;
       const impact = round.step(elapsed);
-      shotTime += elapsed;
-      syncProjectile();
+      const secondaryImpacts = round.drainSecondaryImpacts();
+      syncProps();
 
-      if (impact) {
-        attachProjectile(impact);
-        setState('hit');
-        for (const handler of impactHandlers) handler(impact);
-      } else if (shotTime > 4 || projectile.position.lengthSq() > 25 ** 2) {
-        setState('missed');
+      if (state === 'in-flight') {
+        shotTime += elapsed;
+        if (impact) {
+          attachProjectile(impact);
+          setState('hit');
+        } else {
+          syncProjectile();
+          if (shotTime > 4 || projectile.position.lengthSq() > 25 ** 2) setState('missed');
+        }
+      } else {
+        reactionTime += elapsed;
       }
+
+      dispatchImpacts(activeRound, impact ? [impact, ...secondaryImpacts] : secondaryImpacts);
     }
 
     if (disposed) return;
@@ -159,7 +175,6 @@ export function createRuntime({ viewport, onRoundState }) {
       observer.disconnect();
       aim.dispose();
       impactHandlers.clear();
-      treeReaction = undefined;
       round = undefined;
       playfield.dispose();
       renderer.dispose();
