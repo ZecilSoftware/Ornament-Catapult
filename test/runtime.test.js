@@ -166,7 +166,7 @@ const renderProbe = {
   load(id) {
     if (id !== '/ornament-render-probe.js') return;
     return `
-      import { Scene } from 'three';
+      import { Scene, Vector3 } from 'three';
       Scene.prototype.onBeforeRender = (renderer, scene, camera) => {
         const projectile = scene.getObjectByName('launcher-projectile');
         if (!projectile) return;
@@ -184,6 +184,11 @@ const renderProbe = {
           // Pull straight toward the bottom of the screen regardless of camera angle.
           pullPoint: { x: readyPoint.x, y: Math.min(readyPoint.y + 72, canvas.bottom - 2) },
           z: projectile.position.z,
+          localPosition: projectile.position.toArray(),
+          worldPosition: projectile.getWorldPosition(new Vector3()).toArray(),
+          parentId: projectile.parent.uuid,
+          parentY: projectile.parent.position.y,
+          parentTilt: projectile.parent.rotation.x,
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
         };
@@ -191,6 +196,61 @@ const renderProbe = {
     `;
   },
 };
+
+test('the preset shot follows the struck branch and Reset clears the attachment and wobble', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    await page.goto(url);
+    const result = await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      const status = document.querySelector('#round-status');
+      const launch = document.querySelector('#launch');
+      const reset = document.querySelector('#reset');
+      window.advanceFrame();
+      const ready = window.ornamentFrame;
+
+      launch.click();
+      for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
+        window.advanceFrame();
+      }
+      const hit = window.ornamentFrame;
+      const hitStatus = status.textContent;
+      for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
+      const swaying = window.ornamentFrame;
+
+      reset.click();
+      window.advanceFrame();
+      const resetFrame = window.ornamentFrame;
+      const resetStatus = status.textContent;
+
+      launch.click();
+      for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
+        window.advanceFrame();
+      }
+      return { ready, hit, hitStatus, swaying, resetFrame, resetStatus, replay: window.ornamentFrame };
+    });
+
+    const { treeLayers } = await import('../src/layout.js');
+    assert.equal(result.hitStatus, 'Tree hit');
+    assert.notEqual(result.hit.parentId, result.ready.parentId);
+    assert.equal(result.hit.parentY, treeLayers[1].bottom);
+    assert.equal(result.swaying.parentId, result.hit.parentId);
+    assert.deepEqual(result.swaying.localPosition, result.hit.localPosition);
+    assert.ok(Math.abs(result.swaying.parentTilt) > 0.05);
+    assert.notDeepEqual(result.swaying.worldPosition, result.hit.worldPosition);
+    assert.match(result.resetStatus, /^Ready/);
+    assert.equal(result.resetFrame.parentId, result.ready.parentId);
+    assert.deepEqual(result.resetFrame.worldPosition, result.ready.worldPosition);
+    assert.equal(result.replay.parentId, result.hit.parentId);
+    assert.equal(result.replay.parentTilt, 0);
+    assert.deepEqual(result.replay.worldPosition, result.hit.worldPosition);
+  }, [renderProbe]);
+});
 
 test('all 20 random draws load one model and keep it through drag and flight', async () => {
   await withBrowserPage(async (page, url) => {
