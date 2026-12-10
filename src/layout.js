@@ -8,8 +8,8 @@ export const launchForward = {
 };
 export const launchSpeed = 16;
 export const fullPullLift = 8.8;
-const presetSpeed = 15.5;
-export const testVelocity = { x: launchForward.x * presetSpeed, y: 5.75, z: launchForward.z * presetSpeed };
+const presetSpeed = 17.5;
+export const testVelocity = { x: launchForward.x * presetSpeed, y: 5.6, z: launchForward.z * presetSpeed };
 
 export const treeScale = 1.5;
 export const trunk = { radius: 0.3 * treeScale, height: 1.3 * treeScale };

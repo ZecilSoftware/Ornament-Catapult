@@ -94,6 +94,13 @@ export function createRoundPhysics() {
     return body;
   });
 
+  const reactionBodies = [...branches, ...ornaments.map(({ body }) => body), ...gifts];
+  for (const body of reactionBodies) {
+    // Keep the layout pose through flight. Only the first tree contact wakes the scene.
+    body.allowSleep = false;
+    body.sleep();
+  }
+
   const projectile = new Body({
     mass: 0.5,
     shape: new Sphere(projectileRadius),
@@ -119,6 +126,8 @@ export function createRoundPhysics() {
     if (treeHit || pendingHit) return;
     const branchIndex = branchIndices.get(body) ?? ornamentsByBody.get(body)?.branch;
     if (body !== tree && branchIndex === undefined) return;
+    // The collide event runs before the solver, so this contact can transfer its impulse.
+    for (const reactionBody of reactionBodies) reactionBody.wakeUp();
     const attachmentBody = branchIndex === undefined ? tree : branches[branchIndex];
     pendingHit = {
       body,
@@ -184,6 +193,7 @@ export function createRoundPhysics() {
 
     reportedPairs.clear();
     world.step(fixedStep);
+    if (!pendingHit && !treeHit) return;
 
     for (const ornament of ornaments) {
       const { hanger } = ornament;

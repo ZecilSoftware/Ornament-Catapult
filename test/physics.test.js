@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRoundPhysics } from '../src/physics.js';
-import { projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
+import { decorations, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
 
 test('trunk, lower, upper, and side hits move tiers and stop the shot at contact', () => {
   const laneVelocity = { x: 0, y: 0, z: -14 };
@@ -74,6 +74,47 @@ test('ground contact keeps the projectile in play and does not emit a tree impac
   assert.ok(round.projectile.world);
 });
 
+test('every decoration holds its ready position through a missed shot', () => {
+  const round = createRoundPhysics();
+  const readyPositions = round.ornaments.map(({ body }) => body.position.clone());
+  round.launch({ x: -10, y: 3, z: 0 });
+
+  for (let frame = 0; frame < 90; frame += 1) {
+    assert.equal(round.step(1 / 60), undefined);
+    round.ornaments.forEach(({ body, hanger }, index) => {
+      assert.ok(body.position.distanceTo(readyPositions[index]) <= 1e-6,
+        `Decoration ${index} moved on no-hit step ${frame + 1}`);
+      assert.ok(hanger);
+    });
+  }
+});
+
+test('a direct hit on a hanging bauble wakes the scene, counts as a tree hit, and releases it', () => {
+  const round = createRoundPhysics();
+  const { position, branch } = decorations[0];
+  const ornament = round.ornaments[0];
+  const distance = Math.hypot(position.x, position.z);
+  const outwardX = position.x / distance;
+  const outwardZ = position.z / distance;
+  let contactedBauble = false;
+  round.projectile.addEventListener('collide', ({ body }) => {
+    if (body === ornament.body) contactedBauble = true;
+  });
+
+  round.launch({ x: -outwardX * 14, y: 0, z: -outwardZ * 14 }, {
+    x: position.x + outwardX * 1.2,
+    y: position.y,
+    z: treeZ + position.z + outwardZ * 1.2,
+  });
+  let impact;
+  for (let frame = 0; frame < 10 && !impact; frame += 1) impact = round.step(1 / 60);
+  assert.ok(contactedBauble);
+  assert.equal(impact?.target, 'tree');
+  assert.equal(impact.branchIndex, branch);
+  assert.equal(ornament.hanger, null);
+  assert.ok(ornament.body.velocity.length() > 1);
+});
+
 test('the preset drops a bauble that hits the snow and tips a present on landing, including after a rebuild', () => {
   function runShot(frameTime) {
     const round = createRoundPhysics();
@@ -89,17 +130,17 @@ test('the preset drops a bauble that hits the snow and tips a present on landing
       const hit = round.step(frameTime);
       if (hit) hits.push(hit);
       secondary.push(...round.drainSecondaryImpacts());
-      const { x, z } = round.gifts[2].quaternion;
+      const { x, z } = round.gifts[0].quaternion;
       giftTilt = Math.max(giftTilt, 2 * Math.hypot(x, z));
     }
 
     assert.equal(hits.length, 1);
     assert.equal(hits[0].branchIndex, 1);
-    assert.equal(round.ornaments[15].hanger, null);
+    assert.equal(round.ornaments[14].hanger, null);
     assert.ok(secondary.some(({ source, sourceIndex, target }) =>
-      source === 'decoration' && sourceIndex === 15 && target === 'ground'));
+      source === 'decoration' && sourceIndex === 14 && target === 'ground'));
     assert.ok(secondary.some(({ source, sourceIndex, target, targetIndex, speed }) =>
-      source === 'decoration' && sourceIndex === 15 && target === 'present' && targetIndex === 2 && speed > 0));
+      source === 'decoration' && sourceIndex === 14 && target === 'present' && targetIndex === 0 && speed > 0));
     assert.ok(giftTilt > 0.1);
     assert.deepEqual(round.drainSecondaryImpacts(), []);
     return { hits, secondary };
