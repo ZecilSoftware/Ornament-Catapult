@@ -27,8 +27,8 @@ export function createFraming(subjects) {
     const fittingAspect = Math.max(aspect, 0.68);
     const landscape = Math.min(1, Math.max(0, (aspect - 1.35) / 0.4));
     const wide = Math.min(1, Math.max(0, (aspect - 1.8) / 0.8));
-    // Look down the lane, with more horizontal separation in wider playfields.
-    const sideOffset = 0.34 + 1.26 * landscape + 0.95 * wide;
+    // Leave more lateral space between the tree and launcher as the playfield widens.
+    const sideOffset = 0.30 + 0.60 * landscape + 0.65 * wide;
     const elevation = 0.55 + 0.35 * landscape + 0.25 * wide;
     direction.set(-sideOffset, elevation, 1)
       .normalize();
@@ -79,13 +79,21 @@ export function createFraming(subjects) {
     camera.position.copy(center).addScaledVector(direction, distance);
     camera.lookAt(center);
 
-    // Use spare width to shift the image without swinging the camera around the launcher.
+    // Place the launcher farther left in landscape, within the padded subject bounds.
+    const preferredRight = 0.46;
+    let projectedLeft = Infinity;
     let projectedRight = -Infinity;
     for (const point of corners) {
       const depth = distance - point.dot(direction);
-      projectedRight = Math.max(projectedRight, (point.dot(right) - centeredX) / (depth * horizontalSlope));
+      const x = (point.dot(right) - centeredX) / (depth * horizontalSlope);
+      projectedLeft = Math.min(projectedLeft, x);
+      projectedRight = Math.max(projectedRight, x);
     }
-    camera.filmOffset = (projectedRight - padding) * landscape * horizontalSlope * camera.getFilmWidth();
-    camera.updateProjectionMatrix();
+    const shift = Math.min(projectedRight - preferredRight, projectedLeft + padding);
+    camera.filmOffset = shift * landscape * horizontalSlope * camera.getFilmWidth();
+    // Taller portrait views have room to lower the composition. Fade out the
+    // shift as the playfield gets shorter to preserve room below the ornament.
+    const portraitDrop = 0.05 * Math.min(1, Math.max(0, (0.73 - aspect) / 0.16));
+    camera.setViewOffset(aspect, 1, 0, -portraitDrop, aspect, 1);
   };
 }
