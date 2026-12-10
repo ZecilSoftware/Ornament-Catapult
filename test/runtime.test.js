@@ -571,7 +571,7 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
   }, [renderProbe]);
 });
 
-test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 200', async (t) => {
+test('touch reaches full draw, resets by swiping, and hits the tree at 320 × 200', async (t) => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 200 });
     await page.goto(url);
@@ -603,6 +603,12 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
       }, undefined, { timeout: 3000 });
     }
 
+    async function scrollToLauncher(readyY) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForFunction((y) =>
+        window.scrollY === 0 && window.ornamentFrame.readyPoint.y === y, readyY);
+    }
+
     const initial = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
@@ -610,9 +616,7 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
       'There is room for a full-power pull in the short playfield');
     await swipeToReset();
     await status.getByText(/^Ready/).waitFor();
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForFunction((y) =>
-      window.scrollY === 0 && window.ornamentFrame.readyPoint.y === y, initial.readyPoint.y);
+    await scrollToLauncher(initial.readyPoint.y);
 
     const ready = await page.evaluate(() => window.ornamentFrame);
     const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
@@ -640,5 +644,14 @@ test('touch reaches full draw and an off-ornament swipe reaches Reset at 320 × 
     await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Test launch' }).isEnabled(), true);
+
+    await scrollToLauncher(initial.readyPoint.y);
+    const lowerPowerTravelY = (fullPull.y - grab.y) * 0.62;
+    const lowerPowerPull = { x: grab.x + lowerPowerTravelY * slope, y: grab.y + lowerPowerTravelY };
+    await dispatch('touchStart', [grab]);
+    await dispatch('touchMove', [lowerPowerPull]);
+    await page.getByText(/^Draw 6[0-5]%$/).waitFor();
+    await dispatch('touchEnd');
+    await status.getByText('Tree hit', { exact: true }).waitFor();
   }, [renderProbe]);
 });
