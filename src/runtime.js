@@ -4,7 +4,7 @@ import { launchOrigin, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
-export function createRuntime({ viewport, onRoundState }) {
+export function createRuntime({ viewport, onRoundState, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
   if (!context) return null;
@@ -20,9 +20,11 @@ export function createRuntime({ viewport, onRoundState }) {
   const impactHandlers = new Set();
   const firedOrnaments = new Set();
   const activeShots = new Map();
+  const scoredPairs = new Set();
   let round;
   let projectile;
   let state;
+  let score;
   let reactionTime;
   let previousFrame;
   let frameId;
@@ -95,6 +97,22 @@ export function createRuntime({ viewport, onRoundState }) {
     }
   }
 
+  function setScore(nextScore) {
+    if (score === nextScore) return;
+    score = nextScore;
+    onScoreChange(score);
+  }
+
+  function scoreReaction(secondaryImpacts) {
+    for (const { source, sourceIndex, target, targetIndex } of secondaryImpacts) {
+      // Either body can report the same collision. Score the pair once per round.
+      const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
+      scoredPairs.add(pair);
+    }
+    const detached = round.ornaments.filter(({ hanger }) => !hanger).length;
+    setScore(10 + 5 * detached + scoredPairs.size);
+  }
+
   function reset() {
     if (disposed) return;
     aim.clear();
@@ -103,8 +121,10 @@ export function createRuntime({ viewport, onRoundState }) {
     firedOrnaments.clear();
     activeShots.clear();
     round = createRoundPhysics();
+    scoredPairs.clear();
     reactionTime = 0;
     syncProps();
+    setScore(0);
     loadNext('ready');
   }
 
@@ -160,11 +180,13 @@ export function createRuntime({ viewport, onRoundState }) {
         }
       }
 
-      impacts.push(...round.drainSecondaryImpacts());
+      const secondaryImpacts = round.drainSecondaryImpacts();
       if (result) {
         projectile.name = 'fired-projectile';
         loadNext(result);
       }
+      if (round === activeRound && activeRound.hasTreeHit) scoreReaction(secondaryImpacts);
+      impacts.push(...secondaryImpacts);
       dispatchImpacts(activeRound, impacts);
     }
 

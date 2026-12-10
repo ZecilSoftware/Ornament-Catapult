@@ -244,6 +244,9 @@ export function createRoundPhysics() {
     branches,
     ornaments,
     gifts,
+    get hasTreeHit() {
+      return treeHit;
+    },
     launch,
     removeShot(shot) {
       world.removeBody(shot.body);

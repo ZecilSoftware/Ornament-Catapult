@@ -83,6 +83,13 @@ h1 {
   flex: 1 1 auto;
 }
 
+#chaos-score {
+  min-inline-size: 13ch;
+  color: #ffe08a;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-height: 30rem) {
   main {
     gap: 0.25rem;
