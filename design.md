@@ -37,3 +37,9 @@ Grab the loaded ornament and pull it back. The ornament follows the pull and the
 The playfield is a toy-scale snow clearing framed at a three-quarter angle. The scalloped fir, gold star, glossy baubles, warm string lights, wrapped presents, and loaded slingshot stay in view together. The launch lane leaves 11.6 world units from the loaded ornament to the tree center, giving the shot a clear stretch of snow to cross. The fir is 50% larger than in the first scene pass so it still dominates the clearing from farther downrange. In landscape, the tree sits farther into the left half and the catapult stays near the right edge with a clear margin. A more side-on camera uses the full width of the clearing while keeping both objects visible. Layered snowy evergreens and snowbanks fill the backdrop behind the catapult in the same cool winter palette, leaving an open stretch of snow along the launch lane. Portrait framing stays centered across both subjects. Taller screens open up the view vertically so the tree and launcher stay visible. The entire tree is presented as the target, with no marked zones.
 
 Snow drifts through the scene during play and stays still when reduced motion is enabled. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
+
+## ZEC-349 tree attachments
+
+On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier wobble with its lights, decorations, and the new ornament. A trunk hit makes the tree sway from its base. The ornament stays on the tree when the motion settles. Ground contact before a tree hit still allows the ornament to bounce.
+
+Reset clears the attached shot and tree motion and loads an ornament at the slingshot for the next round.
