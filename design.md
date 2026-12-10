@@ -36,7 +36,7 @@ Release anywhere on or off the playfield to fire the loaded ornament from its pu
 
 ## ZEC-346 launcher ornaments
 
-The launcher loads one of 20 equally likely ornaments when the playfield starts and whenever the player resets. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive rounds can draw the same ornament. Each design uses the same shot physics so a familiar pull behaves consistently.
+The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. Each design uses the same shot physics so a familiar pull behaves consistently.
 
 Grab the loaded ornament and pull it back. The ornament moves toward the foreground and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
 
@@ -45,6 +45,12 @@ ZEC-351 increases launch velocity by 50% for every ornament. The boost applies t
 ## Laser sight
 
 Pull far enough to fire and a thin pink laser sight traces the ornament’s expected arc. Change the pull angle or strength to move where the guide ends. It follows the predicted path through the air to the first contact and clears as soon as you release, cancel, or Reset. The guide stays steady and dims with reduced motion. Its width stays readable on narrow touch screens.
+
+## ZEC-352 automatic reload
+
+The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another drag or preset shot immediately. The status shows Tree hit or Missed until the next launch. Shots that escape the playfield or time out also count as misses and reload.
+
+The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until Reset. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Fired ornaments pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
 ## ZEC-337 festive clearing
 
@@ -58,7 +64,7 @@ Snow drifts through the scene during play and stays still when reduced motion is
 
 On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier, its lights, and the new ornament wobble. The fixed trunk transfers a jolt to the lowest tier when struck. The ornament stays on the tree when the motion settles. Ground contact before a tree hit still allows the ornament to bounce.
 
-Reset clears the attached shot and tree motion and loads an ornament at the slingshot for the next round.
+Reset clears all attached shots and tree motion and loads an ornament at the slingshot for the next round.
 
 ## ZEC-338 decoration chain reaction
 
@@ -68,7 +74,7 @@ To reproduce the preset reaction, click **Test launch**. The shot sticks to the 
 
 ## ZEC-340 chaos score and reset
 
-The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 15 when it hits the upper tier and knocks a bauble loose, then reaches 16 when the bauble hits the snow. Resting contacts and repeated collisions between the same pair earn no additional points.
+The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 15 when it hits the upper tier and knocks a bauble loose, then reaches 16 when the bauble hits the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
 Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
 

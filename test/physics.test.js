@@ -7,26 +7,27 @@ test('the aim sight follows free flight and ends at a tree or snow contact', () 
   const round = createRoundPhysics();
   const treePath = new Float32Array(40 * 6);
   const snowPath = new Float32Array(40 * 6);
+  const world = round.branches[0].world;
+  const readyBodyCount = world.bodies.length;
   const treeCount = round.traceAim(launchOrigin, testVelocity, treePath);
   const snowCount = round.traceAim(launchOrigin, { x: -5, y: 0, z: 0 }, snowPath);
 
   assert.ok(treeCount < 40 && snowCount < 40);
   assert.ok(treePath[treeCount * 6 - 2] > groundY);
   assert.ok(Math.abs(snowPath[snowCount * 6 - 2] - groundY) < 1e-6);
-  assert.equal(round.projectile.world, null);
+  assert.equal(world.bodies.length, readyBodyCount);
 
-  round.launch(testVelocity);
+  const shot = round.launch(testVelocity);
   for (let segment = 0; segment < 5; segment += 1) {
     round.step(3 / 60);
     const end = treePath.slice(segment * 6 + 3, segment * 6 + 6);
-    assert.ok(Math.hypot(...round.projectile.position.toArray().map((value, axis) => value - end[axis])) < 1e-6);
+    assert.ok(Math.hypot(...shot.body.position.toArray().map((value, axis) => value - end[axis])) < 1e-6);
   }
 
-  let impact;
-  for (let frame = 0; frame < 60 && !impact; frame += 1) impact = round.step(1 / 60);
+  for (let frame = 0; frame < 60 && !shot.impact; frame += 1) round.step(1 / 60);
   const estimatedContact = treePath.slice(treeCount * 6 - 3, treeCount * 6);
-  assert.ok(impact);
-  const { x, y, z } = impact.point;
+  assert.ok(shot.impact);
+  const { x, y, z } = shot.impact.point;
   assert.ok(Math.hypot(x - estimatedContact[0], y - estimatedContact[1], z - estimatedContact[2]) < projectileRadius);
 });
 
@@ -42,21 +43,20 @@ test('trunk, lower, upper, and side hits move tiers and stop the shot at contact
 
   for (const { branchIndex, position, velocity = laneVelocity } of shots) {
     const round = createRoundPhysics();
-    round.launch(velocity, position);
-
-    let impact;
-    for (let frame = 0; frame < 30 && !impact; frame += 1) impact = round.step(0.08);
+    const shot = round.launch(velocity, position);
+    for (let frame = 0; frame < 30 && !shot.impact; frame += 1) round.step(0.08);
+    const { impact } = shot;
     assert.ok(impact);
     assert.equal(impact.branchIndex, branchIndex);
     assert.equal(impact.source, 'projectile');
     assert.equal(impact.target, 'tree');
     assert.ok(impact.speed > 0);
-    assert.equal(round.projectile.world, null);
+    assert.equal(shot.body.world, null);
 
-    const center = round.projectile.position.clone();
+    const center = shot.body.position.clone();
     assert.ok(Math.abs(center.distanceTo(impact.point) - projectileRadius) < 1e-9);
-    assert.equal(round.step(0.08), undefined);
-    assert.deepEqual(round.projectile.position, center);
+    round.step(0.08);
+    assert.deepEqual(shot.body.position, center);
 
     const movedBranch = round.branches[branchIndex ?? 0];
     let maxTilt = 0;
@@ -73,41 +73,44 @@ test('a shot grazing the star’s upper tip attaches to the top tier', () => {
   const round = createRoundPhysics();
   const { position, outerRadius } = treeStar;
   const tipY = position.y + outerRadius * treeScale;
-  round.launch({ x: 0, y: 0, z: -16 }, {
+  const shot = round.launch({ x: 0, y: 0, z: -16 }, {
     x: position.x,
     y: tipY + projectileRadius / 2,
     z: treeZ + position.z + 2,
   });
 
-  let impact;
-  for (let frame = 0; frame < 20 && !impact; frame += 1) impact = round.step(1 / 60);
+  for (let frame = 0; frame < 20 && !shot.impact; frame += 1) round.step(1 / 60);
+  const { impact } = shot;
   assert.ok(impact);
   assert.equal(impact.branchIndex, treeLayers.length - 1);
   assert.ok(impact.point.y >= tipY - 0.05);
-  assert.equal(round.projectile.world, null);
+  assert.equal(shot.body.world, null);
 });
 
 test('ground contact keeps the projectile in play and does not emit a tree impact', () => {
   const round = createRoundPhysics();
-  round.launch({ x: 0, y: -5, z: 0 }, { x: 0, y: 0.6, z: 0 });
+  const shot = round.launch({ x: 0, y: -5, z: 0 }, { x: 0, y: 0.6, z: 0 });
 
   let bounced = false;
   for (let frame = 0; frame < 30 && !bounced; frame += 1) {
-    assert.equal(round.step(1 / 60), undefined);
-    bounced = round.projectile.velocity.y > 0;
+    round.step(1 / 60);
+    assert.equal(shot.impact, null);
+    bounced = shot.body.velocity.y > 0;
   }
 
   assert.ok(bounced);
-  assert.ok(round.projectile.world);
+  assert.ok(shot.grounded);
+  assert.ok(shot.body.world);
 });
 
 test('every decoration holds its ready position through a missed shot', () => {
   const round = createRoundPhysics();
   const readyPositions = round.ornaments.map(({ body }) => body.position.clone());
-  round.launch({ x: -10, y: 3, z: 0 });
+  const shot = round.launch({ x: -10, y: 3, z: 0 });
 
   for (let frame = 0; frame < 90; frame += 1) {
-    assert.equal(round.step(1 / 60), undefined);
+    round.step(1 / 60);
+    assert.equal(shot.impact, null);
     round.ornaments.forEach(({ body, hanger }, index) => {
       assert.ok(body.position.distanceTo(readyPositions[index]) <= 1e-6,
         `Decoration ${index} moved on no-hit step ${frame + 1}`);
@@ -123,18 +126,17 @@ test('a direct hit on a hanging bauble wakes the scene, counts as a tree hit, an
   const distance = Math.hypot(position.x, position.z);
   const outwardX = position.x / distance;
   const outwardZ = position.z / distance;
-  let contactedBauble = false;
-  round.projectile.addEventListener('collide', ({ body }) => {
-    if (body === ornament.body) contactedBauble = true;
-  });
-
-  round.launch({ x: -outwardX * 14, y: 0, z: -outwardZ * 14 }, {
+  const shot = round.launch({ x: -outwardX * 14, y: 0, z: -outwardZ * 14 }, {
     x: position.x + outwardX * 1.2,
     y: position.y,
     z: treeZ + position.z + outwardZ * 1.2,
   });
-  let impact;
-  for (let frame = 0; frame < 10 && !impact; frame += 1) impact = round.step(1 / 60);
+  let contactedBauble = false;
+  shot.body.addEventListener('collide', ({ body }) => {
+    if (body === ornament.body) contactedBauble = true;
+  });
+  for (let frame = 0; frame < 10 && !shot.impact; frame += 1) round.step(1 / 60);
+  const { impact } = shot;
   assert.ok(contactedBauble);
   assert.equal(impact?.target, 'tree');
   assert.equal(impact.branchIndex, branch);
@@ -147,22 +149,19 @@ test('the preset drops a bauble that hits the snow and tips a present on landing
     const round = createRoundPhysics();
     assert.ok(round.ornaments.every(({ hanger }) => hanger));
     assert.ok(round.branches.every(({ quaternion }) => quaternion.w === 1));
-    assert.equal(round.attachment, undefined);
-    round.launch(testVelocity);
+    const shot = round.launch(testVelocity);
+    assert.equal(shot.attachment, null);
 
-    const hits = [];
     const secondary = [];
     let giftTilt = 0;
     for (let elapsed = 0; elapsed < 2; elapsed += frameTime) {
-      const hit = round.step(frameTime);
-      if (hit) hits.push(hit);
+      round.step(frameTime);
       secondary.push(...round.drainSecondaryImpacts());
       const { x, z } = round.gifts[0].quaternion;
       giftTilt = Math.max(giftTilt, 2 * Math.hypot(x, z));
     }
 
-    assert.equal(hits.length, 1);
-    assert.equal(hits[0].branchIndex, 1);
+    assert.equal(shot.impact?.branchIndex, 1);
     assert.equal(round.ornaments[14].hanger, null);
     assert.ok(secondary.some(({ source, sourceIndex, target }) =>
       source === 'decoration' && sourceIndex === 14 && target === 'ground'));
@@ -170,7 +169,7 @@ test('the preset drops a bauble that hits the snow and tips a present on landing
       source === 'decoration' && sourceIndex === 14 && target === 'present' && targetIndex === 0 && speed > 0));
     assert.ok(giftTilt > 0.1);
     assert.deepEqual(round.drainSecondaryImpacts(), []);
-    return { hits, secondary };
+    return { hit: shot.impact, secondary };
   }
 
   assert.deepEqual(runShot(1 / 60), runShot(1 / 30));

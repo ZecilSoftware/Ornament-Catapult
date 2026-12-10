@@ -370,15 +370,15 @@ export function createScene() {
   const { tree, branches, decorations } = buildTree(scene, texture, gold, baubleMaterials, sphere);
   const gifts = buildPresents(scene, gold, box);
   const { slingshot, moveBands } = buildSlingshot(scene, gold, sphere);
-  const { projectile, loadOrnament } = createLauncherOrnaments();
-  projectile.position.copy(launchOrigin);
-  scene.add(projectile);
-  const frameCamera = createFraming([tree, gifts, slingshot, projectile]);
+  const { templates, loadOrnament } = createLauncherOrnaments();
+  templates.position.copy(launchOrigin);
+  scene.add(templates);
+  const frameCamera = createFraming([tree, gifts, slingshot, templates]);
   const updateSnow = buildSnow(scene, texture);
   const impactEffects = createImpactEffects(scene, camera, texture);
 
   return {
-    scene, camera, projectile, tree, branches, decorations, gifts: gifts.children, ground, slingshot, loadOrnament, moveBands,
+    scene, camera, templates, tree, branches, decorations, gifts: gifts.children, ground, slingshot, loadOrnament, moveBands,
     resize(aspect) {
       frameCamera(camera, aspect);
     },

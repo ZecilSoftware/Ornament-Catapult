@@ -7,9 +7,9 @@ import { createScene } from '../src/scene.js';
 
 test('the tree and loaded slingshot fit desktop and touch playfields even after launch', () => {
   const playfield = createScene();
-  const { tree, slingshot, projectile, camera } = playfield;
+  const { tree, slingshot, templates, camera } = playfield;
   const readyVertices = [];
-  for (const subject of [tree, slingshot, projectile]) {
+  for (const subject of [tree, slingshot, templates]) {
     subject.updateWorldMatrix(true, true);
     subject.traverse((object) => {
       if (!object.isMesh) return;
@@ -21,7 +21,7 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
   }
 
   try {
-    projectile.position.set(30, 15, -50);
+    templates.position.set(30, 15, -50);
     const playfields = [[1390, 784], [1150, 558], [364, 728], [286, 440], [808, 306], [660, 430], [1280, 360]];
     for (const [width, height] of playfields) {
       playfield.resize(width / height);
@@ -81,7 +81,7 @@ test('the rendered slingshot is twice as tall and the preset still faces the tre
     const towardTree = new Vector3(-launchOrigin.x, 0, treeZ - launchOrigin.z).normalize();
     const forkHeight = new Box3().setFromObject(playfield.slingshot).max.y;
     assert.ok(Math.abs(forkHeight - 3.61) < 1e-6);
-    assert.equal(playfield.projectile.position.y, 2.8);
+    assert.equal(playfield.templates.position.y, 2.8);
     assert.ok(modelForward.distanceTo(towardTree) < 1e-9);
     assert.ok(shotForward.distanceTo(towardTree) < 1e-9);
   } finally {
@@ -131,10 +131,9 @@ test('hanging baubles clear the rendered foliage at Ready and after the preset r
 
     const round = createRoundPhysics();
     const fixedStep = 1 / 60;
-    round.launch(testVelocity);
-    let impact;
-    for (let step = 0; step < 120 && !impact; step += 1) impact = round.step(fixedStep);
-    assert.equal(impact?.target, 'tree');
+    const shot = round.launch(testVelocity);
+    for (let step = 0; step < 120 && !shot.impact; step += 1) round.step(fixedStep);
+    assert.equal(shot.impact?.target, 'tree');
     for (let step = 0; step < 5 * 60; step += 1) round.step(fixedStep);
 
     // Use the final physics poses for the rendered canopy and surviving baubles.

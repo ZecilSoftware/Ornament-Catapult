@@ -18,7 +18,7 @@ const runtime = createRuntime({
   viewport,
   onRoundState(state) {
     status.textContent = roundLabels[state];
-    launchButton.disabled = state !== 'ready';
+    launchButton.disabled = state === 'in-flight';
   },
   onScoreChange(value) {
     score.textContent = `Chaos score: ${value}`;
