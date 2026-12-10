@@ -1,22 +1,28 @@
-import { testVelocity } from './layout.js';
+import { shotElevation, testVelocity } from './layout.js';
 import { createRuntime } from './runtime.js';
 import './style.css';
 
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
+const elevation = document.querySelector('#elevation');
 const launchButton = document.querySelector('#launch');
 const resetButton = document.querySelector('#reset');
 const roundLabels = {
-  ready: 'Ready. Drag the ornament to aim.',
+  ready: 'Ready. Pull the ornament down, then release.',
   'in-flight': 'In flight',
   hit: 'Tree hit',
   missed: 'Missed',
 };
+elevation.min = shotElevation.min;
+elevation.max = shotElevation.max;
+elevation.value = shotElevation.default;
 
 const runtime = createRuntime({
   viewport,
+  getElevation: () => elevation.valueAsNumber,
   onRoundState(state) {
     status.textContent = roundLabels[state];
+    elevation.disabled = state !== 'ready';
     launchButton.disabled = state !== 'ready';
   },
 });

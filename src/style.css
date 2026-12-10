@@ -60,6 +60,18 @@ h1 {
   cursor: grabbing;
 }
 
+.draw-readout {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.65rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.4rem;
+  background: #112421e6;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;
@@ -69,6 +81,20 @@ h1 {
 
 #round-status {
   flex: 1 1 auto;
+}
+
+.elevation {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.elevation input {
+  width: 7rem;
+  min-height: 2.75rem;
+  accent-color: #ffe08a;
+  cursor: ew-resize;
+  touch-action: pan-y;
 }
 
 @media (max-height: 30rem) {

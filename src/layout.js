@@ -1,8 +1,9 @@
 export const projectileRadius = 0.28;
 export const launchOrigin = { x: 0, y: 1.4, z: 4.6 };
-export const testVelocity = { x: 0, y: 4.3, z: -14 };
+export const testVelocity = { x: 0, y: 5.8, z: -16 };
+export const shotElevation = { min: 26, max: 40, default: 28 };
 
-export const treeZ = -7;
+export const treeZ = -11;
 export const treeScale = 1.5;
 export const trunk = { radius: 0.3 * treeScale, height: 1.3 * treeScale };
 export const treeLayers = [
