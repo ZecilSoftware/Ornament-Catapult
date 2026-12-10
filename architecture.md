@@ -24,10 +24,10 @@ Both libraries use Y up, X across the launch lane, and negative Z downrange. Dis
 
 ## Launcher ornament lifecycle
 
-`src/scene.js` builds a persistent projectile group with six meshes and a shared cap. The runtime calls `loadOrnament()` once per reset, including initialization, to select one mesh. All meshes stay attached so the runtime disposes their resources with the scene. `src/physics.js` uses the shared radius and mass for all variants.
+`src/ornaments.js` builds the 20 named models and a shared cap under one persistent projectile group. Models are built from Three.js geometry, with dimensions expressed relative to the projectile radius. The runtime calls `loadOrnament()` once per reset, including initialization, to show one model and place the cap. Both aiming and flight move that same group. The models stay attached so the runtime can dispose each geometry and material with the scene, including resources shared by multiple pieces and meshes that use several materials. `src/physics.js` uses the shared radius and mass for all variants.
 
 `src/aim.js` captures one pointer on the ready ornament and projects its motion onto the horizontal plane through the launcher. It clamps the pull distance and converts the pull to world-space velocity. While aiming, the runtime moves the projectile group and the bands. Release adds the round body at the pulled position and the runtime then follows its transforms with the same group. The preset path supplies the launcher origin. Cancellation, reset, and disposal release pointer capture.
 
 ## Browser regression checks
 
-After `npm ci`, install headless Chromium with `npx playwright-core install chromium --only-shell` and run `npm test`. The checks cover ornament selection, mouse and touch aiming, release, cancellation, reset, and preset launch. The lifecycle check disposes the runtime from an impact subscriber and confirms the canvas was removed and zero animation frames remain pending.
+After `npm ci`, install headless Chromium with `npx playwright-core install chromium --only-shell` and run `npm test`. The checks exercise all 20 random selection intervals in the real playfield and follow each rendered model through drag and launch. Other checks cover touch aiming, cancellation, reset, and preset launch. The lifecycle check disposes the runtime from an impact subscriber and confirms the canvas was removed and zero animation frames remain pending.

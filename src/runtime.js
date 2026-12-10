@@ -124,11 +124,14 @@ export function createRuntime({ viewport, onRoundState }) {
       aim.dispose();
       impactHandlers.clear();
       round = undefined;
+      const resources = new Set();
       scene.traverse((object) => {
         if (!object.isMesh && !object.isLine) return;
-        object.geometry.dispose();
-        object.material.dispose();
+        resources.add(object.geometry);
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) resources.add(material);
       });
+      for (const resource of resources) resource.dispose();
       renderer.dispose();
       canvas.remove();
     },

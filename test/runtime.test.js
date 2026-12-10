@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-async function withBrowserPage(run) {
-  const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
+async function withBrowserPage(run, plugins = []) {
+  const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
   try {
     await server.listen();
     const browser = await chromium.launch({
@@ -150,25 +150,79 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
   });
 });
 
-test('each random draw shows exactly one of six distinct ornament meshes', async () => {
+const renderProbe = {
+  name: 'test-ornament-render-probe',
+  resolveId(id) {
+    if (id === '/ornament-render-probe.js') return id;
+  },
+  load(id) {
+    if (id !== '/ornament-render-probe.js') return;
+    return `
+      import { Scene, Vector3 } from 'three';
+      Scene.prototype.onBeforeRender = (renderer, scene, camera) => {
+        const projectile = scene.getObjectByName('launcher-projectile');
+        if (!projectile) return;
+        const canvas = renderer.domElement.getBoundingClientRect();
+        const toScreen = (position) => {
+          position.project(camera);
+          return {
+            x: canvas.left + (position.x + 1) * canvas.width / 2,
+            y: canvas.top + (1 - position.y) * canvas.height / 2,
+          };
+        };
+        window.ornamentFrame = {
+          readyPoint: toScreen(projectile.position.clone()),
+          pullPoint: toScreen(projectile.position.clone().add(new Vector3(0, 0, 0.85))),
+          z: projectile.position.z,
+          models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
+            .map(({ name, uuid }) => ({ name, uuid })),
+        };
+      };
+    `;
+  },
+};
+
+test('all 20 random draws load one model and keep it through drag and flight', async () => {
   await withBrowserPage(async (page, url) => {
-    await page.goto(new URL('index.html', url).href);
-    const variants = await page.evaluate(async () => {
-      const { projectile, loadOrnament } = (await import('/src/scene.js')).createScene();
-      const ornaments = projectile.children.filter((mesh) => mesh.geometry.type !== 'CylinderGeometry');
-      const random = Math.random;
-      try {
-        return ornaments.map((_, index) => {
-          Math.random = () => (index + 0.5) / ornaments.length;
-          loadOrnament();
-          return ornaments.filter((mesh) => mesh.visible).map((mesh) => mesh.geometry.type);
-        });
-      } finally {
-        Math.random = random;
-      }
-    });
-    assert.equal(variants.length, 6);
-    assert.ok(variants.every((visible) => visible.length === 1));
-    assert.equal(new Set(variants.flat()).size, 6);
-  });
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const status = page.locator('#round-status');
+    const reset = page.getByRole('button', { name: 'Reset' });
+    const expected = [
+      'Round bauble', 'Faceted globe', 'Diamond', 'Wreath', 'Cube', 'Drop',
+      'Star', 'Snowflake', 'Candy cane', 'Bell', 'Gift', 'Snowman', 'Christmas tree',
+      'Gingerbread', 'Peppermint', 'Striped bauble', 'Pinecone', 'Mitten', 'Santa hat', 'Heart',
+    ];
+
+    for (const [index, name] of expected.entries()) {
+      await reset.evaluate((button, roll) => {
+        const random = Math.random;
+        try {
+          Math.random = () => roll;
+          button.click();
+        } finally {
+          Math.random = random;
+        }
+      }, (index + 0.5) / expected.length);
+
+      await page.waitForFunction((selectedName) =>
+        window.ornamentFrame.models[0]?.name === selectedName, name);
+      const ready = await page.evaluate(() => window.ornamentFrame);
+      assert.deepEqual(ready.models.map((model) => model.name), [name]);
+
+      await page.mouse.move(ready.readyPoint.x, ready.readyPoint.y);
+      await page.mouse.down();
+      await page.mouse.move(ready.pullPoint.x, ready.pullPoint.y);
+      await page.waitForFunction((z) => window.ornamentFrame.z > z + 0.5, ready.z);
+      const aiming = await page.evaluate(() => window.ornamentFrame);
+      assert.deepEqual(aiming.models, ready.models);
+
+      await page.mouse.up();
+      await status.getByText('In flight', { exact: true }).waitFor();
+      await page.waitForFunction((z) => window.ornamentFrame.z < z - 0.25, aiming.z);
+      const launched = await page.evaluate(() => window.ornamentFrame);
+      assert.deepEqual(launched.models, ready.models);
+    }
+  }, [renderProbe]);
 });

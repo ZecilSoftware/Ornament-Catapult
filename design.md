@@ -24,6 +24,6 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 ## ZEC-346 launcher ornaments
 
-The launcher loads one of six equally likely ornaments when the playfield starts and whenever the player resets. The shapes are a round bauble, a faceted globe, a diamond, a wreath, a cube, and a drop. Consecutive rounds can draw the same ornament. Each shape uses the same shot physics so a familiar pull behaves consistently.
+The launcher loads one of 20 equally likely ornaments when the playfield starts and whenever the player resets. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive rounds can draw the same ornament. Each design uses the same shot physics so a familiar pull behaves consistently.
 
 Grab the loaded ornament and pull it back. The ornament follows the pull and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.

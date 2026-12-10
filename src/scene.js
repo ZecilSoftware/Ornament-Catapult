@@ -1,47 +1,6 @@
 import * as THREE from 'three';
-import { launchOrigin, projectileRadius, treeLayers, treeZ, trunk } from './layout.js';
-
-function createLauncherOrnaments() {
-  const r = projectileRadius;
-  const variants = [
-    [new THREE.SphereGeometry(r, 24, 16), 0xf34852],
-    [new THREE.IcosahedronGeometry(r, 0), 0xffbb38],
-    [new THREE.OctahedronGeometry(r), 0x47d5eb],
-    [new THREE.TorusGeometry(r * 0.73, r * 0.27, 12, 32), 0x4fda83],
-    [new THREE.BoxGeometry(r * 1.15, r * 1.15, r * 1.15), 0x9b6afd],
-    [new THREE.LatheGeometry([
-      new THREE.Vector2(0, -r),
-      new THREE.Vector2(r * 0.68, -r * 0.6),
-      new THREE.Vector2(r, 0),
-      new THREE.Vector2(r * 0.85, r * 0.52),
-      new THREE.Vector2(r * 0.32, r * 0.87),
-      new THREE.Vector2(0, r),
-    ], 24), 0xf965aa],
-  ];
-
-  const projectile = new THREE.Group();
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 10),
-    new THREE.MeshStandardMaterial({ color: 0xffcf68 }));
-  const ornaments = variants.map(([geometry, color]) => {
-    geometry.computeBoundingBox();
-    const ornament = new THREE.Mesh(geometry,
-      new THREE.MeshStandardMaterial({ color, roughness: 0.24 }));
-    projectile.add(ornament);
-    return ornament;
-  });
-  projectile.add(cap);
-
-  return {
-    projectile,
-    loadOrnament() {
-      const selected = Math.floor(Math.random() * ornaments.length);
-      ornaments.forEach((ornament, index) => {
-        ornament.visible = index === selected;
-      });
-      cap.position.y = ornaments[selected].geometry.boundingBox.max.y;
-    },
-  };
-}
+import { launchOrigin, treeLayers, treeZ, trunk } from './layout.js';
+import { createLauncherOrnaments } from './ornaments.js';
 
 export function createScene() {
   const scene = new THREE.Scene();
