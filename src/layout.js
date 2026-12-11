@@ -90,12 +90,16 @@ export const slingshot = {
 };
 
 export const presents = [
-  { x: -1.43, z: 1.04, size: 0.70, angle: -0.32 },
-  { x: -0.91, z: 1.63, size: 0.46, angle: 0.35 },
-  { x: 0.66, z: 1.60, size: 0.56, angle: 0.22 },
-  { x: 1.48, z: 0.95, size: 0.89, angle: -0.22 },
-  { x: 1.70, z: 0.10, size: 0.48, angle: 0.49 },
-].map(({ x, z, size, angle }, index) => ({
-  x: x * treeScale, z: treeZ + z * treeScale, size, angle,
+  { x: -1.43, z: 1.04, size: 0.70, angle: -0.32, wrap: 'red' },
+  { x: -0.91, z: 1.63, size: 0.46, angle: 0.35, wrap: 'teal' },
+  { x: 0.66, z: 1.60, size: 0.56, angle: 0.22, wrap: 'blue' },
+  { x: 1.48, z: 0.95, size: 0.89, angle: -0.22, wrap: 'red' },
+  { x: 1.68, z: 1.50, size: 0.48, angle: 0.49, wrap: 'teal' },
+  { x: -2.17, z: 0.70, size: 0.83, angle: 0.25, wrap: 'plum' },
+  { x: -0.42, z: 1.55, size: 0.58, angle: -0.30, wrap: 'blue' },
+  { x: 0.47, z: 1.08, size: 0.60, angle: 0.28, wrap: 'amber' },
+  { x: 2.28, z: 1.14, size: 0.73, angle: -0.38, wrap: 'teal' },
+].map(({ x, z, size, angle, wrap }, index) => ({
+  x: x * treeScale, z: treeZ + z * treeScale, size, angle, wrap,
   height: size * (index % 2 ? 0.79 : 0.64),
 }));
