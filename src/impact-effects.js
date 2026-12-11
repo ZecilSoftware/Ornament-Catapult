@@ -11,17 +11,20 @@ const shakeDuration = 0.23;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 // Green, red, blue, gold, and silver. Each burst starts with the full palette.
 const sparkColors = [0x24d26b, 0xff365a, 0x3995ff, 0xffc83c, 0xcad7ea].map((color) => new Color(color));
+const celebrationColors = [0xffbb49, 0xffdf87, 0xfff3d6].map((color) => new Color(color));
 const sparkSizes = [1, 0.25, 0.9, 0.6, 0.95, 0.75, 0.45, 0.85];
 
 export function createImpactEffects(scene, camera, texture) {
   const renderCamera = camera.clone();
-  const bursts = Array.from({ length: burstCount }, (_, burstIndex) => {
+  const bursts = Array.from({ length: burstCount + 1 }, (_, burstIndex) => {
+    const isCelebration = burstIndex === burstCount;
+    const palette = isCelebration ? celebrationColors : sparkColors;
     const positions = new BufferAttribute(new Float32Array(maxSparks * 3), 3).setUsage(DynamicDrawUsage);
     const colors = new BufferAttribute(new Float32Array(maxSparks * 3), 3);
     const sizeScales = new Float32Array(maxSparks);
     for (let index = 0; index < maxSparks; index += 1) {
-      const colorIndex = (index + Math.floor(index / sparkColors.length) + burstIndex) % sparkColors.length;
-      const { r, g, b } = sparkColors[colorIndex];
+      const colorIndex = (index + Math.floor(index / palette.length) + burstIndex) % palette.length;
+      const { r, g, b } = palette[colorIndex];
       colors.setXYZ(index, r, g, b);
       sizeScales[index] = sparkSizes[(index + burstIndex) % sparkSizes.length];
     }
@@ -39,7 +42,7 @@ export function createImpactEffects(scene, camera, texture) {
       )}`;
     };
     const points = new Points(geometry, material);
-    points.name = 'impact-sparks';
+    points.name = isCelebration ? 'celebration-sparks' : 'impact-sparks';
     points.visible = false;
     points.frustumCulled = false;
     scene.add(points);
@@ -49,45 +52,61 @@ export function createImpactEffects(scene, camera, texture) {
   let shakeTime = 0;
   let shakeStrength = 0;
 
+  const celebration = bursts[burstCount];
+
+  function startBurst(burst, point, strength, { landing = false, accent = false } = {}) {
+    const count = accent ? 36 : Math.round(MathUtils.lerp(20, maxSparks, strength));
+    const { points, positions, velocities } = burst;
+    burst.age = 0;
+    burst.duration = accent ? 0.42 : MathUtils.lerp(0.24, 0.52, strength);
+    burst.landing = landing;
+    points.position.copy(point);
+    points.geometry.setDrawRange(0, count);
+    points.material.size = accent ? 1.82 : MathUtils.lerp(landing ? 1.44 : 1.02, 1.72, strength);
+    // A falling bauble can land behind the canopy or a present in portrait framing.
+    points.material.depthTest = !landing;
+    points.renderOrder = landing ? 1 : 0;
+    points.material.opacity = 1;
+    points.visible = true;
+
+    const initialTravel = 0.06 * travelScale;
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * 3;
+      const angle = index * goldenAngle + nextBurst * 0.7;
+      const spread = (0.85 + (index % 7) * 0.28) * (0.65 + strength) * horizontalSpreadScale;
+      velocities[offset] = Math.cos(angle) * spread;
+      velocities[offset + 1] = (0.45 + (index % 5) * 0.52) * (0.65 + strength) + (accent ? 2.4 : 0);
+      velocities[offset + 2] = Math.sin(angle) * spread;
+      positions.setXYZ(index, velocities[offset] * initialTravel, velocities[offset + 1] * initialTravel,
+        velocities[offset + 2] * initialTravel);
+    }
+    positions.needsUpdate = true;
+  }
+
   return {
     emit({ point, speed, target }, reducedMotion) {
       const strength = MathUtils.clamp(speed / 17, 0, 1);
-      const count = Math.round(MathUtils.lerp(20, maxSparks, strength));
       const burst = bursts[nextBurst];
-      nextBurst = (nextBurst + 1) % bursts.length;
-      const { points, positions, velocities } = burst;
-      burst.age = 0;
-      burst.duration = MathUtils.lerp(0.24, 0.52, strength);
-      burst.landing = target === 'ground';
-      points.position.copy(point);
-      points.geometry.setDrawRange(0, count);
-      points.material.size = MathUtils.lerp(burst.landing ? 1.44 : 1.02, 1.72, strength);
-      // A falling bauble can land behind the canopy or a present in portrait framing.
-      points.material.depthTest = !burst.landing;
-      points.renderOrder = burst.landing ? 1 : 0;
-      points.material.opacity = 1;
-      points.visible = true;
-
-      const initialTravel = 0.06 * travelScale;
-      for (let index = 0; index < count; index += 1) {
-        const offset = index * 3;
-        const angle = index * goldenAngle + nextBurst * 0.7;
-        const spread = (0.85 + (index % 7) * 0.28) * (0.65 + strength) * horizontalSpreadScale;
-        velocities[offset] = Math.cos(angle) * spread;
-        velocities[offset + 1] = (0.45 + (index % 5) * 0.52) * (0.65 + strength);
-        velocities[offset + 2] = Math.sin(angle) * spread;
-        positions.setXYZ(index, velocities[offset] * initialTravel, velocities[offset + 1] * initialTravel,
-          velocities[offset + 2] * initialTravel);
-      }
-      positions.needsUpdate = true;
+      nextBurst = (nextBurst + 1) % burstCount;
+      startBurst(burst, point, strength, { landing: target === 'ground' });
 
       if (speed >= strongHitSpeed && !reducedMotion) {
         shakeTime = shakeDuration;
         shakeStrength = strength;
       }
     },
+    celebrate(point) {
+      startBurst(celebration, point, 1, { accent: true });
+    },
+    setBloomSources(enabled) {
+      for (const { points } of bursts) points.material.color.setScalar(enabled ? 4 : 1);
+    },
+    clearCelebration() {
+      celebration.points.visible = false;
+    },
     update(elapsed, reducedMotion) {
       shakeTime = reducedMotion ? 0 : Math.max(0, shakeTime - elapsed);
+      if (reducedMotion) celebration.points.visible = false;
       for (const burst of bursts) {
         const { points, positions, velocities, duration, landing } = burst;
         if (!points.visible) continue;

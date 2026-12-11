@@ -223,6 +223,11 @@ const renderProbe = {
             grounded: false,
             get verticalSpeed() { return body.velocity.y; },
             get active() { return body.world !== null; },
+            redirect(position, velocity) {
+              body.position.copy(position);
+              body.velocity.copy(velocity);
+              body.aabbNeedsUpdate = true;
+            },
           };
           body.addEventListener('collide', ({ body: target }) => {
             if (target.shapes[0] instanceof Plane) shot.grounded = true;
@@ -233,6 +238,7 @@ const renderProbe = {
       };
 
       Scene.prototype.onBeforeRender = (renderer, scene, camera) => {
+        if (renderer.getRenderTarget()) return;
         const projectile = scene.getObjectByName('launcher-projectile');
         if (!projectile) return;
         const canvas = renderer.domElement.getBoundingClientRect();
@@ -331,6 +337,8 @@ const renderProbe = {
             .map(({ position, userData }) => ({ position: position.toArray(), restHeight: userData.restHeight })),
           giftFragments: scene.getObjectByName('gift-wrapper-fragments').children.filter(({ visible }) => visible).length,
           projectionShift,
+          celebrating: scene.getObjectByName('celebration-sparks').visible,
+          celebrationPoint: scene.getObjectByName('celebration-sparks').position.toArray(),
           sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
             .map(({ position, geometry, material }) => {
               const count = geometry.drawRange.count;
@@ -727,6 +735,62 @@ test('the preset scores its chain reaction and replays two complete rounds witho
   }, [renderProbe]);
 });
 
+test('the FX control adds localized bloom and unsupported HDR uses the direct render path', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let callback;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = (time = 0) => callback(time);
+      if (location.search === '?without-hdr') {
+        const getExtension = WebGL2RenderingContext.prototype.getExtension;
+        WebGL2RenderingContext.prototype.getExtension = function (name) {
+          return name === 'EXT_color_buffer_float' ? null : getExtension.call(this, name);
+        };
+      }
+    });
+    await page.goto(url);
+    const toggle = page.getByRole('button', { name: 'Enhanced effects' });
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    const { changed, area } = await page.evaluate(() => {
+      const source = document.querySelector('#viewport canvas');
+      const canvas = document.createElement('canvas');
+      canvas.width = source.width;
+      canvas.height = source.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      const sample = () => {
+        window.advanceFrame();
+        context.drawImage(source, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      const enabled = sample();
+      document.querySelector('#effects').click();
+      const disabled = sample();
+
+      let changed = 0;
+      for (let index = 0; index < enabled.length; index += 4) {
+        if (Math.abs(enabled[index] - disabled[index]) > 1 ||
+            Math.abs(enabled[index + 1] - disabled[index + 1]) > 1 ||
+            Math.abs(enabled[index + 2] - disabled[index + 2]) > 1) changed += 1;
+      }
+      return { changed, area: canvas.width * canvas.height };
+    });
+    assert.ok(changed > 0 && changed < area * 0.02);
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+
+    await page.goto(new URL('?without-hdr', url).href);
+    assert.equal(await toggle.isVisible(), false);
+    await page.getByRole('button', { name: 'Test launch' }).click();
+    const result = await page.evaluate(() => {
+      const status = document.querySelector('#round-status');
+      for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
+        window.advanceFrame(frame * 1000 / 60);
+      }
+      return { status: status.textContent, score: document.querySelector('#chaos-score-value').textContent };
+    });
+    assert.deepEqual(result, { status: 'Tree hit', score: '035000' });
+  });
+});
+
 test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {
   const christmasPalette = [0x24d26b, 0x3995ff, 0xcad7ea, 0xff365a, 0xffc83c];
   const views = [
@@ -778,8 +842,10 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         });
 
         assert.equal(ready.sparkBursts.length, 0);
+        assert.equal(ready.celebrating, false);
         assert.equal(preHitBursts, 0);
         assert.equal(hit.sparkBursts.length, 1);
+        assert.equal(hit.celebrating, reducedMotion === 'no-preference');
         const primary = hit.sparkBursts[0];
         assert.ok(Math.hypot(...primary.point.map((value, axis) => value - hit.attached.worldPosition[axis])) < 0.35);
         const landing = secondaryBursts.find(({ count, point }) => count < primary.count && Math.abs(point[1]) < 0.01);
@@ -792,38 +858,61 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.ok(burst.count >= 20 && burst.count <= 64);
         }
         assert.equal(expired.sparkBursts.length, 0);
+        assert.equal(expired.celebrating, false);
         assert.equal(expired.projectionShift, 0);
 
         if (reducedMotion === 'reduce') assert.equal(hit.projectionShift, 0);
         else assert.ok(hit.projectionShift > 0 && hit.projectionShift <= 0.02);
 
-        const replay = await page.evaluate(() => {
+        const replay = () => page.evaluate(() => {
           document.querySelector('#reset').click();
           document.querySelector('#launch').click();
           const status = document.querySelector('#round-status');
           for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
             window.advanceFrame();
           }
+          return { ...window.ornamentFrame, status: status.textContent };
+        });
+        const reset = () => page.evaluate(() => {
+          document.querySelector('#reset').click();
+          window.advanceFrame();
           return window.ornamentFrame;
         });
-        assert.equal(replay.sparkBursts.length, 1);
+
         if (reducedMotion === 'no-preference') {
-          assert.ok(replay.projectionShift > 0);
+          const activeAccent = await replay();
+          assert.equal(activeAccent.celebrating, true);
+          assert.ok(activeAccent.projectionShift > 0);
+          const cleared = await reset();
+          assert.equal(cleared.celebrating, false);
+          assert.equal(cleared.sparkBursts.length, 0);
+          assert.equal(cleared.projectionShift, 0);
+
+          assert.equal((await replay()).celebrating, true);
+          const toggle = page.getByRole('button', { name: 'Enhanced effects' });
+          await toggle.focus();
+          await page.keyboard.press('Space');
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+          const disabled = await replay();
+          assert.equal(disabled.status, 'Tree hit');
+          assert.equal(disabled.celebrating, false);
+          assert.equal(disabled.sparkBursts.length, 1);
+          assert.equal(await page.locator('#chaos-score-value').textContent(), '035000');
+
+          await toggle.click();
+          assert.equal((await replay()).celebrating, true);
           await page.emulateMedia({ reducedMotion: 'reduce' });
           const muted = await page.evaluate(() => {
             window.advanceFrame();
             return window.ornamentFrame;
           });
           assert.equal(muted.projectionShift, 0);
+          assert.equal(muted.celebrating, false);
           assert.equal(muted.sparkBursts.length, 1);
+        } else {
+          assert.equal((await replay()).celebrating, false);
+          assert.equal((await reset()).sparkBursts.length, 0);
         }
-        const reset = await page.evaluate(() => {
-          document.querySelector('#reset').click();
-          window.advanceFrame();
-          return window.ornamentFrame;
-        });
-        assert.equal(reset.sparkBursts.length, 0);
-        assert.equal(reset.projectionShift, 0);
       }, [renderProbe]);
     });
   }
@@ -877,6 +966,56 @@ test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and res
     assert.ok(Math.abs(landY - groundY - restHeight) < 1e-6);
     assert.ok(Math.hypot(landX, landZ - treeZ) <= 4.6 + 1e-6);
     assert.deepEqual(result.reset, { giftVisible: true, giftToys: [], giftFragments: 0 });
+  }, [renderProbe]);
+});
+
+test('same-frame gift and tree hits both emit sparks and the gold shower starts at the tree', async () => {
+  await withBrowserPage(async (page, url) => {
+    const testUrl = new URL('runtime-test', url).href;
+    await page.route(testUrl, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><div id="viewport" style="width: 400px; height: 300px"></div>',
+    }));
+    await page.goto(testUrl);
+
+    const result = await page.evaluate(async () => {
+      const { createRuntime } = await import('/src/runtime.js');
+      const { groundY, presents } = await import('/src/layout.js');
+      await import('/ornament-render-probe.js');
+      let nextFrame;
+      let frame = 0;
+      window.requestAnimationFrame = (callback) => { nextFrame = callback; };
+      const advance = () => nextFrame(frame++ * 1000 / 60);
+      const runtime = createRuntime({
+        viewport: document.querySelector('#viewport'),
+        onRoundState() {},
+      });
+
+      const impacts = [];
+      runtime.onImpact((impact) => impacts.push({ ...impact, frame }));
+      advance();
+      runtime.launch({ velocity: { x: 0, y: -45 / 4.5, z: 0 } });
+      const [older] = window.ornamentShots;
+      for (let step = 0; step < 12 && !older.grounded; step += 1) advance();
+      runtime.launchPreset();
+      // The preset reaches the upper tier in 16 fixed ticks.
+      for (let step = 0; step < 15; step += 1) advance();
+      const { x, z, height } = presents[0];
+      older.redirect({ x, y: groundY + height / 2, z: z + 0.9 }, { x: 0, y: 0, z: -90 });
+      advance();
+
+      const { celebrating, celebrationPoint, sparkBursts, giftToys } = window.ornamentFrame;
+      runtime.dispose();
+      return { impacts, celebrating, celebrationPoint, sparkBursts, giftToys };
+    });
+
+    assert.deepEqual(result.impacts.map(({ target }) => target), ['tree', 'present']);
+    assert.equal(result.impacts[0].frame, result.impacts[1].frame);
+    assert.equal(result.giftToys.length, 1);
+    assert.equal(result.celebrating, true);
+    const points = result.impacts.map(({ point: { x, y, z } }) => [x, y, z]);
+    assert.deepEqual(result.celebrationPoint, points[0]);
+    assert.deepEqual(result.sparkBursts.map(({ point }) => point), points);
   }, [renderProbe]);
 });
 

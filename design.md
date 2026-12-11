@@ -86,6 +86,12 @@ At first contact, a bright shower of green, red, blue, gold, and silver sparkles
 
 With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the baubles land in the snow.
 
+## ZEC-343 enhanced effects
+
+A soft halo follows the warm tree bulbs and bright impact sparkles. A tree hit that knocks at least three ornaments loose within 350 ms sends up a short gold shower from the impact point. **Test launch** demonstrates the effect in a fresh round. With reduced motion enabled, the soft halo remains and the gold shower is skipped.
+
+Use **FX** to turn the enhanced effects on or off during play. The switch starts on when the browser supports the bloom buffer. Aiming, physics, scoring, and basic impact feedback are available in either mode. **Reset** clears any active or pending gold shower and keeps the current FX setting.
+
 ## ZEC-359 gift bursts
 
 A moving launcher shot that hits a wrapped gift hard enough makes the lid, wrapping, and ribbon fly apart in a shower of sparks. A loose bauble can tip or move a gift. Each gift can pop once per round and ejects one equally likely toy from a pool of 20, including a rubber duck, race car, teddy bear, robot, and dinosaur. Different gifts can contain the same toy.
@@ -93,3 +99,5 @@ A moving launcher shot that hits a wrapped gift hard enough makes the lid, wrapp
 The toy tumbles out in a direction based on the shot's approach and the face it hits, with a small random variation. It lands upright in the snow near the tree, about a second later, and stays there until **Reset**. Reset restores the gifts and clears their toys, scraps, and sparks. Hitting a gift preserves the existing tree-hit and reload rules for the launched ornament.
 
 To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and pull about 6 CSS pixels right and 30 down to roughly 13% Draw. Release to hit the leftmost gift. Reset and take the same shot again to draw another toy.
+
+A gift burst still shows regular impact feedback. When a tree hit qualifies for the gold shower in the same frame, the shower starts at the tree hit.

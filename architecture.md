@@ -10,7 +10,7 @@ Vite serves native JavaScript modules. Three.js owns rendering and cannon-es own
 
 ## Runtime and coordinates
 
-`src/main.js` binds the page controls to `createRuntime({ viewport, onRoundState, onScoreChange })`. The runtime owns the sole animation frame, resize observer, round transitions, score, and cleanup. While any shot is active and for up to five seconds after the most recent tree hit, the runtime advances cannon-es at 1/60 s with bounded catch-up and synchronizes the simulated transforms into the scene. The same frame loop owns input and effects updates and renders once per frame.
+`src/main.js` binds the page controls to `createRuntime({ viewport, onRoundState, onScoreChange })`. The runtime owns the sole animation frame, resize observer, round transitions, score, and cleanup. While any shot is active and for up to five seconds after the most recent tree hit, the runtime advances cannon-es at 1/60 s with bounded catch-up and synchronizes the simulated transforms into the scene. The same frame loop owns input, effects updates, and rendering.
 
 Both libraries use Y up and negative Z toward the back of the clearing. The launch lane runs diagonally across X and Z. Distances use the same units in both libraries, and velocity is in units per second. `src/layout.js` contains shared launch and target dimensions so the scene and physics use the same positions. `src/scene.js` builds the visual objects. `src/physics.js` builds a round world with ground, a fixed trunk, hinged tiers, hanging baubles, presents, and one dynamic body per launched ornament.
 
@@ -86,8 +86,18 @@ The canopy mesh and decoration layout share a profile and scallop dimensions. Th
 
 Impacts with a closing speed of at least 10 world units per second can shift the rendered image by up to 0.7% of the viewport width. The effect offsets a copy of the framed camera’s projection and decays over 230 ms. Framing and input keep using the original camera. The runtime reads the reduced-motion media query each frame and clears any active shake when the preference is enabled. Browser coverage checks the primary and ground-contact bursts, bounded shake and settling, live reduced-motion changes, and reset in desktop and portrait touch views.
 
+## ZEC-343 enhanced effects
+
+`src/bloom.js` renders a half-CSS-resolution HDR highlight buffer with depth occlusion. Only the tree bulbs, their glows, and the impact particles get boosted colors during this pass. A luminance threshold and two directional blur passes produce capped additive halos. The base scene still renders directly at canvas resolution with its original fog, antialiasing, and color settings. Both renders use the same camera after the runtime updates physics and aim. Only the original framed camera drives input.
+
+The page binds the keyboard-accessible **FX** button to the runtime. If WebGL 2 lacks `EXT_color_buffer_float`, the runtime renders directly and the button is hidden. Disabling FX or disposing the runtime frees both bloom targets. The runtime resizes the buffers with the playfield.
+
+The runtime uses the detachment count already tracked for scoring. For each tree hit it opens a 350 ms window and emits a single gold shower upon reaching three new detachments. The shower reuses one dedicated 36-particle burst slot and fades within 420 ms. Reduced motion clears an active shower and suppresses new ones, with no extra camera shake or change to simulation timing. Reset and disabling FX discard pending triggers and active showers. Browser coverage checks the preset accent, reset during the accent, continued scoring with FX disabled, live reduced-motion changes, localized bloom, and the direct-render fallback.
+
 ## ZEC-359 gift bursts
 
 In `src/physics.js`, the collision callback queues a burst when a launcher shot that has yet to hit the tree contacts an intact present at a closing speed of at least 0.75 world units/s. It reflects the projectile's relative velocity about the contact normal before the solver changes either body. After that substep, physics removes the box from the world and prop registry. The aim ray and future shots can pass through the opened space. A pending burst is keyed by the gift body so simultaneous contacts can open it only once. Secondary props still use the existing tip and collision-scoring path.
 
 The runtime drains gift bursts after stepping and dispatches one projectile-to-present impact with the gift index for sparks, camera feedback, and subscribers. It keeps these events outside secondary scoring. `src/gift-effects.js` hides the intact model and scatters seven lid, paper, and ribbon pieces. It picks one of 20 procedural toy templates from `src/gift-toys.js` and varies the horizontal reflection by up to about 23 degrees on either side. The toy follows a 1.05-second visual arc toward a landing up to 4.6 units from the trunk, including when a previous collision moved its gift. The fragments and toy are cosmetic, so they cannot block shots or affect the score. The runtime advances them in its existing frame loop. Toy clones share their templates' geometry and materials. Reset removes the toys and fragments from view, restores intact models, and rebuilds the gift colliders with the round.
+
+When a frame contains both a gift burst and a tree hit, the runtime uses the latest tree impact for the celebration window. It dispatches both impacts through the regular feedback path.

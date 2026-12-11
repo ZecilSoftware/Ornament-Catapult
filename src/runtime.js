@@ -1,6 +1,7 @@
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
+import { createBloom } from './bloom.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
@@ -10,6 +11,9 @@ const testLaunchSpeed = 60;
 const firstTreeHitPoints = 10_000;
 const detachedOrnamentPoints = 5_000;
 const secondaryContactPoints = 1_000;
+const reactionDuration = 5;
+const celebrationWindow = 0.35;
+const celebrationDetachments = 3;
 
 function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier) {
   return {
@@ -32,6 +36,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   const playfield = createScene();
   const { scene, camera, tree, branches, decorations, gifts, loadOrnament, moveBands } = playfield;
   const { giftEffects, impactEffects } = playfield;
+  const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
@@ -43,6 +48,9 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   let state;
   let score;
   let reactionTime;
+  let detachedCount;
+  let pendingCelebration;
+  let bloom;
   let previousFrame;
   let frameId;
   let disposed = false;
@@ -73,7 +81,25 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     playfield.resize(width / height);
     camera.updateMatrixWorld();
     renderer.setSize(width, height, false);
+    bloom?.resize(width, height);
     aim.resize(width, height);
+  }
+
+  function setEnhancedEffects(enabled) {
+    if (disposed) return false;
+    if (enabled && supportsEnhancedEffects) {
+      if (bloom) return true;
+      bloom = createBloom(renderer, scene, playfield.setBloomSources);
+      if (viewport.clientWidth && viewport.clientHeight) {
+        bloom.resize(viewport.clientWidth, viewport.clientHeight);
+      }
+    } else {
+      bloom?.dispose();
+      bloom = undefined;
+      pendingCelebration = undefined;
+      impactEffects.clearCelebration();
+    }
+    return Boolean(bloom);
   }
 
   function setState(nextState) {
@@ -132,9 +158,17 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
       scoredPairs.add(pair);
     }
-    const detached = round.ornaments.filter(({ hanger }) => !hanger).length +
+    detachedCount = round.ornaments.filter(({ hanger }) => !hanger).length +
       [...landedShots.keys()].filter(({ attachment }) => !attachment).length;
-    setScore(firstTreeHitPoints + detachedOrnamentPoints * detached
+    if (pendingCelebration) {
+      if (reduceMotion.matches || reactionTime < reactionDuration - celebrationWindow) {
+        pendingCelebration = undefined;
+      } else if (detachedCount - pendingCelebration.detachedBefore >= celebrationDetachments) {
+        impactEffects.celebrate(pendingCelebration.point);
+        pendingCelebration = undefined;
+      }
+    }
+    setScore(firstTreeHitPoints + detachedOrnamentPoints * detachedCount
       + secondaryContactPoints * scoredPairs.size);
   }
 
@@ -151,6 +185,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     round = createRoundPhysics();
     scoredPairs.clear();
     reactionTime = 0;
+    detachedCount = 0;
+    pendingCelebration = undefined;
     syncProps();
     setScore(0);
     loadNext('ready');
@@ -197,7 +233,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
           activeShots.delete(shot);
           landedShots.set(shot, model);
           impacts.push(shot.impact);
-          reactionTime = 5;
+          reactionTime = reactionDuration;
           if (model === projectile) result = shot.grounded ? 'missed' : 'hit';
         } else {
           model.position.copy(shot.body.position);
@@ -229,7 +265,15 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
         projectile.name = 'fired-projectile';
         loadNext(result);
       }
-      if (round === activeRound && activeRound.hasTreeHit) scoreReaction(secondaryImpacts);
+      if (round === activeRound && activeRound.hasTreeHit) {
+        if (bloom && !reduceMotion.matches) {
+          const treeImpact = impacts.findLast(({ target }) => target === 'tree');
+          if (treeImpact) {
+            pendingCelebration = { point: treeImpact.point, detachedBefore: detachedCount };
+          }
+        }
+        scoreReaction(secondaryImpacts);
+      }
       impacts.push(...secondaryImpacts);
       dispatchImpacts(activeRound, impacts);
     }
@@ -237,17 +281,23 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     if (disposed) return;
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
     aimSight.setReducedMotion(reduceMotion.matches);
-    renderer.render(scene, impactEffects.getCamera());
+    const renderCamera = impactEffects.getCamera();
+    if (bloom) bloom.render(renderCamera);
+    else renderer.render(scene, renderCamera);
     frameId = requestAnimationFrame(frame);
   }
 
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
   resize();
+  setEnhancedEffects(true);
   reset();
   frameId = requestAnimationFrame(frame);
 
   return {
+    supportsEnhancedEffects,
+    get enhancedEffects() { return Boolean(bloom); },
+    setEnhancedEffects,
     launch({ velocity }) {
       return launch({ velocity });
     },
@@ -270,6 +320,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       landedShots.clear();
       activeShots.clear();
       round = undefined;
+      bloom?.dispose();
       playfield.dispose();
       renderer.dispose();
       canvas.remove();
