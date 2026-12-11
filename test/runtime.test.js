@@ -196,13 +196,14 @@ const renderProbe = {
     if (id !== '/ornament-render-probe.js') return;
     return `
       import { Plane, World } from 'cannon-es';
-      import { PerspectiveCamera, Scene, Vector3 } from 'three';
+      import { Color, PerspectiveCamera, Scene, Vector3 } from 'three';
       import { projectileRadius, slingshot, treeStar, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
       window.ornamentHits = [];
       const reportedAttachments = new Set();
       const framedCamera = new PerspectiveCamera();
+      const sparkColor = new Color();
       const addBody = World.prototype.addBody;
       World.prototype.addBody = function (body) {
         const result = addBody.call(this, body);
@@ -319,7 +320,15 @@ const renderProbe = {
           giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           projectionShift,
           sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
-            .map(({ position, geometry }) => ({ point: position.toArray(), count: geometry.drawRange.count })),
+            .map(({ position, geometry, material }) => {
+              const count = geometry.drawRange.count;
+              const colors = geometry.getAttribute('color');
+              const palette = new Set();
+              for (let index = 0; index < count; index += 1) {
+                palette.add(sparkColor.fromBufferAttribute(colors, index).getHex());
+              }
+              return { point: position.toArray(), count, palette: [...palette].sort((a, b) => a - b), size: material.size };
+            }),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
         };
@@ -637,6 +646,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
 });
 
 test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {
+  const christmasPalette = [0x24d26b, 0x3995ff, 0xcad7ea, 0xff365a, 0xffc83c];
   const views = [
     { width: 1000, height: 800, reducedMotion: 'no-preference' },
     { width: 320, height: 640, reducedMotion: 'reduce' },
@@ -688,7 +698,12 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         assert.equal(hit.sparkBursts.length, 1);
         const primary = hit.sparkBursts[0];
         assert.ok(Math.hypot(...primary.point.map((value, axis) => value - hit.attached.worldPosition[axis])) < 0.35);
-        assert.ok(secondaryBursts.some(({ point }) => Math.abs(point[1]) < 0.01));
+        const landing = secondaryBursts.find(({ point }) => Math.abs(point[1]) < 0.01);
+        assert.ok(landing);
+        for (const burst of [primary, landing]) {
+          assert.deepEqual(burst.palette, christmasPalette);
+          assert.ok(burst.size >= 0.68, 'preset bursts use the larger point sizes');
+        }
         assert.equal(hit.projectionShift, 0, 'the preset grazes the upper tier');
         assert.equal(expired.sparkBursts.length, 0);
 
@@ -727,6 +742,8 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         const strongHit = await hitMiddleTier();
         assert.equal(strongHit.sparkBursts.length, 1);
         assert.ok(strongHit.sparkBursts[0].count > primary.count);
+        assert.deepEqual(strongHit.sparkBursts[0].palette, christmasPalette);
+        assert.ok(strongHit.sparkBursts[0].size > primary.size);
         if (reducedMotion === 'reduce') assert.equal(strongHit.projectionShift, 0);
         if (reducedMotion === 'no-preference') {
           assert.ok(strongHit.projectionShift > 0 && strongHit.projectionShift <= 0.02);
