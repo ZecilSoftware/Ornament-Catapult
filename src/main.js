@@ -19,6 +19,7 @@ const roundLabels = {
 
 const runtime = createRuntime({
   viewport,
+  scoreTarget: score,
   onRoundState(state) {
     status.textContent = roundLabels[state];
     launchButton.disabled = state === 'in-flight';
