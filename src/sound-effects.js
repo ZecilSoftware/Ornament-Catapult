@@ -7,7 +7,7 @@ export function createSoundEffects() {
   const voices = new Set();
   let context;
   let resume;
-  let snapBuffer;
+  let whooshBuffer;
   let enabled = Boolean(AudioContext);
   let disposed = false;
   let generation = 0;
@@ -24,19 +24,20 @@ export function createSoundEffects() {
     }
   }
 
-  function play(source, duration, volume) {
+  function play(source, duration, volume, { filter, attack = 0.004, start = context.currentTime } = {}) {
     const gain = context.createGain();
-    const now = context.currentTime;
-    const end = now + duration;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.004);
+    const end = start + duration;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + attack);
     gain.gain.exponentialRampToValueAtTime(0.001, end);
-    source.connect(gain);
+    if (filter) source.connect(filter);
+    (filter ?? source).connect(gain);
     gain.connect(context.destination);
     const release = () => {
       voices.delete(stop);
       source.onended = null;
       source.disconnect();
+      filter?.disconnect();
       gain.disconnect();
     };
     const stop = () => {
@@ -45,7 +46,7 @@ export function createSoundEffects() {
     };
     voices.add(stop);
     source.onended = release;
-    source.start(now);
+    source.start(start);
     source.stop(end);
   }
 
@@ -57,27 +58,44 @@ export function createSoundEffects() {
     play(oscillator, duration, volume);
   }
 
-  function playSnap() {
-    const duration = 0.075;
-    if (!snapBuffer) {
-      snapBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
-      const samples = snapBuffer.getChannelData(0);
-      let low = 0;
+  function playRelease() {
+    const twangDuration = 0.115;
+    const whooshDuration = 0.085;
+    if (!whooshBuffer) {
+      whooshBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * whooshDuration), context.sampleRate);
+      const samples = whooshBuffer.getChannelData(0);
       for (let i = 0; i < samples.length; i += 1) {
-        low = low * 0.76 + (Math.random() * 2 - 1) * 0.24;
-        samples[i] = low;
+        samples[i] = Math.random() * 2 - 1;
       }
     }
-    const source = context.createBufferSource();
-    source.buffer = snapBuffer;
-    play(source, duration, 0.42);
-    tone('triangle', 260, 72, 0.07, 0.12);
+
+    const start = context.currentTime;
+    const twang = context.createOscillator();
+    twang.type = 'sawtooth';
+    // Pitch drops fastest just after release, as the bands lose tension.
+    twang.frequency.setValueAtTime(460, start);
+    twang.frequency.exponentialRampToValueAtTime(170, start + 0.045);
+    twang.frequency.exponentialRampToValueAtTime(125, start + twangDuration);
+    const twangFilter = context.createBiquadFilter();
+    twangFilter.type = 'lowpass';
+    twangFilter.frequency.setValueAtTime(2400, start);
+    twangFilter.frequency.exponentialRampToValueAtTime(430, start + 0.105);
+    play(twang, twangDuration, 0.18, { filter: twangFilter, start });
+
+    const whoosh = context.createBufferSource();
+    whoosh.buffer = whooshBuffer;
+    const whooshFilter = context.createBiquadFilter();
+    whooshFilter.type = 'bandpass';
+    whooshFilter.Q.value = 0.8;
+    whooshFilter.frequency.setValueAtTime(2150, start);
+    whooshFilter.frequency.exponentialRampToValueAtTime(780, start + whooshDuration);
+    play(whoosh, whooshDuration, 0.18, { filter: whooshFilter, attack: 0.013, start });
   }
 
   function launch() {
     if (!enabled || !context) return;
     if (context.state === 'running') {
-      playSnap();
+      playRelease();
       return;
     }
     // The first touch release can launch before its resume promise settles.
@@ -85,7 +103,7 @@ export function createSoundEffects() {
     const deadline = performance.now() + 100;
     resume?.then(() => {
       if (generation === roundGeneration && context?.state === 'running' &&
-          performance.now() <= deadline) playSnap();
+          performance.now() <= deadline) playRelease();
     });
   }
 
@@ -133,7 +151,7 @@ export function createSoundEffects() {
       context?.close().catch(() => {});
       context = undefined;
       resume = undefined;
-      snapBuffer = undefined;
+      whooshBuffer = undefined;
     },
   };
 }

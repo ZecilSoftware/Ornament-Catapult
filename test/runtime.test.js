@@ -40,17 +40,19 @@ async function touchInput(page) {
   return (type, touchPoints = []) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
 }
 
-test('first mouse and touch releases play the snap, hits play on contact, and reset stops the cues', async () => {
+test('first mouse and touch releases play the twang and whoosh, hits play on contact, and reset stops the cues', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
       const AudioContext = window.AudioContext;
       window.audioCalls = [];
+      window.audioStartTimes = [];
       const track = (node, cue) => {
         const start = node.start.bind(node);
         const stop = node.stop.bind(node);
         node.start = (time) => {
           window.audioCalls.push(cue);
+          window.audioStartTimes.push(time);
           start(time);
         };
         node.stop = (...args) => {
@@ -64,7 +66,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
           super();
           window.audioCalls.push('context');
         }
-        createBufferSource() { return track(super.createBufferSource(), 'snap'); }
+        createBufferSource() { return track(super.createBufferSource(), 'whoosh'); }
         createOscillator() { return track(super.createOscillator(), 'tone'); }
       };
       let callback;
@@ -98,8 +100,10 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
       assert.deepEqual(await calls(), phone ? [] : ['context']);
       if (phone) await touch('touchEnd');
       else await page.mouse.up();
-      await page.waitForFunction(() => window.audioCalls.includes('snap'), undefined, { polling: 10 });
-      assert.deepEqual(await calls(), ['context', 'snap', 'tone']);
+      await page.waitForFunction(() => window.audioCalls.includes('whoosh'), undefined, { polling: 10 });
+      assert.deepEqual(await calls(), ['context', 'tone', 'whoosh']);
+      const [twangStart, whooshStart] = await page.evaluate(() => window.audioStartTimes);
+      assert.equal(twangStart, whooshStart);
 
       const atContact = await page.evaluate(() => {
         for (let count = 0; count < 120 && window.ornamentHits.length === 0; count += 1) {
@@ -110,7 +114,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
         window.advanceFrame();
         return result;
       });
-      assert.deepEqual(atContact, [1, 'context', 'snap', 'tone', 'tone', 'tone']);
+      assert.deepEqual(atContact, [1, 'context', 'tone', 'whoosh', 'tone', 'tone']);
       const afterReset = await calls();
       assert.ok(afterReset.includes('cut'));
       assert.ok(afterReset.slice(5).every((call) => call === 'cut'));
