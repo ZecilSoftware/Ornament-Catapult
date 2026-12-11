@@ -98,8 +98,8 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     const { readyPoint: grab, pullPoint: pull, z: readyZ } =
       await page.evaluate(() => window.ornamentFrame);
     const aimedPull = {
-      x: grab.x + (pull.x - grab.x) * 0.4,
-      y: grab.y + (pull.y - grab.y) * 0.4,
+      x: grab.x + (pull.x - grab.x) * 0.2,
+      y: grab.y + (pull.y - grab.y) * 0.2,
     };
     assert.equal(await page.evaluate(() => window.ornamentFrame.aimSight), null);
     const reset = page.getByRole('button', { name: 'Reset' });
@@ -382,7 +382,7 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
     }
     const launches = await shots();
     const [gentle, strong, beyondCap] = launches;
-    const maxSpeed = 45;
+    const maxSpeed = 90;
     const drawDistance = ({ position }) => Math.hypot(
       position.x - worldPosition[0], position.y - worldPosition[1], position.z - worldPosition[2],
     );
@@ -415,7 +415,7 @@ test('edge-limited mouse and touch drags match the preset speed at its draw and 
     const lastSpeed = () => page.evaluate(() => window.ornamentShots.at(-1).speed);
     await page.getByRole('button', { name: 'Test launch' }).click();
     const presetSpeed = await lastSpeed();
-    assert.ok(Math.abs(presetSpeed - Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z) * 2.25) < 0.01);
+    assert.ok(Math.abs(presetSpeed - Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z) * 4.5) < 0.01);
 
     const reset = page.getByRole('button', { name: 'Reset' });
     const touch = await page.context().newCDPSession(page);
@@ -427,7 +427,7 @@ test('edge-limited mouse and touch drags match the preset speed at its draw and 
     });
 
     for (const pointerType of ['mouse', 'touch']) {
-      for (const draw of [presetSpeed / 45, 1]) {
+      for (const draw of [0.5, presetSpeed / 90, 1]) {
         await reset.click();
         const end = { x: grab.x, y: Math.ceil(grab.y + travel * draw) };
         if (pointerType === 'mouse') {
@@ -439,13 +439,14 @@ test('edge-limited mouse and touch drags match the preset speed at its draw and 
           await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
         }
 
-        await page.getByText(draw === 1 ? 'Draw 100%' : 'Draw 90%', { exact: true }).waitFor();
+        const drawPercent = draw === 0.5 ? 50 : Math.ceil(draw * 100);
+        await page.getByText(`Draw ${drawPercent}%`, { exact: true }).waitFor();
         if (pointerType === 'mouse') await page.mouse.up();
         else await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
         const speed = await lastSpeed();
-        const tolerance = draw === 1 ? 0.01 : 45 / travel;
-        assert.ok(Math.abs(speed - 45 * draw) <= tolerance, `${pointerType} launched at ${speed} world units/s`);
+        const tolerance = draw === 1 || draw === 0.5 ? 0.01 : 90 / travel;
+        assert.ok(Math.abs(speed - 90 * draw) <= tolerance, `${pointerType} launched at ${speed} world units/s`);
         assert.deepEqual(await page.evaluate(() => window.releasePointers.at(-1)), { isTrusted: true, pointerType });
       }
     }
@@ -473,9 +474,10 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
       const errors = [];
 
       for (const { angle, draw, checkHit } of [
-        { angle: away, draw: 0.35, checkHit: true },
-        { angle: away, draw: 0.42, checkHit: true },
-        { angle: away + 0.035, draw: 0.41, checkHit: true },
+        { angle: away, draw: 0.16, checkHit: true },
+        { angle: away, draw: 0.21, checkHit: true },
+        { angle: away + 0.035, draw: 0.2, checkHit: true },
+        { angle: away, draw: 1.02, checkHit: true },
         { angle: away + 0.6, draw: 0.95 },
         { angle: away - 0.65, draw: 0.75 },
       ]) {
@@ -497,7 +499,7 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
           const { readyPoint, bandEndErrors, aimSight } = window.ornamentFrame;
           const deltaX = readyPoint.x - grab.x;
           const deltaY = readyPoint.y - grab.y;
-          return deltaX * (end.x - grab.x) + deltaY * (end.y - grab.y) > 100 &&
+          return deltaX * (end.x - grab.x) + deltaY * (end.y - grab.y) > 20 &&
             bandEndErrors.length === 2 && bandEndErrors.every((error) => error < 1e-6) && aimSight !== null;
         }, { grab, end });
         const sight = await page.evaluate(() => window.ornamentFrame.aimSight);
@@ -529,11 +531,12 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
       const { shots, hits } = await page.evaluate(() => ({
         shots: window.ornamentShots, hits: window.ornamentHits,
       }));
-      assert.equal(hits.length, 3);
+      assert.equal(hits.length, 4);
+      assert.ok(Math.abs(shots[3].speed - 90) < 0.01);
       assert.ok(hits[1] >= 3.75 && hits[1] > hits[0] + 0.6, `contact heights: ${hits}`);
       assert.ok(shots[1].speed > shots[0].speed + 2);
       t.diagnostic(`${phone ? 'Phone touch' : 'Desktop mouse'} maximum screen-angle error ${Math.max(...errors)
-        .toFixed(2)}° across five shots. Tree hits at ${hits.map((y) => y.toFixed(2)).join(', ')} world units.`);
+        .toFixed(2)}° across six shots. Tree hits at ${hits.map((y) => y.toFixed(2)).join(', ')} world units.`);
       await touch.detach();
     }
   }, [renderProbe]);
@@ -647,7 +650,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     });
 
     assert.equal(result.ready.decorationPositions.length, 21);
-    assert.ok(result.flightFrames >= 20);
+    assert.ok(result.flightFrames >= 9);
     assert.ok(result.maxDecorationDrift <= 1e-6, `A decoration moved ${result.maxDecorationDrift} before impact`);
     assert.equal(result.hitStatus, 'Tree hit');
     assert.deepEqual(result.hit.worldPosition, result.ready.worldPosition);
@@ -677,8 +680,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.afterAbortedFlight.score, 'Chaos score: 0');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
     assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
-      ['Chaos score: 35', 'Chaos score: 38', 'Chaos score: 40']);
-    assert.equal(result.afterRepeatContacts, result.settledScore);
+      ['Chaos score: 35', 'Chaos score: 43', 'Chaos score: 88']);
+    assert.equal(result.afterRepeatContacts, 'Chaos score: 85');
     assert.equal(result.restingScore, result.settledScore);
     assert.equal(result.resetScore, 'Chaos score: 0');
     assert.equal(result.replayScore, result.settledScore);
@@ -694,7 +697,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.ok(consecutive.constraintCount < first.constraintCount);
     for (const launch of [aborted, first, replay]) {
       for (const axis of ['x', 'y', 'z']) {
-        assert.equal(launch.velocity[axis], testVelocity[axis] * 2.25);
+        assert.equal(launch.velocity[axis], testVelocity[axis] * 4.5);
       }
       const expectedBodies = 3 + treeLayers.length + decorations.length + presents.length;
       assert.equal(launch.bodyCount, expectedBodies);
@@ -924,7 +927,7 @@ test('a shot reloads on its first bounce one step after an older grounded shot e
         viewport: document.querySelector('#viewport'),
         onRoundState: (state) => states.push(state),
       });
-      const velocity = { x: 0, y: -5 / 2.25, z: 0 };
+      const velocity = { x: 0, y: -5 / 4.5, z: 0 };
       advance();
       const firstLaunch = runtime.launch({ velocity });
 
@@ -1005,7 +1008,7 @@ test('all 20 random draws load one model and keep it through drag and flight', a
       const launched = await page.evaluate(() => window.ornamentFrame);
       assert.deepEqual(launched.models, ready.models);
       const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
-      assert.ok(Math.abs(speed - 45) < 0.01, `${name} launched at ${speed} units/s`);
+      assert.ok(Math.abs(speed - 90) < 0.01, `${name} launched at ${speed} units/s`);
     }
   }, [renderProbe]);
 });
@@ -1028,8 +1031,8 @@ test('an off-center touch aims at 320 × 640 with a clear Draw readout', async (
     const touch = await page.context().newCDPSession(page);
     const x = readyPoint.x + 10;
     const aimedPull = {
-      x: x + (pullPoint.x - readyPoint.x) * 0.4,
-      y: readyPoint.y + (pullPoint.y - readyPoint.y) * 0.4,
+      x: x + (pullPoint.x - readyPoint.x) * 0.2,
+      y: readyPoint.y + (pullPoint.y - readyPoint.y) * 0.2,
     };
     await touch.send('Input.dispatchTouchEvent', {
       type: 'touchStart', touchPoints: [{ x, y: readyPoint.y }],
@@ -1101,20 +1104,21 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
     const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
-    assert.ok(Math.abs(speed - 45) < 0.01);
+    assert.ok(Math.abs(speed - 90) < 0.01);
 
-    await status.getByText(/^(Tree hit|Missed)$/).waitFor();
+    await status.getByText('Tree hit', { exact: true }).waitFor();
+    await page.waitForFunction(() => window.ornamentFrame.sparkBursts.length === 0);
     await reset.tap();
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await launch.isEnabled(), true);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.waitForFunction((y) => window.ornamentFrame.readyPoint.y === y, ready.readyPoint.y);
 
-    const lowerPowerTravelY = (fullPull.y - grab.y) * 0.4;
+    const lowerPowerTravelY = (fullPull.y - grab.y) * 0.2;
     const lowerPowerPull = { x: grab.x + lowerPowerTravelY * slope, y: grab.y + lowerPowerTravelY };
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [lowerPowerPull]);
-    await page.getByText(/^Draw (39|4[0-3])%$/).waitFor();
+    await page.getByText(/^Draw (19|2[0-2])%$/).waitFor();
     await dispatch('touchEnd');
     await status.getByText('Tree hit', { exact: true }).waitFor();
   }, [renderProbe]);

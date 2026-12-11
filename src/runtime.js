@@ -5,7 +5,7 @@ import { launchOrigin, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
-const launchVelocityMultiplier = 2.25;
+const launchVelocityMultiplier = 4.5;
 
 function scaleLaunchVelocity({ x, y, z }) {
   return {
