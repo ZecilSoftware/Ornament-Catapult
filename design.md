@@ -82,6 +82,6 @@ Use **Reset** at any time, including while pulling, in flight, or after the reac
 
 ## ZEC-341 impact feedback
 
-At first contact, a bright shower of green, red, blue, gold, and silver sparkles spreads from the struck spot. Bursts have more, larger sparkles and travel twice as far. When a bauble hits the snow, its burst fans out above the landing spot and stays visible in front of nearby decorations, including on portrait touch screens. Impacts at or above 10 world units per second briefly shake the view. The preset hits hard enough to trigger the shake. The shake settles within a quarter second and the sparkles fade in about half a second or less.
+At first contact, a bright shower of green, red, blue, gold, and silver sparkles spreads from the struck spot. Each burst mixes full-size sparkles with smaller ones down to a quarter of that size. The burst spreads 40% farther sideways than before. When a bauble hits the snow, its burst fans out above the landing spot and stays visible in front of nearby decorations, including on portrait touch screens. Impacts at or above 10 world units per second briefly shake the view. The preset hits hard enough to trigger the shake. The shake settles within a quarter second and the sparkles fade in about half a second or less.
 
 With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the baubles land in the snow.

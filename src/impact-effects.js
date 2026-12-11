@@ -5,28 +5,39 @@ import {
 const burstCount = 12;
 const maxSparks = 64;
 const travelScale = 2;
+const horizontalSpreadScale = 1.4;
 const strongHitSpeed = 10;
 const shakeDuration = 0.23;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 // Green, red, blue, gold, and silver. Each burst starts with the full palette.
 const sparkColors = [0x24d26b, 0xff365a, 0x3995ff, 0xffc83c, 0xcad7ea].map((color) => new Color(color));
+const sparkSizes = [1, 0.25, 0.9, 0.6, 0.95, 0.75, 0.45, 0.85];
 
 export function createImpactEffects(scene, camera, texture) {
   const renderCamera = camera.clone();
   const bursts = Array.from({ length: burstCount }, (_, burstIndex) => {
     const positions = new BufferAttribute(new Float32Array(maxSparks * 3), 3).setUsage(DynamicDrawUsage);
     const colors = new BufferAttribute(new Float32Array(maxSparks * 3), 3);
+    const sizeScales = new Float32Array(maxSparks);
     for (let index = 0; index < maxSparks; index += 1) {
       const colorIndex = (index + Math.floor(index / sparkColors.length) + burstIndex) % sparkColors.length;
       const { r, g, b } = sparkColors[colorIndex];
       colors.setXYZ(index, r, g, b);
+      sizeScales[index] = sparkSizes[(index + burstIndex) % sparkSizes.length];
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', positions);
     geometry.setAttribute('color', colors);
+    geometry.setAttribute('sparkSizeScale', new BufferAttribute(sizeScales, 1));
     const material = new PointsMaterial({
       map: texture, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: false,
     });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = `attribute float sparkSizeScale;\n${shader.vertexShader.replace(
+        'gl_PointSize = size;',
+        'gl_PointSize = size * sparkSizeScale;',
+      )}`;
+    };
     const points = new Points(geometry, material);
     points.name = 'impact-sparks';
     points.visible = false;
@@ -61,7 +72,7 @@ export function createImpactEffects(scene, camera, texture) {
       for (let index = 0; index < count; index += 1) {
         const offset = index * 3;
         const angle = index * goldenAngle + nextBurst * 0.7;
-        const spread = (0.85 + (index % 7) * 0.28) * (0.65 + strength);
+        const spread = (0.85 + (index % 7) * 0.28) * (0.65 + strength) * horizontalSpreadScale;
         velocities[offset] = Math.cos(angle) * spread;
         velocities[offset + 1] = (0.45 + (index % 5) * 0.52) * (0.65 + strength);
         velocities[offset + 2] = Math.sin(angle) * spread;
