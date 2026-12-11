@@ -1078,13 +1078,25 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     const score = await scoreHud.evaluate(async (element) => {
       const faces = await document.fonts.load('16px "Press Start 2P"', 'SCORE0123456789');
       const { x, y, right } = element.getBoundingClientRect();
+      const { backgroundColor, borderTopWidth, boxShadow } = getComputedStyle(element);
+      const labelShadow = getComputedStyle(element.querySelector('#chaos-score-label')).textShadow;
       const { color, fontSize, textShadow } = getComputedStyle(element.querySelector('#chaos-score-value'));
-      return { x, y, right, color, fontSize, textShadow, pixelFontLoaded: faces[0]?.status === 'loaded' };
+      return {
+        x, y, right, backgroundColor, borderTopWidth, boxShadow, labelShadow,
+        color, fontSize, textShadow, pixelFontLoaded: faces[0]?.status === 'loaded',
+      };
     });
     assert.ok(score.pixelFontLoaded);
     assert.equal(score.color, 'rgb(255, 224, 138)');
     assert.equal(score.fontSize, '16px');
-    assert.notEqual(score.textShadow, 'none');
+    assert.equal(score.backgroundColor, 'rgba(0, 0, 0, 0)');
+    assert.equal(score.borderTopWidth, '0px');
+    assert.equal(score.boxShadow, 'none');
+    for (const shadow of [score.labelShadow, score.textShadow]) {
+      assert.match(shadow, /rgb\(17, 36, 33\) -1px -1px 0px/);
+      assert.match(shadow, /rgb\(17, 36, 33\) 1px 1px 0px/);
+    }
+    assert.match(score.textShadow, /rgba\(255, 184, 92, /);
     assert.ok(score.x > canvas.x && score.y - canvas.y < 16);
     assert.ok(canvas.x + canvas.width - score.right < 16);
     assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), 'inset(50%)');

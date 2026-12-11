@@ -104,6 +104,10 @@ main {
 }
 
 #chaos-score {
+  --score-outline: -1px -1px #112421, 0 -1px #112421, 1px -1px #112421,
+    -1px 0 #112421, 1px 0 #112421,
+    -1px 1px #112421, 0 1px #112421, 1px 1px #112421;
+
   grid-area: 1 / 2;
   justify-self: end;
   z-index: 1;
@@ -112,9 +116,6 @@ main {
   min-width: 0;
   margin: 0.65rem;
   padding: 0.625rem 0.75rem;
-  border: 1px solid #76928a;
-  background: #112421;
-  box-shadow: inset 0 -2px #243f38, 2px 2px #0b1917;
   font-family: 'Press Start 2P', monospace;
   line-height: 1.25;
   text-align: right;
@@ -125,6 +126,7 @@ main {
   color: #fff5df;
   font-size: 0.625rem;
   letter-spacing: 0.08em;
+  text-shadow: var(--score-outline), 0 0 0.25rem #112421;
 }
 
 #chaos-score-value {
@@ -132,7 +134,8 @@ main {
   color: #ffe08a;
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px #8b4828, 0 0 0.45rem #ffb85c80;
+  text-shadow: var(--score-outline), 0 2px #8b4828,
+    0 0 0.25rem #112421, 0 0 0.45rem #ffb85c80;
 }
 
 @media (max-height: 30rem) {
