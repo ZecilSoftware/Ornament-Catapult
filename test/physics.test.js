@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Body, Quaternion } from 'cannon-es';
 import { createRoundPhysics } from '../src/physics.js';
-import { decorations, groundY, launchOrigin, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
+import { decorations, groundY, launchOrigin, presents, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {
   const round = createRoundPhysics();
@@ -197,6 +197,19 @@ test('ground contact keeps the projectile in play and does not emit a tree impac
   assert.ok(bounced);
   assert.ok(shot.grounded);
   assert.ok(shot.body.world);
+});
+
+test('a gentle present contact counts even when the gift stays intact', () => {
+  const round = createRoundPhysics();
+  const { x, z, height } = presents[1];
+  const shot = round.launch({ x: 0, y: -0.1, z: 0 }, {
+    x, y: groundY + height + projectileRadius - 0.001, z,
+  });
+  round.step(1 / 60);
+
+  assert.equal(shot.hitPresent, true);
+  assert.equal(shot.impact, null);
+  assert.equal(round.drainGiftBursts().length, 0);
 });
 
 test('every decoration holds its ready position through a missed shot', () => {

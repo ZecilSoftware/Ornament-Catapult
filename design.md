@@ -50,7 +50,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. The status shows Tree hit or Missed until the next launch. Shots that escape the playfield or time out also count as misses and reload.
+The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -109,6 +109,14 @@ A gift burst still shows regular impact feedback. When a tree hit qualifies for 
 ## ZEC-360 more gifts under the tree
 
 Eighteen wrapped gifts fill two staggered rows and spill around both sides of the tree. Short and tall boxes use gold ribbons over red, teal, blue, plum, and amber paper. Shots can reach the inner boxes through gaps or over the front row, and a low shot can still reach the trunk. Every box can burst once per round and release one random toy. Reset restores all 18 boxes and clears their toys and scraps.
+
+## ZEC-365 miss penalty
+
+When the launcher reloads after a snow landing, arena exit, or timeout, a shot costs 1,000 points if it has missed the tree and the presents and earned no Santa hit. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
+
+The deduction applies immediately. The score can go below zero, so the first miss in a fresh round displays `−001000`. A red **Miss −1,000** notice appears below the score for 1.2 seconds and the round status announces the deduction. Reset clears the notice and restores zero.
+
+In a short, narrow playfield, the notice sits beside the **SCORE** label above the open Game menu. During a rebound, flying awards keep clear of the notice and score digits until the notice clears.
 
 ## ZEC-367 Santa visits
 
