@@ -1,4 +1,5 @@
-import { Group, Mesh, MeshStandardMaterial } from 'three';
+import { Group, MathUtils, Mesh, MeshStandardMaterial } from 'three';
+import { santaRecovery } from './santa-visit.js';
 
 export function buildSanta(scene, sphere, box, gold) {
   const coat = new MeshStandardMaterial({ color: 0xd01731, roughness: 0.77 });
@@ -10,6 +11,7 @@ export function buildSanta(scene, sphere, box, gold) {
   const pose = new Group();
   root.name = 'santa';
   root.visible = false;
+  pose.name = 'santa-pose';
   root.add(pose);
   scene.add(root);
 
@@ -30,16 +32,22 @@ export function buildSanta(scene, sphere, box, gold) {
   ball(sack, 0.33, 0.94, -0.31, 0.35, 0.48, 0.32).rotation.z = -0.24;
   ball(gold, 0.41, 1.35, -0.29, 0.13, 0.045, 0.095);
 
-  ball(skin, 0, 1.66, 0.04, 0.30, 0.31, 0.27);
-  ball(fur, 0, 1.506, 0.185, 0.308, 0.25, 0.202);
-  ball(fur, 0, 1.602, 0.316, 0.191, 0.069, 0.077);
-  ball(skin, 0, 1.653, 0.308, 0.081, 0.067, 0.075);
-  ball(fur, 0, 1.851, 0.03, 0.333, 0.099, 0.28);
-  ball(coat, -0.064, 1.99, 0.015, 0.295, 0.197, 0.23).rotation.z = 0.47;
-  ball(fur, -0.305, 2.09, 0.04, 0.102, 0.102, 0.102);
+  const head = new Group();
+  head.name = 'santa-head';
+  head.position.y = 1.47;
+  pose.add(head);
+  const face = (material, x, y, ...dimensions) =>
+    part(head, sphere, material, x, y - head.position.y, ...dimensions);
+  face(skin, 0, 1.66, 0.04, 0.30, 0.31, 0.27);
+  face(fur, 0, 1.506, 0.185, 0.308, 0.25, 0.202);
+  face(fur, 0, 1.602, 0.316, 0.191, 0.069, 0.077);
+  face(skin, 0, 1.653, 0.308, 0.081, 0.067, 0.075);
+  face(fur, 0, 1.851, 0.03, 0.333, 0.099, 0.28);
+  face(coat, -0.064, 1.99, 0.015, 0.295, 0.197, 0.23).rotation.z = 0.47;
+  face(fur, -0.305, 2.09, 0.04, 0.102, 0.102, 0.102);
 
   const limbs = [-1, 1].map((side) => {
-    ball(leather, side * 0.11, 1.727, 0.279, 0.035, 0.046, 0.019);
+    face(leather, side * 0.11, 1.727, 0.279, 0.035, 0.046, 0.019);
     const leg = new Group();
     leg.position.set(side * 0.20, 0.49, 0);
     pose.add(leg);
@@ -57,15 +65,29 @@ export function buildSanta(scene, sphere, box, gold) {
 
   return {
     root,
-    animate({ age, phase, flinch }, reducedMotion) {
-      const walking = phase === 'entering' || phase === 'leaving';
+    animate({ age, phase, recovery }, reducedMotion) {
+      const walking = (phase === 'entering' || phase === 'leaving') && recovery === null;
       const step = walking ? Math.sin(age * 12) * (reducedMotion ? 0.19 : 0.52) : 0;
       const lift = { tidying: -0.95, delivering: -1.25, tossing: -2.4 }[phase] ?? 0;
-      pose.position.y = reducedMotion ? 0 : 0.038 * Math.abs(step) / 0.52;
-      pose.rotation.x = reducedMotion ? 0 : -0.28 * flinch;
+      let lean = 0;
+      let shake = 0;
+      if (recovery !== null) {
+        const { fall, shake: shakeDuration, stand } = santaRecovery;
+        const shakeTime = recovery - fall;
+        const riseTime = shakeTime - shakeDuration;
+        lean = MathUtils.smoothstep(recovery, 0, fall) * (1 - MathUtils.smoothstep(riseTime, 0, stand));
+        if (shakeTime > 0 && shakeTime < shakeDuration) {
+          const progress = shakeTime / shakeDuration;
+          shake = Math.sin(progress * Math.PI * 6) * Math.sin(progress * Math.PI) * (reducedMotion ? 0.13 : 0.3);
+        }
+      }
+      const bob = reducedMotion ? 0 : 0.038 * Math.abs(step) / 0.52;
+      pose.position.y = bob + 0.66 * lean;
+      pose.rotation.x = -1.53 * lean;
+      head.rotation.y = shake;
       for (const { arm, leg, side } of limbs) {
-        leg.rotation.x = step * side;
-        arm.rotation.x = lift - step * side * 0.78 - flinch * 0.35;
+        leg.rotation.x = step * side + 0.32 * lean;
+        arm.rotation.x = (recovery === null ? lift : -0.86 * lean) - step * side * 0.78;
       }
     },
   };

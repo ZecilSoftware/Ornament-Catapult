@@ -81,7 +81,15 @@ export function createRoundPhysics() {
   });
 
   const branchIndices = new Map(branches.map((body, index) => [body, index]));
-  function makeOrnament({ branch, position, anchor, radius }) {
+  function makeHanger(body, { branch, position, anchor }) {
+    return new PointToPointConstraint(
+      branches[branch], new Vec3(anchor.x, anchor.y - treeLayers[branch].bottom, anchor.z),
+      body, new Vec3(anchor.x - position.x, anchor.y - position.y, anchor.z - position.z),
+    );
+  }
+
+  function makeOrnament(layout) {
+    const { branch, position, radius } = layout;
     const body = new Body({
       mass: 0.24,
       position: new Vec3(position.x, position.y, treeZ + position.z),
@@ -90,11 +98,7 @@ export function createRoundPhysics() {
       collisionFilterGroup: propGroup,
       collisionFilterMask: projectileGroup | propGroup | groundGroup,
     });
-    const hanger = new PointToPointConstraint(
-      branches[branch], new Vec3(anchor.x, anchor.y - treeLayers[branch].bottom, anchor.z),
-      body, new Vec3(anchor.x - position.x, anchor.y - position.y, anchor.z - position.z),
-    );
-    return { body, hanger, branch };
+    return { body, hanger: makeHanger(body, layout), branch };
   }
 
   const ornaments = decorations.map(makeOrnament);
@@ -183,6 +187,8 @@ export function createRoundPhysics() {
   }));
   [...gifts, ...extraGifts].forEach((body, index) => roles.set(body, { role: 'present', index }));
   const toys = [];
+  const toySlots = new Set();
+  let nextToyIndex = gifts.length + extraGifts.length;
 
   let accumulated = 0;
   let firstTreeImpact;
@@ -200,6 +206,7 @@ export function createRoundPhysics() {
   });
   santa.addShape(new Box(new Vec3(0.41, 0.67, 0.31)), new Vec3(0, 0.83, 0));
   santa.addShape(new Sphere(0.38), new Vec3(0, 1.72, 0));
+  let santaHittable = true;
   let santaImpacts = [];
   let secondaryImpacts = [];
   let detachments = [];
@@ -229,7 +236,8 @@ export function createRoundPhysics() {
       }
       if (body === santa) {
         const speed = contact.getImpactVelocityAlongNormal();
-        if (!shot.santaImpact && speed >= minimumSecondarySpeed) {
+        if (santaHittable && !shot.santaImpact && speed >= minimumSecondarySpeed) {
+          santaHittable = false;
           shot.santaImpact = {
             source: 'projectile',
             target: 'santa',
@@ -356,8 +364,10 @@ export function createRoundPhysics() {
     body.aabbNeedsUpdate = true;
     world.addBody(body);
     body.sleep();
+    const scoringIndex = toySlots.has(index) ? nextToyIndex++ : index;
+    toySlots.add(index);
+    roles.set(body, { role: 'toy', index: scoringIndex });
     toys.push(body);
-    roles.set(body, { role: 'toy', index });
     body.addEventListener('collide', (event) => recordSecondary(body, event));
     return body;
   }
@@ -432,6 +442,14 @@ export function createRoundPhysics() {
     }
   }
 
+  function placeGift(body) {
+    body.velocity.setZero();
+    body.angularVelocity.setZero();
+    body.aabbNeedsUpdate = true;
+    world.addBody(body);
+    body.wakeUp();
+  }
+
   return {
     traceAim,
     branches,
@@ -449,22 +467,24 @@ export function createRoundPhysics() {
     removeSanta() {
       if (santa.world) world.removeBody(santa);
     },
-    liftGift(index) {
-      const body = gifts[index];
-      if (!body.world) return false;
-      world.removeBody(body);
-      return true;
+    setSantaHittable(hittable) {
+      santaHittable = hittable;
+      santa.collisionFilterMask = hittable ? projectileGroup : 0;
     },
-    placeGift(body) {
-      body.velocity.setZero();
-      body.angularVelocity.setZero();
-      body.aabbNeedsUpdate = true;
-      world.addBody(body);
-      body.wakeUp();
+    liftProp(body) {
+      if (body.world) world.removeBody(body);
     },
-    hangSantaOrnaments() {
-      for (const [index, ornament] of santaOrnaments.entries()) {
-        const { body, hanger, branch } = ornament;
+    deliverSantaGift(index) {
+      const body = extraGifts[index];
+      roles.set(body, { role: 'present', index: gifts.length + index });
+      placeGift(body);
+    },
+    placeGift,
+    hangSantaOrnaments(indices) {
+      for (const index of indices) {
+        const ornament = santaOrnaments[index];
+        const { body, branch } = ornament;
+        ornament.hanger ??= makeHanger(body, santaDecorations[index]);
         const { position } = santaDecorations[index];
         const tier = branches[branch];
         tier.pointToWorldFrame(new Vec3(position.x, position.y - treeLayers[branch].bottom, position.z),
@@ -472,11 +492,16 @@ export function createRoundPhysics() {
         body.quaternion.copy(tier.quaternion);
         body.aabbNeedsUpdate = true;
         world.addBody(body);
-        world.addConstraint(hanger);
-        ornamentsByBody.set(body, ornament);
-        roles.set(body, { role: 'decoration', index: nextDecorationIndex++ });
+        body.velocity.setZero();
+        body.angularVelocity.setZero();
+        world.addConstraint(ornament.hanger);
+        body.wakeUp();
+        if (!roles.has(body)) {
+          ornamentsByBody.set(body, ornament);
+          roles.set(body, { role: 'decoration', index: nextDecorationIndex++ });
+          if (!firstTreeImpact) reactionBodies.push(body);
+        }
         if (!firstTreeImpact) {
-          reactionBodies.push(body);
           body.allowSleep = false;
           body.sleep();
         }

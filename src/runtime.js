@@ -162,14 +162,14 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     }
     extraGifts.forEach((model, index) => {
       const body = round.extraGifts[index];
-      model.visible = Boolean(body.world) || visit.phase === 'delivering';
+      model.visible = Boolean(body.world) || visit.deliveries.has(index);
       model.position.copy(body.position);
       model.quaternion.copy(body.quaternion);
     });
     extraDecorations.forEach(({ ornament, hanger, twig }, index) => {
       const physics = round.santaOrnaments[index];
       const attachedToWorld = Boolean(physics.body.world);
-      ornament.visible = attachedToWorld || visit.phase === 'tossing';
+      ornament.visible = attachedToWorld || visit.baublesInFlight.has(index);
       twig.visible = attachedToWorld;
       hanger.visible = attachedToWorld && Boolean(physics.hanger);
       const { position, quaternion } = physics.body;
@@ -276,11 +276,12 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     previousFrame = now;
     impactEffects.update(elapsed, reduceMotion.matches);
     giftEffects.update(elapsed, landToy);
-    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visit.active)) {
+    const visitWasActive = visit.active;
+    visit.update(elapsed);
+    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive)) {
       const activeRound = round;
       const hadTreeHit = activeRound.hasTreeHit;
       reactionTime -= elapsed;
-      visit.update(elapsed);
       round.step(elapsed);
       syncProps();
       const santaImpacts = round.drainSantaImpacts();

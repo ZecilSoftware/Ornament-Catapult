@@ -90,3 +90,28 @@ test('18 gifts fit around the trunk and burst independently with matching wrappi
     dispose();
   }
 });
+
+test('reopening a delivered gift leaves both toys in play until reset', () => {
+  const { scene, gifts, extraGifts, giftEffects, dispose } = createScene();
+  const [gift] = extraGifts;
+  const burst = {
+    origin: gift.position.clone(),
+    direction: { x: 0, z: 1 },
+    impact: { targetIndex: gifts.length },
+  };
+  const landed = [];
+  try {
+    for (let opening = 0; opening < 2; opening += 1) {
+      gift.visible = true;
+      giftEffects.burst(burst);
+      giftEffects.update(1.1, (index, toy) => landed.push({ index, toy }));
+    }
+    assert.equal(landed.length, 2);
+    assert.ok(landed.every(({ index, toy }) => index === gifts.length && toy.parent === scene));
+    assert.notEqual(landed[0].toy, landed[1].toy);
+    giftEffects.clear();
+    assert.ok(landed.every(({ toy }) => toy.parent === null));
+  } finally {
+    dispose();
+  }
+});

@@ -4,25 +4,29 @@ import { santaPath } from '../src/layout.js';
 import { createRoundPhysics } from '../src/physics.js';
 import { createSantaVisit } from '../src/santa-visit.js';
 
-test('Santa waits for a real disturbance and a second distinct gift guarantees the visit', () => {
+test('each freshly disturbed gift has an independent 20% chance to bring Santa', () => {
   const round = createRoundPhysics();
-  let rolls = 0;
-  const visit = createSantaVisit(round, () => { rolls += 1; return 0.99; });
+  const rolls = [0.2, 0.99, 0.19];
+  const visit = createSantaVisit(round, () => rolls.shift());
 
   visit.recordDisturbance([]);
-  visit.update(1 / 60);
-  assert.equal(rolls, 0);
+  assert.equal(rolls.length, 3);
   assert.equal(visit.active, false);
 
   round.gifts[0].position.x += 0.6;
   visit.recordDisturbance([]);
   visit.recordDisturbance([]);
-  assert.equal(rolls, 1);
+  assert.equal(rolls.length, 2);
   assert.equal(visit.active, false);
 
   round.gifts[1].position.z += 0.6;
   visit.recordDisturbance([]);
-  assert.equal(rolls, 1);
+  assert.equal(rolls.length, 1);
+  assert.equal(visit.active, false);
+
+  round.gifts[2].position.z += 0.6;
+  visit.recordDisturbance([]);
+  assert.equal(rolls.length, 0);
   assert.equal(visit.active, true);
   assert.equal(round.santa.world, null);
 });
@@ -67,11 +71,107 @@ test('Santa joins and leaves the aim ray and the delivered props join round phys
   while (visit.active) tick();
   assert.equal(round.santa.world, null);
   assert.ok(endZ() < z);
-  visit.recordDisturbance([{ impact: { targetIndex: 1 } }]);
-  assert.equal(visit.active, false);
+
 
   const { position } = round.extraGifts[0];
   round.launch({ x: 0, y: 0, z: -45 }, { x: position.x, y: position.y, z: position.z + 0.62 });
   for (let index = 0; index < 8; index += 1) tick();
   assert.ok(round.drainGiftBursts().some(({ impact }) => impact.targetIndex === round.gifts.length));
+});
+
+test('a fresh disturbance after cooldown brings Santa back to refill opened slots', () => {
+  const round = createRoundPhysics();
+  let rolls = 0;
+  const visit = createSantaVisit(round, () => { rolls += 1; return 0; });
+  const world = round.gifts[0].world;
+  const first = round.gifts[0];
+  first.position.x += 0.6;
+  visit.recordDisturbance([]);
+  visit.update(12);
+  assert.equal(visit.active, false);
+  assert.equal(rolls, 1);
+
+  const [opened, intact] = round.extraGifts;
+  const { position } = opened;
+  round.launch({ x: 0, y: 0, z: -45 }, { x: position.x, y: position.y, z: position.z + 0.62 });
+  round.step(0.08);
+  visit.recordDisturbance(round.drainGiftBursts());
+  assert.equal(opened.world, null);
+  assert.equal(visit.active, false);
+  assert.equal(rolls, 1);
+
+  // An already detached bauble can be re-hung, while hanging baubles stay in place.
+  const [fallen, hanging] = round.santaOrnaments;
+  const existingHanger = hanging.hanger;
+  world.removeConstraint(fallen.hanger);
+  fallen.hanger = null;
+
+  visit.update(9.99);
+  round.gifts[1].position.z += 0.6;
+  visit.recordDisturbance([]);
+  assert.equal(rolls, 1);
+  visit.update(0.02);
+  visit.recordDisturbance([]);
+  assert.equal(rolls, 1);
+
+  round.gifts[2].position.z += 0.6;
+  visit.recordDisturbance([]);
+  assert.equal(visit.active, true);
+  assert.equal(rolls, 2);
+  visit.update(4.5);
+  assert.deepEqual([...visit.deliveries], [0]);
+  assert.equal(intact.world, world);
+  visit.update(0.7);
+  assert.equal(opened.world, world);
+  assert.deepEqual([...visit.baublesInFlight], [0]);
+  visit.update(1.1);
+  assert.ok(world.constraints.includes(fallen.hanger));
+  assert.equal(hanging.hanger, existingHanger);
+  assert.equal(world.bodies.filter((body) => body === intact).length, 1);
+});
+
+test('Santa scores once across simultaneous shots and pauses the interrupted task until he stands', () => {
+  const round = createRoundPhysics();
+  const visit = createSantaVisit(round, () => 0);
+  round.gifts[0].position.x += 0.6;
+  visit.recordDisturbance([]);
+  visit.update(3.6);
+  assert.equal(visit.phase, 'tidying');
+  const { x, z } = santaPath.work;
+  const origin = { x, y: 1.58, z: z + 0.95 };
+  const speed = { x: 0, y: 0, z: -45 };
+  const fire = () => round.launch(speed, origin);
+  const path = new Float32Array(40 * 6);
+  const endZ = () => path[round.traceAim(origin, speed, path) * 6 - 1];
+  const upright = endZ();
+
+  const firstShots = [fire(), fire()];
+  round.step(0.08);
+  const hits = round.drainSantaImpacts();
+  assert.equal(hits.length, 1);
+  assert.equal(firstShots.filter((shot) => shot.santaImpact).length, 1);
+  firstShots.forEach(round.removeShot);
+  visit.hit();
+  const age = visit.age;
+  const gift = round.gifts[0];
+  const position = gift.position.clone();
+  assert.ok(endZ() < upright - 1);
+
+  const duringRecovery = fire();
+  round.step(0.08);
+  visit.update(1.1);
+  assert.equal(visit.age, age);
+  assert.equal(gift.position.distanceTo(position), 0);
+  assert.deepEqual(round.drainSantaImpacts(), []);
+  round.removeShot(duringRecovery);
+
+  visit.update(0.7);
+  assert.equal(visit.recovery, null);
+  assert.ok(visit.age > age);
+  assert.equal(visit.phase, 'tidying');
+  assert.ok(gift.position.distanceTo(position) > 0);
+  assert.ok(Math.abs(endZ() - upright) < 0.1);
+  fire();
+  round.step(0.08);
+  assert.equal(round.drainSantaImpacts().length, 1);
 });
