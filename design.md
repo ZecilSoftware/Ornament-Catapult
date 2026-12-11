@@ -14,7 +14,9 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the space above the controls, and the game title sits centered below them at the same text size as the round status. The status and buttons stay in normal page flow so they can wrap on narrow screens. In short touch windows, swipe anywhere outside the loaded ornament’s grab region to scroll the page and reach Reset. A touch that starts on the ornament aims the shot.
+The playfield fills the page inside its border. The chaos score sits in the upper-right corner in black at twice the regular UI text size, on a light background for readability. **Test launch** and **Reset** sit over the lower-right corner of the scene. In short, narrow windows such as 320 × 200, the buttons stack at the lower left and the score shows just the number to keep the slingshot and tree visible. Both actions are available without scrolling.
+
+Round status is announced to screen readers. The Draw percentage still appears during a pull and a WebGL startup failure still displays a visible message. The game title appears in the browser tab.
 
 ## Playable slice
 

@@ -986,7 +986,7 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
   }, [renderProbe]);
 });
 
-test('touch reaches full draw, resets by swiping, and hits the tree at 320 × 200', async (t) => {
+test('touch reaches full draw, resets without scrolling, and hits the tree at 320 × 200', async (t) => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 200 });
     await page.goto(url);
@@ -994,46 +994,33 @@ test('touch reaches full draw, resets by swiping, and hits the tree at 320 × 20
     await page.waitForFunction(() => window.ornamentFrame);
     const status = page.locator('#round-status');
     const reset = page.getByRole('button', { name: 'Reset' });
+    const launch = page.getByRole('button', { name: 'Test launch' });
     const canvas = await page.locator('canvas').boundingBox();
+    const score = await page.locator('#chaos-score').evaluate((element) => {
+      const { x, y, right } = element.getBoundingClientRect();
+      const { color, fontSize } = getComputedStyle(element);
+      return { x, y, right, color, fontSize };
+    });
+    assert.equal(score.color, 'rgb(0, 0, 0)');
+    assert.equal(score.fontSize, '32px');
+    assert.ok(score.x > canvas.x && score.y - canvas.y < 16);
+    assert.ok(canvas.x + canvas.width - score.right < 16);
+    assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), 'inset(50%)');
+    assert.equal(await page.locator('h1').count(), 0);
+    for (const control of [launch, reset]) {
+      const { x, y, width, height } = await control.boundingBox();
+      assert.ok(x >= canvas.x && x + width <= canvas.x + canvas.width);
+      assert.ok(y >= canvas.y && y + height <= Math.min(canvas.y + canvas.height, 200));
+    }
     const touch = await page.context().newCDPSession(page);
     const dispatch = (type, touchPoints = []) =>
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
-
-    async function swipeToReset() {
-      assert.ok((await reset.boundingBox()).y >= 200, 'Reset starts below the viewport');
-      await page.evaluate(() => {
-        window.swipeSettled = false;
-        document.addEventListener('scrollend', () => { window.swipeSettled = true; }, { once: true });
-      });
-      const x = canvas.x + canvas.width * 0.2;
-      await dispatch('touchStart', [{ x, y: 165 }]);
-      for (const y of [135, 105, 75, 45, 15]) {
-        await dispatch('touchMove', [{ x, y }]);
-      }
-      await dispatch('touchEnd');
-      await page.waitForFunction(() => {
-        const reset = document.querySelector('#reset').getBoundingClientRect();
-        return window.swipeSettled && window.scrollY > 0 &&
-          reset.top >= 0 && reset.bottom <= window.innerHeight;
-      }, undefined, { timeout: 3000 });
-    }
-
-    async function scrollToLauncher(readyY) {
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.waitForFunction((y) =>
-        window.scrollY === 0 && window.ornamentFrame.readyPoint.y === y, readyY);
-    }
-
-    const initial = await page.evaluate(() => window.ornamentFrame);
+    const ready = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(initial.pullPoint.y - initial.readyPoint.y >= 32,
+    assert.ok(ready.pullPoint.y - ready.readyPoint.y >= 32,
       'There is room for a full-power pull in the short playfield');
-    await swipeToReset();
-    await status.getByText(/^Ready/).waitFor();
-    await scrollToLauncher(initial.readyPoint.y);
 
-    const ready = await page.evaluate(() => window.ornamentFrame);
     const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
     const endY = ready.canvasBottom - 2;
     const slope = (ready.readyPoint.x - ready.treeTip.x) / (ready.readyPoint.y - ready.treeTip.y);
@@ -1054,13 +1041,12 @@ test('touch reaches full draw, resets by swiping, and hits the tree at 320 × 20
     const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
     assert.ok(Math.abs(speed - 30) < 0.01);
 
-    await swipeToReset();
-    const button = await reset.boundingBox();
-    await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+    await reset.tap();
     await status.getByText(/^Ready/).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Test launch' }).isEnabled(), true);
+    assert.equal(await launch.isEnabled(), true);
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    await page.waitForFunction((y) => window.ornamentFrame.readyPoint.y === y, ready.readyPoint.y);
 
-    await scrollToLauncher(initial.readyPoint.y);
     const lowerPowerTravelY = (fullPull.y - grab.y) * 0.62;
     const lowerPowerPull = { x: grab.x + lowerPowerTravelY * slope, y: grab.y + lowerPowerTravelY };
     await dispatch('touchStart', [grab]);

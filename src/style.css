@@ -14,19 +14,17 @@ main {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  gap: 0.75rem;
   padding: 0.75rem clamp(0.75rem, 2vw, 1.5rem);
 }
 
-h1,
-#round-status {
-  margin: 0;
-  font-size: 1rem;
-}
-
-h1 {
-  font-weight: 600;
-  text-align: center;
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 #viewport {
@@ -73,31 +71,67 @@ h1 {
 }
 
 .controls {
+  position: absolute;
+  z-index: 1;
+  right: 0.65rem;
+  bottom: 0.65rem;
+  left: 0.65rem;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  pointer-events: none;
 }
 
-#round-status {
-  flex: 1 1 auto;
+#playfield-error {
+  position: absolute;
+  top: 50%;
+  inset-inline: 0.65rem;
+  margin: 0;
+  transform: translateY(-50%);
+  text-align: center;
 }
 
 #chaos-score {
-  min-inline-size: 13ch;
-  color: #ffe08a;
+  position: absolute;
+  z-index: 1;
+  top: 0.65rem;
+  right: 0.65rem;
+  max-width: calc(100% - 1.3rem);
+  box-sizing: border-box;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.55rem;
+  background: #fff5df;
+  color: #000;
+  font-size: 2rem;
+  line-height: 1.2;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  pointer-events: none;
 }
 
 @media (max-height: 30rem) {
   main {
-    gap: 0.25rem;
     padding-block: 0.25rem;
   }
 }
 
+@media (max-width: 32rem) and (max-height: 25rem) {
+  .controls {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .score-label {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 button {
+  pointer-events: auto;
   min-height: 2.75rem;
   padding-inline: 1.2rem;
   border: 1px solid #76928a;
