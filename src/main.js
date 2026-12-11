@@ -11,6 +11,7 @@ const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
 const effectsButton = document.querySelector('#effects');
+const soundButton = document.querySelector('#sound');
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
@@ -91,6 +92,23 @@ if (runtime) {
     runtime.setEnhancedEffects(!runtime.enhancedEffects);
     updateEffectsButton();
   }, options);
+  soundButton.hidden = !runtime.supportsSound;
+  const updateSoundButton = () => {
+    soundButton.setAttribute('aria-pressed', String(runtime.soundEnabled));
+  };
+  updateSoundButton();
+  soundButton.addEventListener('click', (event) => {
+    runtime.setSoundEnabled(!runtime.soundEnabled);
+    runtime.unlockSound(event);
+    updateSoundButton();
+  }, options);
+  window.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') runtime.unlockSound(event);
+  }, { ...options, capture: true });
+  window.addEventListener('pointerup', (event) => {
+    if (event.pointerType !== 'mouse') runtime.unlockSound(event);
+  }, { ...options, capture: true });
+  window.addEventListener('keydown', runtime.unlockSound, { ...options, capture: true });
   launchButton.addEventListener('click', launch, options);
   resetButton.addEventListener('click', () => {
     runtime.reset();
