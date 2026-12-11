@@ -28,7 +28,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
   };
 }
 
-export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChange = () => {} }) {
+export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
   if (!context) return null;
@@ -44,7 +44,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget);
+  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice);
   const impactHandlers = new Set();
   const landedShots = new Map();
   const landedToys = new Map();

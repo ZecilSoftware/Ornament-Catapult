@@ -31,6 +31,7 @@ missPenalty.textContent = `Miss −${missPenaltyPoints.toLocaleString()}`;
 const runtime = createRuntime({
   viewport,
   scoreTarget: score,
+  scoreNotice: missPenalty,
   onRoundState(state) {
     status.textContent = roundLabels[state];
     launchButton.disabled = state === 'in-flight';

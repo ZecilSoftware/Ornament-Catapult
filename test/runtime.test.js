@@ -1587,6 +1587,61 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
   }, [renderProbe]);
 });
 
+test('the compact miss notice clears the open menu and rebound awards at 280 × 200', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    await page.goto(url);
+    const grab = await page.evaluate(async () => {
+      await document.fonts.load('10px "Press Start 2P"');
+      await import('/ornament-render-probe.js');
+      window.advanceFrame();
+      return window.ornamentFrame.readyPoint;
+    });
+
+    const touch = await touchInput(page);
+    await touch('touchStart', [grab]);
+    await touch('touchMove', [{ ...grab, y: grab.y + 40 }]);
+    await advanceCharge(page, 650);
+    await touch('touchEnd');
+
+    const result = await page.evaluate(() => {
+      const notice = document.querySelector('#miss-penalty');
+      const menu = document.querySelector('#game-menu-toggle');
+      const panel = document.querySelector('#game-menu-panel');
+      const score = document.querySelector('#chaos-score-value');
+      const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+      for (let step = 0; step < 60 && notice.hidden; step += 1) window.advanceFrame();
+      menu.click();
+      const menuOverlaps = overlaps(notice.getBoundingClientRect(), panel.getBoundingClientRect());
+      let awardFrames = 0;
+      const overlapFrames = [];
+      for (let step = 0; step < 72 && !notice.hidden; step += 1) {
+        const protectedBounds = [notice.getBoundingClientRect(), score.getBoundingClientRect()];
+        const labels = [...document.querySelectorAll('.score-flights > span')];
+        if (labels.length > 0) awardFrames += 1;
+        if (labels.some((label) => protectedBounds.some((bounds) => overlaps(bounds, label.getBoundingClientRect())))) {
+          overlapFrames.push(step);
+        }
+        window.advanceFrame();
+      }
+      return { menuOpen: !panel.hidden, menuOverlaps, awardFrames, overlapFrames };
+    });
+
+    assert.ok(result.menuOpen);
+    assert.equal(result.menuOverlaps, false);
+    assert.ok(result.awardFrames > 0, 'The bounced shot earns awards while the miss notice is visible');
+    assert.deepEqual(result.overlapFrames, []);
+  }, [renderProbe]);
+});
+
 test('a gift burst brings Santa, who can be hit and leaves playable gifts and ornaments behind', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);

@@ -115,6 +115,8 @@ Physics records present contact on the projectile's shot record before checking 
 
 The page shows the miss notice for 1.2 seconds, restarts the timer on another miss, and clears it on Reset and module disposal. The existing round live region announces the same penalty. Browser coverage checks a snow landing, an arena exit before snow contact, continued flight without a second deduction, notice expiry, Reset, and a present hit. A physics check covers present contact below the burst threshold.
 
+The compact score grid places the visible notice beside the score caption. While the notice is visible, score flights use its bounds and the score digits to reserve space above the awards whenever their horizontal ranges meet. The compact browser regression checks both menu clearance and a rebound at 280 × 200.
+
 ## ZEC-367 Santa visits
 
 The round-scoped controller in `src/santa-visit.js` watches for gift burst events and horizontal displacement of at least 0.48 units from the starting layout. It counts each original gift once and schedules at most one visit. The runtime advances the visit in its existing frame loop, keeping the simulation active during the arrival delay and through departure.

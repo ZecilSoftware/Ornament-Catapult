@@ -114,6 +114,8 @@ When the launcher reloads after a snow landing, arena exit, or timeout, a shot c
 
 The deduction applies immediately. The score can go below zero, so the first miss in a fresh round displays `−001000`. A red **Miss −1,000** notice appears below the score for 1.2 seconds and the round status announces the deduction. Reset clears the notice and restores zero.
 
+In a short, narrow playfield, the notice sits beside the **SCORE** label above the open Game menu. During a rebound, flying awards keep clear of the notice and score digits until the notice clears.
+
 ## ZEC-367 Santa visits
 
 Santa can visit after a wrapped gift bursts or slides about half a world unit from its starting spot. The first disturbed gift gives a 50% chance of a visit. Disturbing a second distinct gift guarantees one if Santa has yet to come. Each round allows one visit.
