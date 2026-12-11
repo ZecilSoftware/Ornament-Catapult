@@ -96,8 +96,8 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
 
     viewRay.subVectors(aimPosition, camera.position).normalize();
     velocity.subVectors(referencePoint, aimPosition);
-    // Allow for the drop over the longer flight from the pulled position.
-    velocity.y += arcLift;
+    // Strong shots spend less time in flight and need less lift to reach the tree.
+    velocity.y += arcLift * (1 - MathUtils.smoothstep(draw, 0.25, 0.5));
     const depth = velocity.dot(viewForward) / viewRay.dot(viewForward);
     const spread = velocity.addScaledVector(viewRay, -depth).length();
 

@@ -87,6 +87,40 @@ test('a shot grazing the star’s upper tip attaches to the top tier', () => {
   assert.equal(shot.body.world, null);
 });
 
+test('90-unit/s shots hit the thin star at different offsets within a physics tick', () => {
+  const { position, outerRadius } = treeStar;
+  const tipY = position.y + outerRadius * treeScale;
+
+  for (const distance of [2, 2.3, 2.7, 3.1, 3.4]) {
+    const round = createRoundPhysics();
+    const shot = round.launch({ x: 0, y: 0, z: -90 }, {
+      x: position.x,
+      y: tipY + projectileRadius / 2,
+      z: treeZ + position.z + distance,
+    });
+
+    for (let frame = 0; frame < 8 && !shot.impact; frame += 1) round.step(1 / 60);
+    assert.equal(shot.impact?.branchIndex, treeLayers.length - 1, `star contact from ${distance} units away`);
+    assert.ok(shot.body.position.y >= tipY);
+    assert.equal(shot.body.world, null);
+  }
+});
+
+test('a 90-unit/s shot transfers contact to a present before reaching the tree', () => {
+  const round = createRoundPhysics();
+  const present = round.gifts[0];
+  const { x, y, z } = present.position;
+  const shot = round.launch({ x: 0, y: 0, z: -90 }, { x, y, z: z + 2.2 });
+  let hitPresent = false;
+  shot.body.addEventListener('collide', ({ body }) => {
+    if (body === present) hitPresent = true;
+  });
+
+  for (let frame = 0; frame < 4 && !hitPresent; frame += 1) round.step(1 / 60);
+  assert.ok(hitPresent);
+  assert.equal(shot.impact, null);
+});
+
 test('ground contact keeps the projectile in play and does not emit a tree impact', () => {
   const round = createRoundPhysics();
   const shot = round.launch({ x: 0, y: -5, z: 0 }, { x: 0, y: 0.6, z: 0 });

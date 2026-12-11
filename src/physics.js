@@ -7,6 +7,7 @@ import {
 
 const fixedStep = 1 / 60;
 const maxSubsteps = 5;
+const maxCollisionSubsteps = 8;
 const hangerBreakForce = 8;
 const minimumSecondarySpeed = 0.75;
 const projectileLinearDamping = 0.01;
@@ -14,6 +15,14 @@ const treeGroup = 1;
 const projectileGroup = 2;
 const propGroup = 4;
 const groundGroup = 8;
+
+function collisionSubsteps(speed) {
+  const distance = speed * fixedStep;
+  // A fast shot can cross a thin collider between ticks. Limit travel to
+  // about one projectile radius per collision step at supported launch speeds.
+  if (distance <= 2 * projectileRadius) return 1;
+  return Math.min(maxCollisionSubsteps, Math.ceil(distance / projectileRadius));
+}
 
 function contactPoint(body, contact) {
   const offset = contact.bi === body ? contact.ri : contact.rj;
@@ -110,8 +119,6 @@ export function createRoundPhysics() {
   const previewPosition = new Vec3();
   const previewVelocity = new Vec3();
   const segmentStart = new Vec3();
-  const gravityStep = world.gravity.scale(fixedStep);
-  const dampingStep = (1 - projectileLinearDamping) ** fixedStep;
   const previewHit = new RaycastResult();
   const rayOptions = {
     collisionFilterGroup: projectileGroup,
@@ -126,11 +133,16 @@ export function createRoundPhysics() {
     let count = 0;
     for (let offset = 0; offset < segments.length; offset += 6) {
       segmentStart.copy(previewPosition);
-      // Sample every third physics step, using the same damping and integration order as cannon-es.
+      // Sample every third fixed tick with cannon-es damping and integration order.
       for (let step = 0; step < 3; step += 1) {
-        previewVelocity.scale(dampingStep, previewVelocity);
-        previewVelocity.vadd(gravityStep, previewVelocity);
-        previewPosition.addScaledVector(fixedStep, previewVelocity, previewPosition);
+        const substeps = collisionSubsteps(previewVelocity.length());
+        const dt = fixedStep / substeps;
+        const damping = (1 - projectileLinearDamping) ** dt;
+        for (let substep = 0; substep < substeps; substep += 1) {
+          previewVelocity.scale(damping, previewVelocity);
+          previewVelocity.addScaledVector(dt, world.gravity, previewVelocity);
+          previewPosition.addScaledVector(dt, previewVelocity, previewPosition);
+        }
       }
       // Clip to the infinite snow plane before querying the bounded scene colliders.
       const hitsGround = previewPosition.y < groundY;
@@ -246,7 +258,7 @@ export function createRoundPhysics() {
   const branchUp = new Vec3();
   const restoringTorque = new Vec3();
 
-  function simulateStep() {
+  function simulateStep(dt) {
     for (const branch of branches) {
       branch.quaternion.vmult(up, branchUp);
       branchUp.cross(up, restoringTorque);
@@ -257,8 +269,7 @@ export function createRoundPhysics() {
       );
     }
 
-    reportedPairs.clear();
-    world.step(fixedStep);
+    world.step(dt);
     if (pendingHits.size === 0 && !treeHit) return;
 
     for (const ornament of ornaments) {
@@ -303,7 +314,15 @@ export function createRoundPhysics() {
       accumulated += Math.min(elapsed, maxSubsteps * fixedStep);
       while (accumulated + 1e-9 >= fixedStep) {
         accumulated -= fixedStep;
-        simulateStep();
+        let fastestShot = 0;
+        for (const body of world.bodies) {
+          if (body.collisionFilterGroup === projectileGroup) {
+            fastestShot = Math.max(fastestShot, body.velocity.length());
+          }
+        }
+        const substeps = collisionSubsteps(fastestShot);
+        reportedPairs.clear();
+        for (let substep = 0; substep < substeps; substep += 1) simulateStep(fixedStep / substeps);
       }
     },
     drainSecondaryImpacts() {
