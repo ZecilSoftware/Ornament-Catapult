@@ -2,7 +2,24 @@ import { MathUtils, Vector3 } from 'three';
 
 const flightDuration = 0.65;
 const awardSpacing = 0.045;
+const labelGap = 3;
 const formatPoints = new Intl.NumberFormat('en-US');
+
+function separateLabel(x, y, halfWidth, halfHeight, height, placed) {
+  const minY = Math.min(halfHeight + labelGap, height / 2);
+  const maxY = height - minY;
+  const preferredY = MathUtils.clamp(y, minY, maxY);
+  const neighbors = placed.filter((other) => Math.abs(x - other.x) < halfWidth + other.halfWidth + labelGap);
+  const rows = [preferredY];
+  for (const other of neighbors) {
+    const gap = halfHeight + other.halfHeight + labelGap;
+    rows.push(other.y + gap, other.y - gap);
+  }
+  rows.sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY));
+  return rows.find((row) => row >= minY && row <= maxY &&
+    neighbors.every((other) => Math.abs(row - other.y) >= halfHeight + other.halfHeight + labelGap - 0.001))
+    ?? preferredY;
+}
 
 export function createScoreFlights(viewport, scoreTarget) {
   const layer = document.createElement('div');
@@ -29,7 +46,7 @@ export function createScoreFlights(viewport, scoreTarget) {
           point,
           age: -1,
           duration: flightDuration + awardSpacing * Math.min(index, 6),
-          drift: (index % 3 - 1) * 30,
+          offsetY: 0,
         });
       });
     },
@@ -39,14 +56,18 @@ export function createScoreFlights(viewport, scoreTarget) {
       const target = scoreTarget.getBoundingClientRect();
       const targetX = target.left - left + target.width / 2;
       const targetY = target.top - top + target.height / 2;
-      const insetX = Math.min(42, width / 2);
-      const insetY = Math.min(14, height / 2);
+      const placed = [];
       let arrived = 0;
 
-      flights = flights.filter((flight) => {
-        const { label, point, points, duration, drift } = flight;
-        // Start at the contact on the frame that creates the label.
+      for (const flight of flights) {
         flight.age = flight.age < 0 ? 0 : flight.age + elapsed;
+        flight.width = flight.label.offsetWidth;
+        flight.height = flight.label.offsetHeight;
+      }
+      // Give the next label to arrive the clearest path to the score.
+      if (!reducedMotion) flights.sort((a, b) => (a.duration - a.age) - (b.duration - b.age));
+      flights = flights.filter((flight) => {
+        const { label, point, points, duration } = flight;
         const progress = flight.age / duration;
         if (progress >= 1) {
           arrived += points;
@@ -55,13 +76,23 @@ export function createScoreFlights(viewport, scoreTarget) {
         }
 
         projected.copy(point).project(camera);
-        const startX = MathUtils.clamp((projected.x + 1) * width / 2, insetX, width - insetX);
-        const startY = MathUtils.clamp((1 - projected.y) * height / 2, insetY, height - insetY);
         const travel = reducedMotion ? 0 : progress ** 1.5;
+        const scale = 1 - 0.4 * travel;
+        const halfWidth = flight.width * scale / 2;
+        const halfHeight = flight.height * scale / 2;
+        const insetX = Math.min(halfWidth + labelGap, width / 2);
+        const startX = MathUtils.clamp((projected.x + 1) * width / 2, insetX, width - insetX);
+        const startY = (1 - projected.y) * height / 2;
         const arc = reducedMotion ? 0 : Math.sin(Math.PI * progress);
-        const x = MathUtils.lerp(startX, targetX, travel) + arc * drift;
-        const y = MathUtils.lerp(startY, targetY, travel) - arc * 26;
-        label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${1 - 0.4 * travel})`;
+        const x = MathUtils.lerp(startX, targetX, travel);
+        const insetY = Math.min(halfHeight + labelGap, height / 2);
+        const naturalY = MathUtils.clamp(MathUtils.lerp(startY, targetY, travel) - arc * 26, insetY, height - insetY);
+        const settleTime = Math.min(0.08, duration - flight.age);
+        const offset = reducedMotion ? flight.offsetY : flight.offsetY * Math.max(0, 1 - elapsed / settleTime);
+        const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, height, placed);
+        flight.offsetY = y - naturalY;
+        placed.push({ x, y, halfWidth, halfHeight });
+        label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`;
         return true;
       });
 

@@ -758,6 +758,52 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
   }, [renderProbe]);
 });
 
+test('simultaneous score labels have room to read on desktop and phone', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let callback;
+      let frame = -1;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(++frame * 1000 / 60);
+    });
+
+    for (const [width, height, reducedMotion] of [
+      [1280, 800, 'no-preference'], [390, 844, 'no-preference'], [390, 844, 'reduce'],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(url);
+      const result = await page.evaluate(async () => {
+        await document.fonts.load('13px "Press Start 2P"');
+        const status = document.querySelector('#round-status');
+        document.querySelector('#launch').click();
+        for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
+          window.advanceFrame();
+        }
+        const layer = document.querySelector('.score-flights');
+        const labels = [...layer.children];
+        const initialTransforms = labels.map((label) => label.style.transform);
+        const overlapFrames = [];
+        let stationary = true;
+        for (let frame = 0; frame <= 60; frame += 1) {
+          const bounds = [...layer.children].map((label) => label.getBoundingClientRect());
+          if (bounds.some((a, index) => bounds.slice(0, index).some((b) =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top))) {
+            overlapFrames.push(frame);
+          }
+          stationary &&= labels.every((label, index) =>
+            !label.isConnected || label.style.transform === initialTransforms[index]);
+          window.advanceFrame();
+        }
+        return { firstBurst: labels.length, overlapFrames, stationary };
+      });
+      assert.equal(result.firstBurst, 6);
+      assert.deepEqual(result.overlapFrames, [], `${width} × ${height}, ${reducedMotion}`);
+      assert.equal(result.stationary, reducedMotion === 'reduce');
+    }
+  });
+});
+
 test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {
   const christmasPalette = [0x24d26b, 0x3995ff, 0xcad7ea, 0xff365a, 0xffc83c];
   const views = [
