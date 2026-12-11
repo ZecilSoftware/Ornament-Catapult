@@ -70,6 +70,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       }
       aimSight.showHeading(origin, heading);
       if (position) aimSight.showArc(round, position, scaleLaunchVelocity(velocity));
+      else aimSight.clearArc();
     },
     launch,
   });

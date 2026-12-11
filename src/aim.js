@@ -3,6 +3,7 @@ import { launchForward, launchOrigin, launchSpeed, maxPull, projectileRadius } f
 
 const minimumHold = 120;
 const fullChargeTime = 1000;
+const chargeCycleTime = fullChargeTime * 2;
 const maxSpeed = launchSpeed * 1.25;
 const grabRadius = projectileRadius * 1.4;
 const maxPitch = MathUtils.degToRad(80);
@@ -65,7 +66,8 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   }
 
   function sample(elapsed) {
-    const draw = MathUtils.clamp(elapsed / fullChargeTime, 0, 1);
+    const phase = (elapsed % chargeCycleTime) / fullChargeTime;
+    const draw = Math.min(phase, 2 - phase);
     heading.copy(forward).multiplyScalar(Math.cos(yaw))
       .addScaledVector(right, Math.sin(yaw)).multiplyScalar(Math.cos(pitch));
     heading.y = Math.sin(pitch);
@@ -78,13 +80,11 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
     if (pointerId === undefined) return;
     const elapsed = performance.now() - startedAt;
     const draw = sample(elapsed);
-    const percent = Math.floor(draw * 100);
-    if (drawMeter.value !== percent) {
-      drawMeter.value = percent;
-      drawText.textContent = `Draw ${percent}%`;
-    }
+    drawMeter.value = draw * 100;
+    const label = `Draw ${Math.round(drawMeter.value)}%`;
+    if (drawText.textContent !== label) drawText.textContent = label;
     setAimPosition(position);
-    setAimSight(origin, heading, elapsed >= minimumHold ? position : undefined, velocity);
+    setAimSight(origin, heading, elapsed >= minimumHold && draw > 0 ? position : undefined, velocity);
   }
 
   function move(event) {
@@ -107,8 +107,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
     const elapsed = performance.now() - startedAt;
     if (elapsed >= minimumHold) {
       steer(event);
-      sample(elapsed);
-      if (launch({ velocity, position })) return;
+      if (sample(elapsed) > 0 && launch({ velocity, position })) return;
     }
     clear();
   }

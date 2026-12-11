@@ -20,7 +20,7 @@ While charging, a fixed HUD readout on the left shows the Draw percentage, a fil
 
 ## Playable slice
 
-1. Hold the loaded ornament with a mouse or finger to charge. Drag left or right to steer, and drag up or down to raise or lower the shot. Release to fire. The shot starts level down the lane when the pointer stays still, and releasing outside the canvas still fires a charged shot. Escape or a second touch cancels the aim.
+1. Hold the loaded ornament with a mouse or finger to charge. Drag left or right to steer, and drag up or down to raise or lower the shot. Release to fire at the displayed charge. The shot starts level down the lane when the pointer stays still, and releasing outside the canvas still fires a charged shot. Escape or a second touch cancels the aim.
 2. Hit the tree anywhere. Upper, lower, and side hits should move branches or decorations. A reproducible shot should knock a decoration loose and cause a secondary collision.
 3. Show impact particles, brief camera feedback, and a chaos score. Reset restores the scene and score for another try.
 
@@ -32,9 +32,9 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 Mouse and touch use the same grab region around the loaded ornament. Each grab starts level down the center of the lane. Horizontal drag turns the shot left or right. Vertical drag controls pitch above or below level. The time held sets power. While charging, the ornament and both bands stretch up to 5.1 world units straight back along the lane at launcher height.
 
-The charge rises to 100% in one second and stays there while the player finishes aiming. To hit the lower tree at full power, hold the ornament still until Draw reaches 100%, then release. Use a shorter hold for a gentler shot along the same heading, or steer while holding at 100% to hit higher or aim wide.
+The charge rises from 0% to 100% in one second, falls back to 0% in the next second, and repeats while held. The meter and band stretch follow the sweep in both directions. To hit the lower tree at full power, hold the ornament still and release at the top of a sweep. Release on either leg for a gentler shot, or steer during the cycle to aim higher or wide.
 
-Release on or off the playfield to fire from the charged position. A tap shorter than 120 ms leaves the ornament loaded. Press Escape or put down a second finger to cancel even at full charge. Losing focus, resizing the playfield during a hold, or a browser-cancelled gesture also restores the loaded pose.
+Release on or off the playfield to fire from the charged position. A tap shorter than 120 ms or a release at exactly zero charge leaves the ornament loaded. Press Escape or put down a second finger to cancel even at full charge. Losing focus, resizing the playfield during a hold, or a browser-cancelled gesture also restores the loaded pose.
 
 ## ZEC-346 launcher ornaments
 
@@ -46,7 +46,7 @@ Mouse and touch launch speed increases linearly with draw. Half draw is 45 world
 
 ## Laser sight
 
-A small gold marker shows the selected heading from the moment the player holds the ornament. Once the charge can fire, the pink laser sight traces the expected arc. A light pink dot with a dark rim marks its endpoint over the arc and foliage. Power moves the arc and endpoint as the bands stretch and launch speed rises. Dragging steers both guides. The preview uses the same launch position and velocity as release and ends at the first predicted contact or after two seconds. It clears on release, cancellation, or Reset. The pink arc dims with reduced motion and stays readable on narrow touch screens.
+A small gold marker shows the selected heading from the moment the player holds the ornament. Once the charge can fire, the pink laser sight traces the expected arc. A light pink dot with a dark rim marks its endpoint over the arc and foliage. The arc and endpoint follow the bands and launch speed as power rises and falls. At zero charge, only the heading marker remains. Dragging steers both guides. The preview uses the same launch position and velocity as release and ends at the first predicted contact or after two seconds. It clears on release, cancellation, or Reset. The pink arc dims with reduced motion and stays readable on narrow touch screens.
 
 ## ZEC-352 automatic reload
 
@@ -98,7 +98,7 @@ A moving launcher shot that hits a wrapped gift hard enough makes the lid, wrapp
 
 The toy tumbles out in a direction based on the shot's approach and the face it hits, with a small random variation. It lands upright in the snow near the tree, about a second later, and stays there until **Reset**. Reset restores the gifts and clears their toys, scraps, and sparks. Hitting a gift preserves the existing tree-hit and reload rules for the launched ornament.
 
-To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and steer about 30 CSS pixels left, and hold to roughly 25% Draw. Release to hit the leftmost gift. Reset and take the same shot again to draw another toy.
+To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and steer about 30 CSS pixels left, and hold to roughly 25% Draw. Release to hit the original red gift. Reset and take the same shot again to draw another toy.
 
 A gift burst still shows regular impact feedback. When a tree hit qualifies for the gold shower in the same frame, the shower starts at the tree hit.
 
