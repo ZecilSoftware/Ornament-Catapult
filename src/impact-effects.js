@@ -8,6 +8,7 @@ const travelScale = 2;
 const horizontalSpreadScale = 1.4;
 const strongHitSpeed = 10;
 const shakeDuration = 0.23;
+const celebrationSparkSize = 1.82;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 // Green, red, blue, gold, and silver. Each burst starts with the full palette.
 const sparkColors = [0x24d26b, 0xff365a, 0x3995ff, 0xffc83c, 0xcad7ea].map((color) => new Color(color));
@@ -62,7 +63,7 @@ export function createImpactEffects(scene, camera, texture) {
     burst.landing = landing;
     points.position.copy(point);
     points.geometry.setDrawRange(0, count);
-    points.material.size = accent ? 1.82 : MathUtils.lerp(landing ? 1.44 : 1.02, 1.72, strength);
+    points.material.size = accent ? celebrationSparkSize : MathUtils.lerp(landing ? 1.44 : 1.02, 1.72, strength);
     // A falling bauble can land behind the canopy or a present in portrait framing.
     points.material.depthTest = !landing;
     points.renderOrder = landing ? 1 : 0;
@@ -99,7 +100,10 @@ export function createImpactEffects(scene, camera, texture) {
       startBurst(celebration, point, 1, { accent: true });
     },
     setBloomSources(enabled) {
-      for (const { points } of bursts) points.material.color.setScalar(enabled ? 4 : 1);
+      for (const burst of bursts) {
+        const intensity = burst === celebration ? 2.75 : 2.15;
+        burst.points.material.color.setScalar(enabled ? intensity : 1);
+      }
     },
     clearCelebration() {
       celebration.points.visible = false;
@@ -124,7 +128,11 @@ export function createImpactEffects(scene, camera, texture) {
             velocities[offset + 2] * travel);
         }
         positions.needsUpdate = true;
-        points.material.opacity = 1 - (burst.age / duration) ** 1.8;
+        const progress = burst.age / duration;
+        if (burst === celebration) {
+          points.material.size = celebrationSparkSize * (1 + 0.4 * Math.sin(Math.PI * progress));
+        }
+        points.material.opacity = 1 - progress ** 1.8;
       }
     },
     getCamera() {

@@ -170,6 +170,7 @@ const renderProbe = {
       import { Plane, World } from 'cannon-es';
       import { Color, PerspectiveCamera, Scene, Vector3 } from 'three';
       import { projectileRadius, slingshot, treeZ } from '/src/layout.js';
+      export { BloomEffect } from 'postprocessing';
 
       window.ornamentShots = [];
       window.ornamentHits = [];
@@ -206,7 +207,6 @@ const renderProbe = {
       };
 
       Scene.prototype.onBeforeRender = (renderer, scene, camera) => {
-        if (renderer.getRenderTarget()) return;
         const projectile = scene.getObjectByName('launcher-projectile');
         if (!projectile) return;
         const canvas = renderer.domElement.getBoundingClientRect();
@@ -292,6 +292,7 @@ const renderProbe = {
           giftFragments: scene.getObjectByName('gift-wrapper-fragments').children.filter(({ visible }) => visible).length,
           projectionShift,
           celebrating: scene.getObjectByName('celebration-sparks').visible,
+          celebrationSize: scene.getObjectByName('celebration-sparks').material.size,
           celebrationPoint: scene.getObjectByName('celebration-sparks').position.toArray(),
           sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
             .map(({ position, geometry, material }) => {
@@ -648,7 +649,8 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     await menu.click();
     const toggle = page.getByRole('button', { name: 'Enhanced effects' });
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
-    const { changed, area } = await page.evaluate(() => {
+    const { changed, area } = await page.evaluate(async () => {
+      const { BloomEffect } = await import('/ornament-render-probe.js');
       const source = document.querySelector('#viewport canvas');
       const canvas = document.createElement('canvas');
       canvas.width = source.width;
@@ -660,18 +662,24 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
         return context.getImageData(0, 0, canvas.width, canvas.height).data;
       };
       const enabled = sample();
-      document.querySelector('#effects').click();
-      const disabled = sample();
+      // Isolate the halo from whole-frame tone mapping and antialiasing.
+      const updateBloom = BloomEffect.prototype.update;
+      BloomEffect.prototype.update = function (...args) {
+        this.intensity = 0;
+        updateBloom.apply(this, args);
+      };
+      const withoutGlow = sample();
 
       let changed = 0;
       for (let index = 0; index < enabled.length; index += 4) {
-        if (Math.abs(enabled[index] - disabled[index]) > 1 ||
-            Math.abs(enabled[index + 1] - disabled[index + 1]) > 1 ||
-            Math.abs(enabled[index + 2] - disabled[index + 2]) > 1) changed += 1;
+        if (Math.abs(enabled[index] - withoutGlow[index]) > 1 ||
+            Math.abs(enabled[index + 1] - withoutGlow[index + 1]) > 1 ||
+            Math.abs(enabled[index + 2] - withoutGlow[index + 2]) > 1) changed += 1;
       }
       return { changed, area: canvas.width * canvas.height };
     });
-    assert.ok(changed > 0 && changed < area * 0.02);
+    assert.ok(changed > 0 && changed < area * 0.02, `glow affected ${changed} of ${area} pixels`);
+    await toggle.click();
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
     await page.goto(new URL('?without-hdr', url).href);
@@ -687,7 +695,7 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
       return { status: status.textContent, score: document.querySelector('#chaos-score-value').textContent };
     });
     assert.deepEqual(result, { status: 'Tree hit', score: '035000' });
-  });
+  }, [renderProbe]);
 });
 
 test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {
@@ -722,7 +730,7 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
         }
 
-        const { hit, preHitBursts, secondaryBursts, expired } = await page.evaluate(() => {
+        const { hit, afterSwell, preHitBursts, secondaryBursts, expired } = await page.evaluate(() => {
           let preHitBursts = 0;
           const status = document.querySelector('#round-status');
           for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
@@ -731,13 +739,15 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           }
           const hit = window.ornamentFrame;
           const secondaryBursts = [];
+          let afterSwell;
           for (let frame = 0; frame < 120; frame += 1) {
             window.advanceFrame();
+            if (frame === 11) afterSwell = window.ornamentFrame;
             secondaryBursts.push(...window.ornamentFrame.sparkBursts);
           }
           // Repeated bounces can emit sparks after the scoring contacts.
           for (let batch = 0; batch < 40; batch += 1) window.advanceFrame(4);
-          return { hit, preHitBursts, secondaryBursts, expired: window.ornamentFrame };
+          return { hit, afterSwell, preHitBursts, secondaryBursts, expired: window.ornamentFrame };
         });
 
         assert.equal(ready.sparkBursts.length, 0);
@@ -745,6 +755,10 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         assert.equal(preHitBursts, 0);
         assert.equal(hit.sparkBursts.length, 1);
         assert.equal(hit.celebrating, reducedMotion === 'no-preference');
+        if (reducedMotion === 'no-preference') {
+          assert.equal(afterSwell.celebrating, true);
+          assert.ok(afterSwell.celebrationSize > hit.celebrationSize * 1.25);
+        }
         const primary = hit.sparkBursts[0];
         assert.ok(Math.hypot(...primary.point.map((value, axis) => value - hit.attached.worldPosition[axis])) < 0.35);
         const landing = secondaryBursts.find(({ count, point }) => count < primary.count && Math.abs(point[1]) < 0.01);
@@ -796,6 +810,11 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.equal(await toggle.evaluate((button) => button === document.activeElement), true);
           await page.keyboard.press('Space');
           assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+          const activeAfterToggle = await page.evaluate(() => {
+            window.advanceFrame();
+            return window.ornamentFrame.celebrating;
+          });
+          assert.equal(activeAfterToggle, false);
           const disabled = await replay();
           assert.equal(disabled.status, 'Tree hit');
           assert.equal(disabled.celebrating, false);
