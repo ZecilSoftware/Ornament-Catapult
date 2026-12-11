@@ -8,7 +8,7 @@ const launchButton = document.querySelector('#launch');
 const resetButton = document.querySelector('#reset');
 const effectsButton = document.querySelector('#effects');
 const roundLabels = {
-  ready: 'Ready. Pull the ornament away from the tree, then release.',
+  ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
   hit: 'Tree hit',
   missed: 'Missed',

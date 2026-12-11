@@ -63,9 +63,13 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       projectile.position.copy(position);
       moveBands(position);
     },
-    setAimSight(position, velocity) {
-      if (position) aimSight.show(round, position, scaleLaunchVelocity(velocity));
-      else aimSight.clear();
+    setAimSight(origin, heading, position, velocity) {
+      if (!origin) {
+        aimSight.clear();
+        return;
+      }
+      aimSight.showHeading(origin, heading);
+      if (position) aimSight.showArc(round, position, scaleLaunchVelocity(velocity));
     },
     launch,
   });
@@ -280,6 +284,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
 
     if (disposed) return;
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
+    aim.update();
     aimSight.setReducedMotion(reduceMotion.matches);
     const renderCamera = impactEffects.getCamera();
     if (bloom) bloom.render(renderCamera);
@@ -316,6 +321,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       cancelAnimationFrame(frameId);
       observer.disconnect();
       aim.dispose();
+      aimSight.dispose();
       impactHandlers.clear();
       landedShots.clear();
       activeShots.clear();

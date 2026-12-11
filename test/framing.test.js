@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
-import { decorations, launchOrigin, maxPull, testVelocity, treeZ } from '../src/layout.js';
+import { decorations, launchForward, launchOrigin, maxPull, testVelocity, treeZ } from '../src/layout.js';
 import { createRoundPhysics } from '../src/physics.js';
 import { createScene } from '../src/scene.js';
 
@@ -37,19 +37,11 @@ test('the tree and loaded slingshot fit desktop and touch playfields even after 
     for (const [width, height] of playfields) {
       playfield.resize(width / height);
       camera.updateMatrixWorld();
-      const towardCamera = camera.position.clone().sub(origin).normalize();
-      const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 12) {
-        const center = towardCamera.clone()
-          .addScaledVector(right, Math.cos(angle) * 0.75)
-          .addScaledVector(up, Math.sin(angle) * 0.75)
-          .setLength(maxPull).add(origin);
-        for (const y of [-0.4, 0.4]) {
-          const point = center.clone().add(new Vector3(0, y, 0)).project(camera);
-          assert.ok(Math.abs(point.x) <= 0.95 && Math.abs(point.y) <= 0.98,
-            `Full draw clipped the ornament at ${width} × ${height}`);
-        }
+      const center = origin.clone().addScaledVector(new Vector3(launchForward.x, 0, launchForward.z), -maxPull);
+      for (const y of [-0.4, 0.4]) {
+        const point = center.clone().add(new Vector3(0, y, 0)).project(camera);
+        assert.ok(Math.abs(point.x) <= 0.95 && Math.abs(point.y) <= 0.98,
+          `Full draw clipped the ornament at ${width} × ${height}`);
       }
     }
   } finally {
