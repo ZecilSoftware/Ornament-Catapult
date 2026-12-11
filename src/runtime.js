@@ -41,6 +41,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
   const landedShots = new Map();
+  const landedToys = new Map();
   const activeShots = new Map();
   const scoredPairs = new Set();
   let round;
@@ -137,6 +138,15 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       model.position.copy(round.gifts[index].position);
       model.quaternion.copy(round.gifts[index].quaternion);
     });
+    for (const [body, toy] of landedToys) {
+      toy.position.copy(body.position);
+      toy.quaternion.copy(body.quaternion);
+    }
+  }
+
+  function landToy(index, toy) {
+    const body = round.addLandedToy(index, toy.position, toy.quaternion, toy.userData.halfExtents);
+    landedToys.set(body, toy);
   }
 
   function dispatchImpacts(activeRound, impacts) {
@@ -185,6 +195,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     for (const { model } of activeShots.values()) model.removeFromParent();
     for (const model of landedShots.values()) model.removeFromParent();
     landedShots.clear();
+    landedToys.clear();
     activeShots.clear();
     round = createRoundPhysics();
     scoredPairs.clear();
@@ -216,8 +227,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     const elapsed = previousFrame === undefined ? 0 : Math.min((now - previousFrame) / 1000, 0.08);
     previousFrame = now;
     impactEffects.update(elapsed, reduceMotion.matches);
-    giftEffects.update(elapsed);
-    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0)) {
+    giftEffects.update(elapsed, landToy);
+    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0 || round.hasMovingToys)) {
       const activeRound = round;
       reactionTime -= elapsed;
       round.step(elapsed);
@@ -324,6 +335,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       aimSight.dispose();
       impactHandlers.clear();
       landedShots.clear();
+      landedToys.clear();
       activeShots.clear();
       round = undefined;
       bloom?.dispose();

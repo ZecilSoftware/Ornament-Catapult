@@ -772,10 +772,11 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
   }
 });
 
-test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and resets', async () => {
+test('a mouse-fired ornament bursts a gift and a later shot knocks its landed toy away', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
+      Math.random = () => 0.45;
       let callback;
       let frame = 0;
       window.requestAnimationFrame = (next) => { callback = next; };
@@ -784,6 +785,7 @@ test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and res
     await page.goto(url);
     const { x, y } = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
+      document.querySelector('#effects').click();
       window.advanceFrame();
       return window.ornamentFrame.readyPoint;
     });
@@ -806,9 +808,17 @@ test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and res
       const airborne = snapshot();
       for (let frame = 0; frame < 40; frame += 1) window.advanceFrame();
       const landed = snapshot();
+      for (let frame = 0; frame < 12; frame += 1) window.advanceFrame();
+      const resting = snapshot();
+      const [x, y, z] = landed.giftToys[0].position;
+      document.querySelector('#launch').click();
+      // Approach from the far side of the toy, clear of the trunk.
+      window.ornamentShots[1].redirect({ x: x + 0.6, y, z: z - 0.6 }, { x: -28, y: 0, z: 28 });
+      for (let frame = 0; frame < 18; frame += 1) window.advanceFrame();
+      const knocked = snapshot();
       document.querySelector('#reset').click();
       window.advanceFrame();
-      return { burst, groundedAtBurst, airborne, landed, reset: snapshot() };
+      return { burst, groundedAtBurst, airborne, landed, resting, knocked, reset: snapshot() };
     });
 
     assert.equal(result.burst.giftVisible, false);
@@ -821,6 +831,9 @@ test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and res
     const { position: [landX, landY, landZ], restHeight } = result.landed.giftToys[0];
     assert.ok(Math.abs(landY - groundY - restHeight) < 1e-6);
     assert.ok(Math.hypot(landX, landZ - treeZ) <= 4.6 + 1e-6);
+    assert.deepEqual(result.resting, result.landed);
+    const [knockedX, knockedY, knockedZ] = result.knocked.giftToys[0].position;
+    assert.ok(Math.hypot(knockedX - landX, knockedY - landY, knockedZ - landZ) > 0.2);
     assert.deepEqual(result.reset, { giftVisible: true, giftToys: [], giftFragments: 0 });
   }, [renderProbe]);
 });
