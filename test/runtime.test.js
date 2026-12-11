@@ -1052,7 +1052,7 @@ test('all 20 random draws load one model and keep it through drag and flight', a
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
     const status = page.locator('#round-status');
-    const reset = page.getByRole('button', { name: 'Reset' });
+    const reset = page.locator('#reset');
     const expected = [
       'Round bauble', 'Faceted globe', 'Diamond', 'Wreath', 'Cube', 'Drop',
       'Star', 'Snowflake', 'Candy cane', 'Bell', 'Gift', 'Snowman', 'Christmas tree',
