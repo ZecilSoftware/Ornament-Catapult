@@ -161,23 +161,27 @@ test('short taps, Escape, a second finger, and browser cancellation leave the or
 const renderProbe = {
   name: 'test-ornament-render-probe',
   resolveId(id) {
-    if (id === '/ornament-render-probe.js') return id;
+    if (id === '/ornament-render-probe.js' || id === '/ornament-projectile-probe.js') return id;
   },
   load(id) {
-    if (id !== '/ornament-render-probe.js') return;
-    return `
-      import { Plane, World } from 'cannon-es';
-      import { Color, PerspectiveCamera, Scene, Vector3 } from 'three';
-      import { projectileRadius, slingshot, treeZ } from '/src/layout.js';
+    if (id === '/ornament-projectile-probe.js') return `
+      import { Box, Cylinder, Plane, World } from 'cannon-es';
+      import { groundY, presents, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
-      window.ornamentHits = [];
-      const reportedAttachments = new Set();
-      const framedCamera = new PerspectiveCamera();
-      const sparkColor = new Color();
+      const collisionTargets = new WeakMap();
       const addBody = World.prototype.addBody;
       World.prototype.addBody = function (body) {
         const result = addBody.call(this, body);
+        const shape = body.shapes[0];
+        const { x, y, z } = body.position;
+        // Identify layout bodies while they are still at their starting positions.
+        if (shape instanceof Box) {
+          const index = presents.findIndex((gift) => x === gift.x && z === gift.z && y === groundY + gift.height / 2);
+          if (index !== -1) collisionTargets.set(body, { target: 'present', index });
+        } else if (shape instanceof Cylinder && body.mass === 0 && x === 0 && y === 0 && z === treeZ) {
+          collisionTargets.set(body, { target: 'trunk' });
+        }
         if (body.velocity.lengthSquared() > 0) {
           const shot = {
             position: body.position.clone(),
@@ -188,6 +192,7 @@ const renderProbe = {
             constraintCount: this.constraints.length,
             collisionListeners: this.bodies.map((entry) => entry._listeners?.collide?.length ?? 0),
             grounded: false,
+            firstCollision: null,
             get verticalSpeed() { return body.velocity.y; },
             get active() { return body.world !== null; },
             redirect(position, velocity) {
@@ -197,12 +202,29 @@ const renderProbe = {
             },
           };
           body.addEventListener('collide', ({ body: target }) => {
-            if (target.shapes[0] instanceof Plane) shot.grounded = true;
+            if (target.shapes[0] instanceof Plane) {
+              shot.grounded = true;
+              shot.firstCollision ??= { target: 'snow' };
+            } else {
+              shot.firstCollision ??= collisionTargets.get(target) ?? { target: 'other' };
+            }
           });
           window.ornamentShots.push(shot);
         }
         return result;
       };
+    `;
+
+    if (id !== '/ornament-render-probe.js') return;
+    return `
+      import '/ornament-projectile-probe.js';
+      import { Color, PerspectiveCamera, Scene, Vector3 } from 'three';
+      import { projectileRadius, slingshot, treeZ } from '/src/layout.js';
+
+      window.ornamentHits = [];
+      const reportedAttachments = new Set();
+      const framedCamera = new PerspectiveCamera();
+      const sparkColor = new Color();
 
       Scene.prototype.onBeforeRender = (renderer, scene, camera) => {
         if (renderer.getRenderTarget()) return;
@@ -812,12 +834,12 @@ test('fresh rounds have a direct mouse shot to each of the 18 gifts and the trun
   // Hold time in milliseconds, then horizontal and vertical CSS-pixel offsets.
   // Inner boxes use shots that clear the front row or pass through its gaps.
   const giftShots = [
-    [290, -35, 17], [290, -17, 24], [290, 35, 20], [290, 55, 8], [170, 64, -60],
-    [290, -68, 13], [210, 7, -11], [290, 23, 15], [820, 77, 41], [490, -81, 36],
-    [290, 73, 2], [290, -50, 27], [290, 53, 26], [290, 76, 21], [290, -2, 30],
-    [290, -26, 31], [290, 93, 18], [230, -75, -28],
+    [290, -35, 17], [350, -19, 27], [350, 35, 28], [290, 55, 8], [350, 61, 21],
+    [290, -68, 13], [350, -2, 26], [350, 24, 22], [350, 80, 18], [350, -83, 13],
+    [350, 72, 10], [290, -50, 27], [290, 53, 26], [290, 76, 21], [350, -2, 38],
+    [350, -26, 38], [350, 89, 21], [230, -75, -28],
   ];
-  const trunkShot = [740, 6, 38];
+  const trunkShot = [300, 0, -4];
   assert.equal(giftShots.length, presents.length);
 
   await withBrowserPage(async (page, url) => {
@@ -830,6 +852,7 @@ test('fresh rounds have a direct mouse shot to each of the 18 gifts and the trun
     }));
     await page.goto(fixture);
     await page.evaluate(async () => {
+      await import('/ornament-projectile-probe.js');
       const { createRuntime } = await import('/src/runtime.js');
       // Render at a lower resolution while keeping the normal CSS-pixel input and camera aspect.
       Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
@@ -843,12 +866,16 @@ test('fresh rounds have a direct mouse shot to each of the 18 gifts and the trun
       runtime.onImpact((impact) => { firstImpact ??= impact; });
       window.resetGiftRound = () => {
         firstImpact = undefined;
+        window.ornamentShots.length = 0;
         runtime.reset();
         nextFrame(frame++ * 1000 / 60);
       };
-      window.firstGiftShotImpact = () => {
-        for (let step = 0; step < 90 && !firstImpact; step += 1) nextFrame(frame++ * 1000 / 60);
-        return firstImpact;
+      window.giftShotContacts = () => {
+        const [shot] = window.ornamentShots;
+        for (let step = 0; step < 90 && !(shot?.firstCollision && firstImpact); step += 1) {
+          nextFrame(frame++ * 1000 / 60);
+        }
+        return { collision: shot?.firstCollision, impact: firstImpact };
       };
     });
 
@@ -863,16 +890,18 @@ test('fresh rounds have a direct mouse shot to each of the 18 gifts and the trun
       await advanceCharge(page, hold);
       await page.mouse.up();
 
-      const impact = await page.evaluate(() => window.firstGiftShotImpact());
+      const { collision, impact } = await page.evaluate(() => window.giftShotContacts());
       if (index < giftShots.length) {
-        assert.equal(impact?.target, 'present', `First hit for gift ${index}`);
-        assert.equal(impact.targetIndex, index, `First hit for gift ${index}`);
+        assert.deepEqual(collision, { target: 'present', index }, `First collider for gift ${index}`);
+        assert.equal(impact?.target, 'present', `Burst event for gift ${index}`);
+        assert.equal(impact.targetIndex, index, `Burst event for gift ${index}`);
       } else {
+        assert.deepEqual(collision, { target: 'trunk' }, 'First collider for trunk shot');
         assert.equal(impact?.target, 'tree');
         assert.equal(impact.branchIndex, null);
       }
     }
-  });
+  }, [renderProbe]);
 });
 
 test('a mouse-fired ornament bursts a gift and a later shot knocks its landed toy away', async () => {
