@@ -80,6 +80,6 @@ Use **Reset** at any time, including while pulling, in flight, or after the reac
 
 ## ZEC-341 impact feedback
 
-At first contact, warm sparks spread from the struck spot. Follow-up bursts mark collisions as baubles fall and presents tip. Impacts at or above 10 world units per second briefly shake the view. The preset hits hard enough to trigger the shake. The shake settles within a quarter second and the sparks fade in about half a second or less.
+At first contact, larger sparkles spread from the struck spot. Every burst mixes green, red, blue, gold, and silver, including the follow-up bursts as baubles fall and presents tip. Impacts at or above 10 world units per second briefly shake the view. The preset hits hard enough to trigger the shake. The shake settles within a quarter second and the sparkles fade in about half a second or less.
 
 With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the baubles land in the snow.

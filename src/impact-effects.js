@@ -7,15 +7,17 @@ const maxSparks = 32;
 const strongHitSpeed = 10;
 const shakeDuration = 0.23;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-const sparkColors = [0xffb428, 0xff7238, 0xffdf75, 0xfff5d6].map((color) => new Color(color));
+// Green, red, blue, gold, and silver. Each burst starts with the full palette.
+const sparkColors = [0x24d26b, 0xff365a, 0x3995ff, 0xffc83c, 0xcad7ea].map((color) => new Color(color));
 
 export function createImpactEffects(scene, camera, texture) {
   const renderCamera = camera.clone();
-  const bursts = Array.from({ length: burstCount }, () => {
+  const bursts = Array.from({ length: burstCount }, (_, burstIndex) => {
     const positions = new BufferAttribute(new Float32Array(maxSparks * 3), 3).setUsage(DynamicDrawUsage);
     const colors = new BufferAttribute(new Float32Array(maxSparks * 3), 3);
     for (let index = 0; index < maxSparks; index += 1) {
-      const { r, g, b } = sparkColors[index % sparkColors.length];
+      const colorIndex = (index + Math.floor(index / sparkColors.length) + burstIndex) % sparkColors.length;
+      const { r, g, b } = sparkColors[colorIndex];
       colors.setXYZ(index, r, g, b);
     }
     const geometry = new BufferGeometry();
@@ -46,7 +48,7 @@ export function createImpactEffects(scene, camera, texture) {
       burst.duration = MathUtils.lerp(0.24, 0.52, strength);
       points.position.copy(point);
       points.geometry.setDrawRange(0, count);
-      points.material.size = MathUtils.lerp(0.34, 0.58, strength);
+      points.material.size = MathUtils.lerp(0.68, 1.16, strength);
       points.material.opacity = 1;
       points.visible = true;
 
