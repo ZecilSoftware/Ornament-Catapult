@@ -219,6 +219,7 @@ main {
 @media (max-width: 32rem) and (max-height: 25rem) {
   #game-menu-panel {
     grid-auto-flow: column;
+    width: max-content;
   }
 
   #game-menu-panel > button {

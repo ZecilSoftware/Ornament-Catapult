@@ -1521,12 +1521,13 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     assert.equal(effects.y, launch.y);
     assert.ok(reset.x + reset.width < effects.x);
     assert.ok(effects.x + effects.width < launch.x);
-    for (const bounds of [reset, effects, launch]) {
-      assert.ok(bounds.width >= 44 && bounds.height >= 44);
-    }
     const panel = await page.locator('#game-menu-panel').boundingBox();
     const canvas = await page.locator('canvas').boundingBox();
     assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
+    for (const bounds of [reset, effects, launch]) {
+      assert.ok(bounds.width >= 44 && bounds.height >= 44);
+      assert.ok(bounds.x + bounds.width <= panel.x + panel.width);
+    }
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(panel.y + panel.height <= target.y);
 
