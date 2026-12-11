@@ -14,6 +14,7 @@ const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
   hit: 'Tree hit',
+  'santa-hit': 'Santa hit',
   missed: 'Missed',
 };
 
