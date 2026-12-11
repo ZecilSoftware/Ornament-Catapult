@@ -7,6 +7,9 @@ import { createScene } from './scene.js';
 
 const launchVelocityMultiplier = 4.5;
 const testLaunchSpeed = 60;
+const firstTreeHitPoints = 10_000;
+const detachedOrnamentPoints = 5_000;
+const secondaryContactPoints = 1_000;
 
 function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier) {
   return {
@@ -130,7 +133,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       scoredPairs.add(pair);
     }
     const detached = round.ornaments.filter(({ hanger }) => !hanger).length;
-    setScore(10 + 5 * detached + scoredPairs.size);
+    setScore(firstTreeHitPoints + detachedOrnamentPoints * detached
+      + secondaryContactPoints * scoredPairs.size);
   }
 
   function reset() {

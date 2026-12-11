@@ -680,7 +680,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.afterAbortedFlight.score, 'Chaos score: 0');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
     assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
-      ['Chaos score: 35', 'Chaos score: 38', 'Chaos score: 40']);
+      ['Chaos score: 35000', 'Chaos score: 38000', 'Chaos score: 40000']);
     assert.equal(result.afterRepeatContacts, result.settledScore);
     assert.equal(result.restingScore, result.settledScore);
     assert.equal(result.resetScore, 'Chaos score: 0');
@@ -853,9 +853,9 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
     });
 
     assert.equal(result.hitState, 'hit');
-    assert.equal(result.hitScore, 35);
+    assert.equal(result.hitScore, 35_000);
     assert.equal(result.launchScore, result.hitScore);
-    assert.deepEqual(result.afterReaction, { state: 'in-flight', score: 36 });
+    assert.deepEqual(result.afterReaction, { state: 'in-flight', score: 36_000 });
   });
 });
 
