@@ -20,7 +20,7 @@ const runtime = createRuntime({
     launchButton.disabled = state === 'in-flight';
   },
   onScoreChange(value) {
-    score.textContent = value;
+    score.textContent = String(value).padStart(6, '0');
   },
 });
 

@@ -11,7 +11,10 @@
       <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status">
         <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
         <p id="playfield-error" role="alert" hidden></p>
-        <output id="chaos-score"><span class="score-label">Chaos score: </span><span id="chaos-score-value">0</span></output>
+        <output id="chaos-score" aria-labelledby="chaos-score-label">
+          <span id="chaos-score-label">SCORE</span>
+          <span id="chaos-score-value">000000</span>
+        </output>
         <div class="controls">
           <button id="launch" type="button" disabled>Test launch</button>
           <button id="reset" type="button" disabled>Reset</button>

@@ -165,7 +165,7 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     t.diagnostic('Touch release 8 CSS px beyond the canvas added exactly one steered shot.');
     await reset.click();
     await status.getByText(/^Ready/).waitFor();
-    assert.equal(await page.locator('#chaos-score').textContent(), 'Chaos score: 0');
+    assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
 
     await page.mouse.click(grab.x, grab.y);
     await status.getByText(/^Ready/).waitFor();
@@ -568,8 +568,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const status = document.querySelector('#round-status');
       const launch = document.querySelector('#launch');
       const reset = document.querySelector('#reset');
-      const score = () => document.querySelector('#chaos-score').textContent;
-      const scoreValue = () => Number(score().replace('Chaos score: ', ''));
+      const score = () => document.querySelector('#chaos-score-value').textContent;
       const advance = (frames) => {
         // Batch up to four fixed steps within the runtime's catch-up limit.
         for (let frame = 0; frame < frames; frame += 4) {
@@ -621,13 +620,13 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const restingScore = score();
 
       const canRelaunch = !launch.disabled;
-      const scoreBeforeSecondLaunch = scoreValue();
+      const scoreBeforeSecondLaunch = Number(score());
       launch.click();
       for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
         window.advanceFrame();
       }
       const secondHit = window.ornamentFrame;
-      const secondHitScoreDelta = scoreValue() - scoreBeforeSecondLaunch;
+      const secondHitScoreDelta = Number(score()) - scoreBeforeSecondLaunch;
       advance(30);
       const afterSecondHit = window.ornamentFrame;
 
@@ -685,17 +684,17 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.replay.attached.parentTilt, result.hit.attached.parentTilt);
     assert.deepEqual(result.replay.attached.worldPosition, result.hit.attached.worldPosition);
     assert.equal(result.flightStatus, 'In flight');
-    assert.equal(result.flightScore, 'Chaos score: 0');
+    assert.equal(result.flightScore, '000000');
     assert.match(result.afterAbortedFlight.status, /^Ready/);
-    assert.equal(result.afterAbortedFlight.score, 'Chaos score: 0');
+    assert.equal(result.afterAbortedFlight.score, '000000');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
     assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
-      ['Chaos score: 35000', 'Chaos score: 38000', 'Chaos score: 40000']);
+      ['035000', '038000', '040000']);
     assert.equal(result.afterRepeatContacts, result.settledScore);
     assert.equal(result.restingScore, result.settledScore);
-    assert.equal(result.resetScore, 'Chaos score: 0');
+    assert.equal(result.resetScore, '000000');
     assert.equal(result.replayScore, result.settledScore);
-    assert.equal(result.finalScore, 'Chaos score: 0');
+    assert.equal(result.finalScore, '000000');
     assert.match(result.finalStatus, /^Ready/);
     assert.deepEqual(result.finalPosition, result.ready.worldPosition);
 
@@ -1074,13 +1073,18 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     const reset = page.getByRole('button', { name: 'Reset' });
     const launch = page.getByRole('button', { name: 'Test launch' });
     const canvas = await page.locator('canvas').boundingBox();
-    const score = await page.locator('#chaos-score').evaluate((element) => {
+    const scoreHud = page.getByRole('status', { name: 'SCORE', exact: true });
+    await scoreHud.waitFor();
+    const score = await scoreHud.evaluate(async (element) => {
+      const faces = await document.fonts.load('16px "Press Start 2P"', 'SCORE0123456789');
       const { x, y, right } = element.getBoundingClientRect();
-      const { color, fontSize } = getComputedStyle(element);
-      return { x, y, right, color, fontSize };
+      const { color, fontSize, textShadow } = getComputedStyle(element.querySelector('#chaos-score-value'));
+      return { x, y, right, color, fontSize, textShadow, pixelFontLoaded: faces[0]?.status === 'loaded' };
     });
-    assert.equal(score.color, 'rgb(0, 0, 0)');
-    assert.equal(score.fontSize, '32px');
+    assert.ok(score.pixelFontLoaded);
+    assert.equal(score.color, 'rgb(255, 224, 138)');
+    assert.equal(score.fontSize, '16px');
+    assert.notEqual(score.textShadow, 'none');
     assert.ok(score.x > canvas.x && score.y - canvas.y < 16);
     assert.ok(canvas.x + canvas.width - score.right < 16);
     assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), 'inset(50%)');
