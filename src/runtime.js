@@ -4,6 +4,7 @@ import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
+import { createSantaVisit } from './santa-visit.js';
 import { createScene } from './scene.js';
 import { createScoreFlights } from './score-flights.js';
 
@@ -12,6 +13,7 @@ const testLaunchSpeed = 60;
 const firstTreeHitPoints = 10_000;
 const detachedOrnamentPoints = 5_000;
 const secondaryContactPoints = 1_000;
+const santaHitPoints = 15_000;
 const reactionDuration = 5;
 const celebrationWindow = 0.35;
 const celebrationDetachments = 3;
@@ -36,7 +38,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
 
   const playfield = createScene();
   const { scene, camera, tree, branches, decorations, gifts, loadOrnament, moveBands } = playfield;
-  const { giftEffects, impactEffects } = playfield;
+  const { extraDecorations, extraGifts, giftEffects, impactEffects, santa } = playfield;
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -48,6 +50,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
   const scoredPairs = new Set();
   let round;
   let projectile;
+  let visit;
   let state;
   let score;
   let reactionTime;
@@ -149,6 +152,31 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     }
   }
 
+  function syncSanta() {
+    santa.root.visible = Boolean(round.santa.world);
+    if (santa.root.visible) {
+      santa.root.position.copy(round.santa.position);
+      santa.root.quaternion.copy(round.santa.quaternion);
+      santa.animate(visit, reduceMotion.matches);
+    }
+    extraGifts.forEach((model, index) => {
+      const body = round.extraGifts[index];
+      model.visible = Boolean(body.world) || visit.phase === 'delivering';
+      model.position.copy(body.position);
+      model.quaternion.copy(body.quaternion);
+    });
+    extraDecorations.forEach(({ ornament, hanger, twig }, index) => {
+      const physics = round.santaOrnaments[index];
+      const attachedToWorld = Boolean(physics.body.world);
+      ornament.visible = attachedToWorld || visit.phase === 'tossing';
+      twig.visible = attachedToWorld;
+      hanger.visible = attachedToWorld && Boolean(physics.hanger);
+      const { position, quaternion } = physics.body;
+      ornament.position.set(position.x, position.y, position.z - treeZ);
+      ornament.quaternion.copy(quaternion);
+    });
+  }
+
   function landToy(index, toy) {
     const body = round.addLandedToy(index, toy.position, toy.quaternion, toy.userData.halfExtents);
     landedToys.set(body, toy);
@@ -171,8 +199,8 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     onScoreChange(score);
   }
 
-  function scoreReaction(firstImpact, secondaryImpacts) {
-    const awards = [];
+  function scoreReaction(firstImpact, secondaryImpacts, santaImpacts) {
+    const awards = santaImpacts.map(({ point }) => ({ points: santaHitPoints, point }));
     if (firstImpact) awards.push({ points: firstTreeHitPoints, point: firstImpact.point });
     const detachments = round.drainDetachments();
     for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point });
@@ -209,11 +237,13 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     landedToys.clear();
     activeShots.clear();
     round = createRoundPhysics();
+    visit = createSantaVisit(round);
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;
     pendingCelebration = undefined;
     syncProps();
+    syncSanta();
     setScore(0);
     loadNext('ready');
   }
@@ -239,12 +269,16 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     previousFrame = now;
     impactEffects.update(elapsed, reduceMotion.matches);
     giftEffects.update(elapsed, landToy);
-    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0 || round.hasMovingToys)) {
+    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visit.active)) {
       const activeRound = round;
       const hadTreeHit = activeRound.hasTreeHit;
       reactionTime -= elapsed;
+      visit.update(elapsed);
       round.step(elapsed);
       syncProps();
+      const santaImpacts = round.drainSantaImpacts();
+      if (santaImpacts.length > 0) visit.hit();
+      syncSanta();
 
       const impacts = [];
       let result;
@@ -261,7 +295,10 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
           landedShots.set(shot, model);
           impacts.push(shot.impact);
           reactionTime = reactionDuration;
-          if (model === projectile) result = shot.grounded ? 'missed' : 'hit';
+          if (model === projectile) {
+            if (shot.santaImpact) result = 'santa-hit';
+            else result = shot.grounded ? 'missed' : 'hit';
+          }
         } else {
           model.position.copy(shot.body.position);
           model.quaternion.copy(shot.body.quaternion);
@@ -272,7 +309,10 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
             activeShots.delete(shot);
             model.removeFromParent();
           }
-          if (model === projectile && (shot.grounded || expired)) result = 'missed';
+          if (model === projectile) {
+            if (shot.santaImpact) result = 'santa-hit';
+            else if (shot.grounded || expired) result = 'missed';
+          }
         }
       }
 
@@ -284,7 +324,9 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       }
 
       const secondaryImpacts = round.drainSecondaryImpacts();
-      for (const burst of round.drainGiftBursts()) {
+      const giftBursts = round.drainGiftBursts();
+      visit.recordDisturbance(giftBursts);
+      for (const burst of giftBursts) {
         giftEffects.burst(burst);
         impacts.push(burst.impact);
       }
@@ -292,16 +334,16 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
         projectile.name = 'fired-projectile';
         loadNext(result);
       }
-      if (round === activeRound && activeRound.hasTreeHit) {
-        if (bloom && !reduceMotion.matches) {
+      if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length > 0)) {
+        if (bloom && activeRound.hasTreeHit && !reduceMotion.matches) {
           const treeImpact = impacts.findLast(({ target }) => target === 'tree');
           if (treeImpact) {
             pendingCelebration = { point: treeImpact.point, detachedBefore: detachedCount };
           }
         }
-        scoreReaction(hadTreeHit ? undefined : round.firstTreeImpact, secondaryImpacts);
+        scoreReaction(hadTreeHit ? undefined : round.firstTreeImpact, secondaryImpacts, santaImpacts);
       }
-      impacts.push(...secondaryImpacts);
+      impacts.push(...santaImpacts, ...secondaryImpacts);
       dispatchImpacts(activeRound, impacts);
     }
 
@@ -353,6 +395,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       landedToys.clear();
       activeShots.clear();
       round = undefined;
+      visit = undefined;
       bloom?.dispose();
       playfield.dispose();
       renderer.dispose();

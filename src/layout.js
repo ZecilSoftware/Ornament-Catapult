@@ -112,3 +112,30 @@ export const presents = [
   x: x * treeScale, z: treeZ + z * treeScale, size, angle, wrap,
   height: size * (index % 2 ? 0.79 : 0.64),
 }));
+
+// Santa brings these boxes after tidying the original pile.
+export const santaPresents = [
+  { x: -1.25, z: treeZ + 4.05, size: 0.54, angle: -0.22, wrap: 'amber', height: 0.42 },
+  { x: 0.14, z: treeZ + 3.35, size: 0.64, angle: 0.14, wrap: 'teal', height: 0.46 },
+  { x: 2.23, z: treeZ + 4.12, size: 0.50, angle: -0.18, wrap: 'red', height: 0.38 },
+];
+
+export const santaDecorations = treeLayers.flatMap(({ bottom }, branch) => {
+  const count = 9 - branch * 2;
+  return Array.from({ length: 3 }, (_, index) => {
+    // Set each new bauble between two starting baubles at the front of its tier.
+    const angle = (index - 0.5 - branch) * 2 * Math.PI / count + branch * 0.88 + 0.25;
+    const radius = 0.21;
+    const y = bottom + 0.24;
+    const anchorY = y + radius + 0.15;
+    const distance = foliageRadiusInBand(y - radius, anchorY) + radius + 0.06;
+    const position = { x: Math.sin(angle) * distance, y, z: Math.cos(angle) * distance };
+    return { branch, radius, position, anchor: { ...position, y: anchorY } };
+  });
+});
+
+export const santaPath = {
+  entrance: { x: -4.4, z: treeZ + 3.4 },
+  work: { x: -0.32, z: treeZ + 4.04 },
+  exit: { x: 4.7, z: treeZ + 3.6 },
+};
