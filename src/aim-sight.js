@@ -56,6 +56,11 @@ export function createAimSight(scene) {
   endpoint.visible = false;
   scene.add(sight, heading, endpoint);
 
+  function clearArc() {
+    sight.visible = false;
+    endpoint.visible = false;
+  }
+
   return {
     showHeading(origin, direction) {
       heading.position.copy(origin).addScaledVector(direction, 8);
@@ -68,10 +73,10 @@ export function createAimSight(scene) {
       endpoint.visible = sight.visible;
       if (endpoint.visible) endpoint.position.fromArray(segments, geometry.instanceCount * 6 - 3);
     },
+    clearArc,
     clear() {
-      sight.visible = false;
+      clearArc();
       heading.visible = false;
-      endpoint.visible = false;
     },
     setReducedMotion(reducedMotion) {
       material.opacity = reducedMotion ? 0.65 : 0.9;

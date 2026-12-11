@@ -313,7 +313,7 @@ const renderProbe = {
   },
 };
 
-test('mouse and touch charge independently of aim, preview the shot, and hit low at full power', async (t) => {
+test('mouse and touch sweep power independently of aim, preview the shot, and hit low at full power', async (t) => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
@@ -343,7 +343,7 @@ test('mouse and touch charge independently of aim, preview the shot, and hit low
 
       await start();
       await advanceCharge(page, 125);
-      await waitForDraw(12);
+      await waitForDraw(13);
       await release();
       assert.ok(Math.abs((await latestShot()).speed - 11.25) < 1e-6, 'a short hold fires a light shot');
       await reset.click();
@@ -372,7 +372,6 @@ test('mouse and touch charge independently of aim, preview the shot, and hit low
       assert.ok(Math.abs(Math.hypot(...full.worldPosition.map((value, index) => value - origin[index])) - maxPull) < 1e-6);
       assert.equal(full.aimSight.opacity, phone ? 0.65 : 0.9);
       assert.equal(full.aimSight.width, 2.5);
-      await advanceCharge(page, 500);
       await release();
       const { position, velocity, speed } = await latestShot();
       assert.ok(Math.abs(speed - 90) < 1e-6);
@@ -395,7 +394,29 @@ test('mouse and touch charge independently of aim, preview the shot, and hit low
 
       await reset.click();
       await start();
-      await advanceCharge(page, 1400);
+      await advanceCharge(page, 1000);
+      await waitForDraw(100);
+      await advanceCharge(page, 500);
+      await waitForDraw(50);
+      await page.waitForFunction((half) => {
+        const { worldPosition, aimSight } = window.ornamentFrame;
+        return aimSight?.segment.every((coordinate, index) => coordinate === half.aimSight.segment[index]) &&
+          worldPosition.every((coordinate, index) => coordinate === half.worldPosition[index]);
+      }, half);
+      await advanceCharge(page, 500);
+      await waitForDraw(0);
+      await page.waitForFunction(() => {
+        const { aimHeading, aimSight, aimEndpoint } = window.ornamentFrame;
+        return aimHeading && !aimSight && !aimEndpoint;
+      });
+      await release();
+      await status.getByText(/^Ready/).waitFor();
+      assert.equal(await page.evaluate(() => window.ornamentShots.length), 3, 'releasing at zero leaves the ornament loaded');
+
+      await start();
+      await advanceCharge(page, 2500);
+      await waitForDraw(50);
+      await advanceCharge(page, 500);
       await waitForDraw(100);
       await move({ x: Math.round(canvas.x) - 8, y: grab.y - 45 });
       await page.waitForFunction((level) => window.ornamentFrame.aimHeading?.[1] > level + 0.1, full.aimHeading[1]);
@@ -405,6 +426,21 @@ test('mouse and touch charge independently of aim, preview the shot, and hit low
       assert.ok(Math.abs(steered.speed - 90) < 1e-6);
       assert.ok(steered.velocity.y > 0 && steered.velocity.x < velocity.x);
       await status.getByText('Missed', { exact: true }).waitFor();
+
+      await reset.click();
+      await start();
+      await advanceCharge(page, 3750);
+      await waitForDraw(25);
+      const falling = await page.evaluate(() => window.ornamentFrame);
+      assert.equal(await page.getByRole('meter', { name: 'Draw' }).evaluate((meter) => meter.value), 25);
+      await release();
+      const descendingShot = await latestShot();
+      assert.ok(Math.abs(descendingShot.speed - 22.5) < 1e-6);
+      const [startX, startY, startZ, endX, endY, endZ] = falling.aimSight.segment;
+      const { position: startPosition, velocity: shotVelocity } = descendingShot;
+      assert.ok(Math.hypot(startX - startPosition.x, startY - startPosition.y, startZ - startPosition.z) < 1e-5);
+      assert.ok(Math.hypot(endX - startX - shotVelocity.x * 0.05, endY - startY - shotVelocity.y * 0.05,
+        endZ - startZ - shotVelocity.z * 0.05) < 0.02);
     }
   }, [renderProbe]);
 });
@@ -1080,6 +1116,7 @@ test('all 20 random draws load one model and keep it through drag and flight', a
 
 test('an off-center touch aims at 320 × 640 with a clear Draw readout', async () => {
   await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
@@ -1092,6 +1129,7 @@ test('an off-center touch aims at 320 × 640 with a clear Draw readout', async (
     assert.ok(target.y >= canvas.y && target.y + target.height <= canvas.y + canvas.height);
     const touch = await touchInput(page);
     await touch('touchStart', [{ x: readyPoint.x + 10, y: readyPoint.y }]);
+    await advanceCharge(page, 1000);
     const draw = page.locator('.draw-readout');
     await draw.getByText('Draw 100%', { exact: true }).waitFor();
     const drawBounds = await draw.boundingBox();
