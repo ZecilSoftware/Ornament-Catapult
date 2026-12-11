@@ -98,7 +98,7 @@ Use **FX** to turn the enhanced effects on or off during play. The switch starts
 
 ## ZEC-344 gameplay sound
 
-A charged release or **Test launch** plays a short slingshot snap. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
+A charged release or **Test launch** plays a rubber-band twang that drops in pitch, with a quick whoosh as the ornament leaves the fork. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
 
 The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any sound from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
 
