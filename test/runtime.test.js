@@ -309,6 +309,10 @@ const renderProbe = {
           hangerVisible: fallingBauble.getObjectByName('hanger').visible,
           giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           giftVisible: gift.visible,
+          santaVisible: scene.getObjectByName('santa').visible,
+          santaGiftCount: [18, 19, 20].filter((index) => scene.getObjectByName('present-' + index).visible).length,
+          santaOrnamentCount: fallingBauble.parent.children
+            .filter(({ name, visible }) => visible && name.startsWith('santa-decoration-')).length,
           giftToys: scene.children.filter(({ name }) => name.startsWith('gift-toy-'))
             .map(({ position, userData }) => ({ position: position.toArray(), restHeight: userData.restHeight })),
           giftFragments: scene.getObjectByName('gift-wrapper-fragments').children.filter(({ visible }) => visible).length,
@@ -1521,5 +1525,95 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     await page.getByText('Draw 50%', { exact: true }).waitFor();
     await touch('touchEnd');
     assert.equal(await page.evaluate(() => window.ornamentShots.at(-1).speed), 45);
+  }, [renderProbe]);
+});
+
+test('a gift burst brings Santa, who can be hit and leaves playable gifts and ornaments behind', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    const fixture = new URL('santa-visit-test', url).href;
+    await page.route(fixture, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><link rel="stylesheet" href="/src/style.css">
+        <div id="viewport" style="width: 958px; height: 774px"></div>`,
+    }));
+    await page.goto(fixture);
+    await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      const { createRuntime } = await import('/src/runtime.js');
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      let nextFrame;
+      let frame = 0;
+      let state;
+      let score;
+      const impacts = [];
+      window.requestAnimationFrame = (callback) => { nextFrame = callback; };
+      const runtime = createRuntime({
+        viewport: document.querySelector('#viewport'),
+        onRoundState: (value) => { state = value; },
+        onScoreChange: (value) => { score = value; },
+      });
+      runtime.setEnhancedEffects(false);
+      runtime.onImpact((impact) => impacts.push(impact.target));
+      window.resetSantaRound = () => {
+        const random = Math.random;
+        Math.random = () => 0;
+        runtime.reset();
+        Math.random = random;
+        impacts.length = 0;
+      };
+      window.advanceSantaFrames = (count) => {
+        for (let step = 0; step < count; step += 1) nextFrame(frame++ * 1000 / 60);
+        const { santaVisible, santaGiftCount, santaOrnamentCount } = window.ornamentFrame;
+        return { state, score, santaVisible, santaGiftCount, santaOrnamentCount, impacts };
+      };
+      window.resetSantaRound();
+    });
+
+    async function fire(hold, dx, dy) {
+      const grab = await page.locator('.ornament-grab-target').boundingBox();
+      const x = Math.round(grab.x + grab.width / 2);
+      const y = Math.round(grab.y + grab.height / 2);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy);
+      await advanceCharge(page, hold);
+      await page.mouse.up();
+    }
+
+    const advance = (frames) => page.evaluate((n) => window.advanceSantaFrames(n), frames);
+    assert.equal((await advance(180)).santaVisible, false);
+
+    await fire(290, -35, 17);
+    const disturbed = await advance(45);
+    assert.ok(disturbed.impacts.length > 0 && disturbed.impacts.every((target) => target === 'present'));
+    assert.equal(disturbed.santaVisible, false);
+    const arrived = await advance(345);
+    assert.equal(arrived.santaVisible, true);
+    assert.equal(arrived.santaGiftCount, 3);
+    assert.equal(arrived.santaOrnamentCount, 9);
+
+    await fire(500, 15, 17);
+    const hit = await advance(30);
+    assert.equal(hit.state, 'santa-hit');
+    assert.equal(hit.score, 15_000);
+    assert.equal(hit.impacts.filter((target) => target === 'santa').length, 1);
+    assert.ok(!hit.impacts.includes('tree'));
+
+    const departed = await advance(310);
+    assert.equal(departed.santaVisible, false);
+    assert.equal(departed.santaGiftCount, 3);
+    assert.equal(departed.santaOrnamentCount, 9);
+
+    await page.evaluate(() => window.resetSantaRound());
+    const reset = await advance(1);
+    assert.deepEqual(reset, {
+      state: 'ready', score: 0, santaVisible: false, santaGiftCount: 0, santaOrnamentCount: 0, impacts: [],
+    });
+
+    await fire(290, -35, 17);
+    assert.equal((await advance(150)).santaVisible, true);
+    await page.evaluate(() => window.resetSantaRound());
+    assert.deepEqual(await advance(650), reset);
   }, [renderProbe]);
 });

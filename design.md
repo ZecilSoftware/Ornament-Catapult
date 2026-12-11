@@ -107,3 +107,11 @@ A gift burst still shows regular impact feedback. When a tree hit qualifies for 
 ## ZEC-360 more gifts under the tree
 
 Eighteen wrapped gifts fill two staggered rows and spill around both sides of the tree. Short and tall boxes use gold ribbons over red, teal, blue, plum, and amber paper. Shots can reach the inner boxes through gaps or over the front row, and a low shot can still reach the trunk. Every box can burst once per round and release one random toy. Reset restores all 18 boxes and clears their toys and scraps.
+
+## ZEC-367 Santa visits
+
+Santa can visit after a wrapped gift bursts or slides about half a world unit from its starting spot. The first disturbed gift gives a 50% chance of a visit. Disturbing a second distinct gift guarantees one if Santa has yet to come. Each round allows one visit.
+
+Santa walks into the clearing, lifts and straightens up to three intact nearby gifts, and adds three wrapped presents. He then throws nine baubles in a single arc-shaped spread, three onto each tier. The new gifts burst and release toys, and the baubles can swing or be knocked loose just like the starting decorations. Santa pauses in front of the tree before walking out. The new decorations stay after he leaves.
+
+A fired ornament that hits Santa scores 15,000 points once per shot, even before any tree hit. Santa flinches, the hit gives normal impact feedback, and the slingshot reloads with the status **Santa hit** if the shot is still the current one. Santa finishes his visit after a hit. **Reset** cancels any pending or active visit, clears its score and additions, and restores the original pile.

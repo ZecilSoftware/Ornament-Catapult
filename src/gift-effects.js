@@ -1,6 +1,6 @@
 import { Group, MathUtils, Mesh, Vector2 } from 'three';
 import { createGiftToyTemplates } from './gift-toys.js';
-import { groundY, presents, treeZ } from './layout.js';
+import { groundY, presents, santaPresents, treeZ } from './layout.js';
 
 const flightDuration = 1.05;
 const paperDuration = 0.62;
@@ -13,7 +13,7 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
   paper.name = 'gift-wrapper-fragments';
   scene.add(paper);
 
-  const fragmentsByGift = presents.map(({ size, height, wrap }) => {
+  const fragmentsByGift = [...presents, ...santaPresents].map(({ size, height, wrap }) => {
     return Array.from({ length: 7 }, (_, piece) => {
       const lid = piece === 0;
       const ribbon = piece > 4;
