@@ -14,7 +14,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The chaos score sits in the upper-right corner in black at twice the regular UI text size, on a light background for readability. **Test launch** and **Reset** sit over the lower-right corner of the scene. In short, narrow windows such as 320 × 200, the buttons stack at the lower left and the score shows just the number to keep the slingshot and tree visible. Both actions are available without scrolling.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits on a dark evergreen panel. The label and digits use a pixel font. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** and **Reset** sit over the lower-right corner of the scene. In short, narrow windows such as 320 × 200, the buttons stack at the lower left and the score uses a compact layout to keep the slingshot and tree visible. Both actions are available without scrolling.
 
 During a pull, the Draw percentage appears on the left. On narrow portrait screens such as 320 × 640, it sits below the score so both remain readable. Round status is announced to screen readers, and a WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
