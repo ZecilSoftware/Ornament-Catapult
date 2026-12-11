@@ -309,6 +309,8 @@ export function createRoundPhysics() {
     });
     body.position.copy(position);
     body.quaternion.copy(orientation);
+    // The aim ray can query the sleeping body before the world steps.
+    body.aabbNeedsUpdate = true;
     world.addBody(body);
     body.sleep();
     toys.push(body);
