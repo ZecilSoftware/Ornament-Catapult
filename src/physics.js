@@ -218,6 +218,7 @@ export function createRoundPhysics() {
       body: projectile,
       grounded: false,
       groundImpactSpeed: 0,
+      hitPresent: false,
       impact: null,
       santaImpact: null,
       attachment: null,
@@ -242,6 +243,7 @@ export function createRoundPhysics() {
         return;
       }
       const hitPresent = roles.get(body);
+      if (hitPresent?.role === 'present') shot.hitPresent = true;
       if (hitPresent?.role === 'present' && !pendingGiftBursts.has(body)) {
         const speed = contact.getImpactVelocityAlongNormal();
         if (speed >= minimumSecondarySpeed) {

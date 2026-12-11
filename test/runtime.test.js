@@ -605,7 +605,7 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
       assert.equal(await page.evaluate(() => window.ornamentShots.length), 4, 'release outside fires exactly once');
       assert.ok(Math.abs(steered.speed - 90) < 1e-6);
       assert.ok(steered.velocity.y > 0 && steered.velocity.x < velocity.x);
-      await status.getByText('Missed', { exact: true }).waitFor();
+      await status.getByText(/^Missed\./).waitFor();
 
       await resetRound();
       await start();
@@ -1427,7 +1427,7 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
   });
 });
 
-test('first snow contact reloads while the missed ornament remains in play', async () => {
+test('snow and arena misses cost points once, show brief feedback, and reload', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
@@ -1439,6 +1439,7 @@ test('first snow contact reloads while the missed ornament remains in play', asy
     await page.goto(url);
     const ready = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
+      document.querySelector('#effects').click();
       window.advanceFrame();
       return window.ornamentFrame;
     });
@@ -1459,23 +1460,81 @@ test('first snow contact reloads while the missed ornament remains in play', asy
       const afterContact = window.ornamentFrame;
       const reloadedOnContact = shot.grounded && !launch.disabled && !grabTarget.hidden;
       const contactStatus = status.textContent;
+      const scoreAfterContact = document.querySelector('#chaos-score-value').textContent;
       launch.click();
       window.advanceFrame();
       return {
-        disabledInFlight, reloadedOnContact, contactStatus, afterContact,
+        disabledInFlight, reloadedOnContact, contactStatus, scoreAfterContact, afterContact,
         secondShotCount: window.ornamentShots.length,
         firedDuringSecond: window.ornamentFrame.firedCount,
       };
     });
     assert.ok(result.disabledInFlight);
     assert.ok(result.reloadedOnContact);
-    assert.equal(result.contactStatus, 'Missed');
+    assert.equal(result.contactStatus, 'Missed. Lost 1,000 points.');
+    assert.equal(result.scoreAfterContact, '−001000');
     assert.equal(result.afterContact.firedCount, 1);
     assert.equal(result.afterContact.attachmentCount, 0);
     assert.deepEqual(result.afterContact.worldPosition, ready.worldPosition);
     assert.notEqual(result.afterContact.models[0].uuid, ready.models[0].uuid);
     assert.equal(result.secondShotCount, 2);
     assert.equal(result.firedDuringSecond, 1);
+
+    const indicator = page.locator('#miss-penalty');
+    await indicator.waitFor({ state: 'visible' });
+    assert.equal(await indicator.textContent(), 'Miss −1,000');
+    await indicator.waitFor({ state: 'hidden' });
+
+    const { escape, present } = await page.evaluate(async () => {
+      const { groundY, presents, projectileRadius } = await import('/src/layout.js');
+      const score = document.querySelector('#chaos-score-value');
+      const indicator = document.querySelector('#miss-penalty');
+      const leaveArena = (shot) => {
+        shot.redirect({ x: 24, y: 4, z: 0 }, { x: 90, y: 0, z: 0 });
+        for (let frame = 0; frame < 8 && shot.active; frame += 1) window.advanceFrame();
+      };
+      const shot = window.ornamentShots[1];
+      leaveArena(shot);
+      const scoreAtExit = score.textContent;
+      const indicatorAtExit = indicator.hidden ? null : indicator.textContent;
+      // The earlier grounded shot also exits, but it has already been scored.
+      const older = window.ornamentShots[0];
+      leaveArena(older);
+      const settledScore = score.textContent;
+      document.querySelector('#reset').click();
+      const escape = {
+        grounded: shot.grounded, active: shot.active, olderActive: older.active,
+        scoreAtExit, indicatorAtExit, settledScore,
+        resetScore: score.textContent, resetIndicatorHidden: indicator.hidden,
+      };
+
+      document.querySelector('#launch').click();
+      const giftShot = window.ornamentShots[2];
+      const { x, z, height } = presents[1];
+      giftShot.redirect(
+        { x, y: groundY + height + projectileRadius - 0.001, z },
+        { x: 0, y: -0.1, z: 0 },
+      );
+      window.advanceFrame();
+      leaveArena(giftShot);
+      return {
+        escape,
+        present: {
+          contact: giftShot.firstCollision,
+          status: document.querySelector('#round-status').textContent,
+          score: score.textContent,
+          indicatorHidden: indicator.hidden,
+        },
+      };
+    });
+    assert.deepEqual(escape, {
+      grounded: false, active: false, olderActive: false,
+      scoreAtExit: '−002000', indicatorAtExit: 'Miss −1,000',
+      settledScore: '−002000', resetScore: '000000', resetIndicatorHidden: true,
+    });
+    assert.deepEqual(present, {
+      contact: { target: 'present', index: 1 }, status: 'Present hit', score: '000000', indicatorHidden: true,
+    });
   }, [renderProbe]);
 });
 
@@ -1763,6 +1822,61 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
   }, [renderProbe]);
 });
 
+test('the compact miss notice clears the open menu and rebound awards at 280 × 200', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    await page.goto(url);
+    const grab = await page.evaluate(async () => {
+      await document.fonts.load('10px "Press Start 2P"');
+      await import('/ornament-render-probe.js');
+      window.advanceFrame();
+      return window.ornamentFrame.readyPoint;
+    });
+
+    const touch = await touchInput(page);
+    await touch('touchStart', [grab]);
+    await touch('touchMove', [{ ...grab, y: grab.y + 40 }]);
+    await advanceCharge(page, 650);
+    await touch('touchEnd');
+
+    const result = await page.evaluate(() => {
+      const notice = document.querySelector('#miss-penalty');
+      const menu = document.querySelector('#game-menu-toggle');
+      const panel = document.querySelector('#game-menu-panel');
+      const score = document.querySelector('#chaos-score-value');
+      const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+      for (let step = 0; step < 60 && notice.hidden; step += 1) window.advanceFrame();
+      menu.click();
+      const menuOverlaps = overlaps(notice.getBoundingClientRect(), panel.getBoundingClientRect());
+      let awardFrames = 0;
+      const overlapFrames = [];
+      for (let step = 0; step < 72 && !notice.hidden; step += 1) {
+        const protectedBounds = [notice.getBoundingClientRect(), score.getBoundingClientRect()];
+        const labels = [...document.querySelectorAll('.score-flights > span')];
+        if (labels.length > 0) awardFrames += 1;
+        if (labels.some((label) => protectedBounds.some((bounds) => overlaps(bounds, label.getBoundingClientRect())))) {
+          overlapFrames.push(step);
+        }
+        window.advanceFrame();
+      }
+      return { menuOpen: !panel.hidden, menuOverlaps, awardFrames, overlapFrames };
+    });
+
+    assert.ok(result.menuOpen);
+    assert.equal(result.menuOverlaps, false);
+    assert.ok(result.awardFrames > 0, 'The bounced shot earns awards while the miss notice is visible');
+    assert.deepEqual(result.overlapFrames, []);
+  }, [renderProbe]);
+});
+
 test('a gift burst brings Santa, who can be hit and leaves playable gifts and ornaments behind', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
@@ -1790,6 +1904,7 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
       });
       runtime.setEnhancedEffects(false);
       runtime.onImpact((impact) => impacts.push(impact.target));
+      window.launchSnowMiss = () => runtime.launch({ velocity: { x: 0, y: -10, z: 0 } });
       window.resetSantaRound = () => {
         const random = Math.random;
         Math.random = () => 0;
@@ -1839,6 +1954,11 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.equal(departed.santaVisible, false);
     assert.equal(departed.santaGiftCount, 3);
     assert.equal(departed.santaOrnamentCount, 9);
+
+    assert.equal(await page.evaluate(() => window.launchSnowMiss()), true);
+    const miss = await advance(12);
+    assert.equal(miss.state, 'missed');
+    assert.equal(miss.score, 14_000);
 
     await page.evaluate(() => window.resetSantaRound());
     const reset = await advance(1);

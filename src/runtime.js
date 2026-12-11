@@ -19,6 +19,8 @@ const reactionDuration = 5;
 const celebrationWindow = 0.35;
 const celebrationDetachments = 3;
 
+export const missPenaltyPoints = 1_000;
+
 function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier) {
   return {
     x: x * multiplier,
@@ -27,7 +29,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
   };
 }
 
-export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChange = () => {} }) {
+export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
   if (!context) return null;
@@ -43,7 +45,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget);
+  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice);
   const sound = createSoundEffects();
   const impactHandlers = new Set();
   const landedShots = new Map();
@@ -295,6 +297,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       let result;
       for (const [shot, flight] of activeShots) {
         const { model } = flight;
+        let expired = false;
         if (shot.grounded && !flight.grounded) {
           flight.grounded = true;
           groundImpactSpeed = Math.max(groundImpactSpeed, shot.groundImpactSpeed);
@@ -310,25 +313,22 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
           landedShots.set(shot, model);
           impacts.push(shot.impact);
           reactionTime = reactionDuration;
-          if (model === projectile) {
-            if (shot.santaImpact) result = 'santa-hit';
-            else result = shot.grounded ? 'missed' : 'hit';
-          }
         } else {
           model.position.copy(shot.body.position);
           model.quaternion.copy(shot.body.quaternion);
           flight.age += elapsed;
-          const expired = flight.age > 4 || model.position.lengthSq() > 25 ** 2;
+          expired = flight.age > 4 || model.position.lengthSq() > 25 ** 2;
           if (expired) {
             round.removeShot(shot);
             activeShots.delete(shot);
             model.removeFromParent();
           }
-          if (model === projectile) {
-            if (shot.santaImpact) result = 'santa-hit';
-            else if (shot.grounded || expired) result = 'missed';
-          }
         }
+
+        if (model !== projectile) continue;
+        if (shot.santaImpact) result = 'santa-hit';
+        else if (shot.impact) result = 'hit';
+        else if (shot.grounded || expired) result = shot.hitPresent ? 'present-hit' : 'missed';
       }
 
       for (const [shot, model] of landedShots) {
@@ -349,6 +349,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       if (result) {
         projectile.name = 'fired-projectile';
         loadNext(result);
+        if (result === 'missed' && round === activeRound) setScore(score - missPenaltyPoints);
       }
       let comboImpacts;
       if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length > 0)) {
