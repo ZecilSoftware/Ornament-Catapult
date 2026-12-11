@@ -32,7 +32,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
-  const firedOrnaments = new Set();
+  const landedShots = new Map();
   const activeShots = new Map();
   const scoredPairs = new Set();
   let round;
@@ -129,7 +129,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
       scoredPairs.add(pair);
     }
-    const detached = round.ornaments.filter(({ hanger }) => !hanger).length;
+    const detached = round.ornaments.filter(({ hanger }) => !hanger).length +
+      [...landedShots.keys()].filter(({ attachment }) => !attachment).length;
     setScore(10 + 5 * detached + scoredPairs.size);
   }
 
@@ -138,8 +139,9 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     aim.clear();
     impactEffects.clear();
     projectile?.removeFromParent();
-    for (const ornament of firedOrnaments) ornament.removeFromParent();
-    firedOrnaments.clear();
+    for (const { model } of activeShots.values()) model.removeFromParent();
+    for (const model of landedShots.values()) model.removeFromParent();
+    landedShots.clear();
     activeShots.clear();
     round = createRoundPhysics();
     scoredPairs.clear();
@@ -160,7 +162,6 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     aim.clear();
     const shot = round.launch(scaledVelocity, position);
     projectile.position.copy(shot.body.position);
-    firedOrnaments.add(projectile);
     activeShots.set(shot, { model: projectile, age: 0 });
     setState('in-flight');
     return true;
@@ -181,12 +182,14 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       for (const [shot, flight] of activeShots) {
         const { model } = flight;
         if (shot.impact) {
-          const { branchIndex } = shot.impact;
-          const part = branchIndex === null ? tree : branches[branchIndex];
-          part.add(model);
-          model.position.copy(shot.attachment.position);
-          model.quaternion.copy(shot.attachment.quaternion);
+          if (shot.attachment) {
+            const part = branches[shot.impact.branchIndex] ?? tree;
+            part.add(model);
+            model.position.copy(shot.attachment.position);
+            model.quaternion.copy(shot.attachment.quaternion);
+          }
           activeShots.delete(shot);
+          landedShots.set(shot, model);
           impacts.push(shot.impact);
           reactionTime = 5;
           if (model === projectile) result = shot.grounded ? 'missed' : 'hit';
@@ -198,11 +201,17 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
           if (expired) {
             round.removeShot(shot);
             activeShots.delete(shot);
-            firedOrnaments.delete(model);
             model.removeFromParent();
           }
           if (model === projectile && (shot.grounded || expired)) result = 'missed';
         }
+      }
+
+      for (const [shot, model] of landedShots) {
+        if (shot.attachment) continue;
+        if (model.parent !== scene) scene.add(model);
+        model.position.copy(shot.body.position);
+        model.quaternion.copy(shot.body.quaternion);
       }
 
       const secondaryImpacts = round.drainSecondaryImpacts();
@@ -248,7 +257,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       observer.disconnect();
       aim.dispose();
       impactHandlers.clear();
-      firedOrnaments.clear();
+      landedShots.clear();
       activeShots.clear();
       round = undefined;
       playfield.dispose();

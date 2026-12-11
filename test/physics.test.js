@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Body } from 'cannon-es';
 import { createRoundPhysics } from '../src/physics.js';
 import { decorations, groundY, launchOrigin, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
 
@@ -51,12 +52,13 @@ test('trunk, lower, upper, and side hits move tiers and stop the shot at contact
     assert.equal(impact.source, 'projectile');
     assert.equal(impact.target, 'tree');
     assert.ok(impact.speed > 0);
-    assert.equal(shot.body.world, null);
+    assert.equal(shot.body.type, Body.KINEMATIC);
 
-    const center = shot.body.position.clone();
-    assert.ok(Math.abs(center.distanceTo(impact.point) - projectileRadius) < 1e-9);
+    const support = round.branches[branchIndex];
+    if (!support) assert.ok(Math.abs(shot.body.position.distanceTo(impact.point) - projectileRadius) < 1e-9);
+    const attachmentPosition = shot.attachment.position.clone();
     round.step(0.08);
-    assert.deepEqual(shot.body.position, center);
+    if (support) assert.ok(shot.body.position.distanceTo(support.pointToWorldFrame(attachmentPosition)) < 1e-9);
 
     const movedBranch = round.branches[branchIndex ?? 0];
     let maxTilt = 0;
@@ -66,6 +68,34 @@ test('trunk, lower, upper, and side hits move tiers and stop the shot at contact
       maxTilt = Math.max(maxTilt, 2 * Math.hypot(x, z));
     }
     assert.ok(maxTilt > 0.01, `Expected tier motion after hitting ${branchIndex ?? 'the trunk'}`);
+  }
+});
+
+test('a later shot knocks loose a stuck ornament and sticks to its tier or trunk', () => {
+  const starTip = treeStar.position.y + treeStar.outerRadius * treeScale;
+  for (const [y, branchIndex] of [[0.55, null], [starTip + projectileRadius / 2, 2]]) {
+    const round = createRoundPhysics();
+    const velocity = { x: 0, y: 0, z: branchIndex === null ? -24 : -16 };
+    const first = round.launch(velocity, { x: 0, y, z: treeZ + (branchIndex === null ? 4 : 2) });
+    for (let frame = 0; frame < 30 && !first.impact; frame += 1) round.step(1 / 60);
+    assert.equal(first.impact?.branchIndex, branchIndex);
+    assert.ok(first.attachment);
+    const attachmentPosition = first.attachment.position.clone();
+
+    for (let frame = 0; frame < 180; frame += 1) round.step(1 / 60);
+    const { x, y: attachedY, z } = first.body.position;
+    const second = round.launch(velocity, { x, y: attachedY, z: z + 1 });
+    for (let frame = 0; frame < 15 && !second.impact; frame += 1) round.step(1 / 60);
+    assert.equal(second.impact?.branchIndex, branchIndex);
+    assert.deepEqual(second.attachment?.position, attachmentPosition);
+    assert.equal(first.attachment, null);
+    assert.equal(first.body.type, Body.DYNAMIC);
+    assert.ok(first.body.velocity.z < -1);
+
+    for (let frame = 0; frame < 180; frame += 1) round.step(1 / 60);
+    assert.ok(second.attachment);
+    assert.ok(round.drainSecondaryImpacts().some(({ source, sourceIndex, target }) =>
+      source === 'decoration' && sourceIndex === decorations.length && target === 'ground'));
   }
 });
 
@@ -84,7 +114,7 @@ test('a shot grazing the star’s upper tip attaches to the top tier', () => {
   assert.ok(impact);
   assert.equal(impact.branchIndex, treeLayers.length - 1);
   assert.ok(impact.point.y >= tipY - 0.05);
-  assert.equal(shot.body.world, null);
+  assert.equal(shot.body.type, Body.KINEMATIC);
 });
 
 test('90-unit/s shots hit the thin star at different offsets within a physics tick', () => {
@@ -102,7 +132,7 @@ test('90-unit/s shots hit the thin star at different offsets within a physics ti
     for (let frame = 0; frame < 8 && !shot.impact; frame += 1) round.step(1 / 60);
     assert.equal(shot.impact?.branchIndex, treeLayers.length - 1, `star contact from ${distance} units away`);
     assert.ok(shot.body.position.y >= tipY);
-    assert.equal(shot.body.world, null);
+    assert.equal(shot.body.type, Body.KINEMATIC);
   }
 });
 
