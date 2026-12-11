@@ -3,7 +3,8 @@ import {
 } from 'three';
 
 const burstCount = 12;
-const maxSparks = 32;
+const maxSparks = 64;
+const travelScale = 2;
 const strongHitSpeed = 10;
 const shakeDuration = 0.23;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -31,27 +32,32 @@ export function createImpactEffects(scene, camera, texture) {
     points.visible = false;
     points.frustumCulled = false;
     scene.add(points);
-    return { points, positions, velocities: new Float32Array(maxSparks * 3), age: 0, duration: 0 };
+    return { points, positions, velocities: new Float32Array(maxSparks * 3), age: 0, duration: 0, landing: false };
   });
   let nextBurst = 0;
   let shakeTime = 0;
   let shakeStrength = 0;
 
   return {
-    emit({ point, speed }, reducedMotion) {
+    emit({ point, speed, target }, reducedMotion) {
       const strength = MathUtils.clamp(speed / 17, 0, 1);
-      const count = Math.round(MathUtils.lerp(9, maxSparks, strength));
+      const count = Math.round(MathUtils.lerp(20, maxSparks, strength));
       const burst = bursts[nextBurst];
       nextBurst = (nextBurst + 1) % bursts.length;
       const { points, positions, velocities } = burst;
       burst.age = 0;
       burst.duration = MathUtils.lerp(0.24, 0.52, strength);
+      burst.landing = target === 'ground';
       points.position.copy(point);
       points.geometry.setDrawRange(0, count);
-      points.material.size = MathUtils.lerp(0.68, 1.16, strength);
+      points.material.size = MathUtils.lerp(burst.landing ? 1.44 : 1.02, 1.72, strength);
+      // A falling bauble can land behind the canopy or a present in portrait framing.
+      points.material.depthTest = !burst.landing;
+      points.renderOrder = burst.landing ? 1 : 0;
       points.material.opacity = 1;
       points.visible = true;
 
+      const initialTravel = 0.06 * travelScale;
       for (let index = 0; index < count; index += 1) {
         const offset = index * 3;
         const angle = index * goldenAngle + nextBurst * 0.7;
@@ -59,8 +65,8 @@ export function createImpactEffects(scene, camera, texture) {
         velocities[offset] = Math.cos(angle) * spread;
         velocities[offset + 1] = (0.45 + (index % 5) * 0.52) * (0.65 + strength);
         velocities[offset + 2] = Math.sin(angle) * spread;
-        positions.setXYZ(index, velocities[offset] * 0.06, velocities[offset + 1] * 0.06,
-          velocities[offset + 2] * 0.06);
+        positions.setXYZ(index, velocities[offset] * initialTravel, velocities[offset + 1] * initialTravel,
+          velocities[offset + 2] * initialTravel);
       }
       positions.needsUpdate = true;
 
@@ -72,22 +78,23 @@ export function createImpactEffects(scene, camera, texture) {
     update(elapsed, reducedMotion) {
       shakeTime = reducedMotion ? 0 : Math.max(0, shakeTime - elapsed);
       for (const burst of bursts) {
-        const { points, positions, velocities, duration } = burst;
+        const { points, positions, velocities, duration, landing } = burst;
         if (!points.visible) continue;
         burst.age += elapsed;
         if (burst.age >= duration) {
           points.visible = false;
           continue;
         }
-        const travel = burst.age + 0.06;
-        const drop = 3 * burst.age ** 2;
+        const travel = (burst.age + 0.06) * travelScale;
+        const drop = 3 * burst.age ** 2 * travelScale;
         for (let index = 0; index < points.geometry.drawRange.count; index += 1) {
           const offset = index * 3;
-          positions.setXYZ(index, velocities[offset] * travel,
-            velocities[offset + 1] * travel - drop, velocities[offset + 2] * travel);
+          const height = velocities[offset + 1] * travel - drop;
+          positions.setXYZ(index, velocities[offset] * travel, landing ? Math.max(0, height) : height,
+            velocities[offset + 2] * travel);
         }
         positions.needsUpdate = true;
-        points.material.opacity = (1 - burst.age / duration) ** 1.4;
+        points.material.opacity = 1 - (burst.age / duration) ** 1.8;
       }
     },
     getCamera() {
