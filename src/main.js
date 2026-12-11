@@ -4,7 +4,7 @@ import './style.css';
 
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
-const score = document.querySelector('#chaos-score');
+const score = document.querySelector('#chaos-score-value');
 const launchButton = document.querySelector('#launch');
 const resetButton = document.querySelector('#reset');
 const roundLabels = {
@@ -21,7 +21,7 @@ const runtime = createRuntime({
     launchButton.disabled = state === 'in-flight';
   },
   onScoreChange(value) {
-    score.textContent = `Chaos score: ${value}`;
+    score.textContent = value;
   },
 });
 
@@ -43,5 +43,8 @@ if (runtime) {
     });
   }
 } else {
-  status.textContent = 'This browser could not start the playfield. WebGL 2 is required.';
+  status.textContent = '';
+  const error = document.querySelector('#playfield-error');
+  error.hidden = false;
+  error.textContent = 'This browser could not start the playfield. WebGL 2 is required.';
 }

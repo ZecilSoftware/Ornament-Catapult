@@ -8,14 +8,15 @@
   </head>
   <body>
     <main>
-      <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status"></div>
-      <div class="controls">
-        <p id="round-status" role="status">Loading playfield…</p>
-        <output id="chaos-score">Chaos score: 0</output>
-        <button id="launch" type="button" disabled>Test launch</button>
-        <button id="reset" type="button" disabled>Reset</button>
+      <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status">
+        <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
+        <p id="playfield-error" role="alert" hidden></p>
+        <output id="chaos-score"><span class="score-label">Chaos score: </span><span id="chaos-score-value">0</span></output>
+        <div class="controls">
+          <button id="launch" type="button" disabled>Test launch</button>
+          <button id="reset" type="button" disabled>Reset</button>
+        </div>
       </div>
-      <h1>Ornament Catapult</h1>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>
