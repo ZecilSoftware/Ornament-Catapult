@@ -52,7 +52,7 @@ Pull far enough to fire and a thin pink laser sight traces the ornament’s expe
 
 The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another drag or preset shot immediately. The status shows Tree hit or Missed until the next launch. Shots that escape the playfield or time out also count as misses and reload.
 
-The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until Reset. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Fired ornaments pass through each other. Reset clears the previous shots and restores the tree and decorations.
+The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
 ## ZEC-337 festive clearing
 
@@ -64,7 +64,7 @@ Snow drifts through the scene during play and stays still when reduced motion is
 
 ## ZEC-349 tree attachments
 
-On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier, its lights, and the new ornament wobble. The fixed trunk transfers a jolt to the lowest tier when struck. The ornament stays on the tree when the motion settles. Ground contact before a tree hit still allows the ornament to bounce.
+On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier, its lights, and the new ornament wobble. The fixed trunk transfers a jolt to the lowest tier when struck. The ornament stays on the tree when the motion settles. A later direct hit knocks it loose and the new shot sticks in its place. The loose ornament carries the impact into the clearing and can bounce off the snow or strike other props. Ground contact before a tree hit still allows the ornament to bounce.
 
 Reset clears all attached shots and tree motion and loads an ornament at the slingshot for the next round.
 
@@ -76,7 +76,7 @@ To reproduce the preset reaction, click **Test launch**. The shot sticks to the 
 
 ## ZEC-340 chaos score and reset
 
-The first tree hit earns 10,000 points. Each bauble knocked loose adds 5,000, and each distinct pair of objects in a meaningful secondary collision adds 1,000. The preset scores 35,000 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40,000 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
+The first tree hit earns 10,000 points. Each ornament knocked loose, including one from an earlier shot, adds 5,000, and each distinct pair of objects in a meaningful secondary collision adds 1,000. The preset scores 35,000 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40,000 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
 Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
 

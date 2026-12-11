@@ -9,6 +9,7 @@ const fixedStep = 1 / 60;
 const maxSubsteps = 5;
 const maxCollisionSubsteps = 8;
 const hangerBreakForce = 8;
+const maxDislodgedSpeed = 6;
 const minimumSecondarySpeed = 0.75;
 const projectileLinearDamping = 0.01;
 const treeGroup = 1;
@@ -175,6 +176,9 @@ export function createRoundPhysics() {
   let treeHit = false;
   const pendingHits = new Map();
   const directHits = new Set();
+  const attachedShots = new Map();
+  const dislodgedBodies = new Set();
+  let nextDecorationIndex = ornaments.length;
   let secondaryImpacts = [];
   const reportedPairs = new Set();
 
@@ -188,28 +192,41 @@ export function createRoundPhysics() {
     });
     const shot = { body: projectile, grounded: false, impact: null, attachment: null };
     projectile.addEventListener('collide', ({ body, contact }) => {
-      if (pendingHits.has(shot)) return;
+      if (shot.impact) {
+        if (!shot.attachment) recordSecondary(projectile, { body, contact });
+        return;
+      }
+      const attachedShot = attachedShots.get(body);
+      const replacedAttachment = attachedShot?.attachment;
+      if (attachedShot) {
+        // Release before the solver so the loose ornament receives the collision impulse.
+        attachedShots.delete(body);
+        attachedShot.attachment = null;
+        body.type = Body.DYNAMIC;
+        dislodgedBodies.add(body);
+        body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
+      }
+      if (pendingHits.has(shot) && !attachedShot) return;
       if (body === ground) {
         shot.grounded = true;
         return;
       }
       const ornament = ornamentsByBody.get(body);
-      const branchIndex = ornament?.hanger ? ornament.branch : branchIndices.get(body);
-      if (body !== tree && branchIndex === undefined) return;
+      const branchIndex = attachedShot?.impact.branchIndex ??
+        (ornament?.hanger ? ornament.branch : branchIndices.get(body));
+      if (!attachedShot && body !== tree && branchIndex === undefined) return;
       // Wake the scene before the first tree contact transfers its impulse.
       if (!treeHit && pendingHits.size === 0) {
         for (const reactionBody of reactionBodies) reactionBody.wakeUp();
       }
-      const attachmentBody = branchIndex === undefined ? tree : branches[branchIndex];
+      const attachmentBody = branches[branchIndex] ?? tree;
       directHits.add(body);
       pendingHits.set(shot, {
         body,
         attachment: {
-          position: attachmentBody.pointToLocalFrame(projectile.position),
+          position: replacedAttachment?.position ?? attachmentBody.pointToLocalFrame(projectile.position),
           quaternion: attachmentBody.quaternion.conjugate().mult(projectile.quaternion),
         },
-        position: projectile.position.clone(),
-        quaternion: projectile.quaternion.clone(),
         impact: {
           source: 'projectile',
           target: 'tree',
@@ -272,6 +289,13 @@ export function createRoundPhysics() {
     world.step(dt);
     if (pendingHits.size === 0 && !treeHit) return;
 
+    // Keep the released ornament in the clearing after a full-speed hit.
+    for (const body of dislodgedBodies) {
+      const speed = body.velocity.length();
+      if (speed > maxDislodgedSpeed) body.velocity.scale(maxDislodgedSpeed / speed, body.velocity);
+    }
+    dislodgedBodies.clear();
+
     for (const ornament of ornaments) {
       const { hanger } = ornament;
       if (!hanger) continue;
@@ -281,21 +305,33 @@ export function createRoundPhysics() {
       ornament.hanger = null;
     }
 
-    for (const [shot, { body, position, quaternion, impact, attachment }] of pendingHits) {
+    for (const [shot, { body, impact, attachment }] of pendingHits) {
       if (body === tree) {
         // The rigid trunk passes a short, off-center jolt to the lowest tier.
         const offset = new Vec3(impact.point.x, 0.65, impact.point.z - treeZ);
         branches[0].applyImpulse(new Vec3(-offset.x, 0, -offset.z).scale(impact.speed * 0.4), offset);
       }
-      world.removeBody(shot.body);
-      shot.body.position.copy(position);
-      shot.body.quaternion.copy(quaternion);
+      const projectile = shot.body;
+      projectile.type = Body.KINEMATIC;
+      projectile.collisionFilterGroup = propGroup;
+      projectile.collisionFilterMask = projectileGroup;
+      projectile.velocity.setZero();
+      projectile.angularVelocity.setZero();
+      attachedShots.set(projectile, shot);
+      roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
       shot.attachment = attachment;
       shot.impact = impact;
       treeHit = true;
     }
     pendingHits.clear();
     directHits.clear();
+
+    for (const [body, { attachment, impact }] of attachedShots) {
+      const support = branches[impact.branchIndex] ?? tree;
+      support.pointToWorldFrame(attachment.position, body.position);
+      support.quaternion.mult(attachment.quaternion, body.quaternion);
+      body.aabbNeedsUpdate = true;
+    }
   }
 
   return {
