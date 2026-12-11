@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGiftEffects } from './gift-effects.js';
+import { buildSanta } from './santa-model.js';
 import { createImpactEffects } from './impact-effects.js';
 import {
   canopyProfile, canopyScallop, decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
-  slingshot as slingshotLayout, slingshotHeightScale, treeLayers, treeScale, treeStar, treeZ, trunk,
+  santaDecorations, santaPresents, slingshot as slingshotLayout, slingshotHeightScale, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 import { createFraming } from './framing.js';
 import { createLauncherOrnaments } from './ornaments.js';
@@ -155,23 +156,32 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
     }
     return branch;
   });
-  const decorations = decorationLayout.map(({ branch, position, anchor, radius }, index) => {
+  function buildDecoration({ branch, position, anchor, radius }, index, prefix) {
     const tier = treeLayers[branch];
     const anchorHeight = anchor.y - tier.bottom;
     const rootDistance = tier.radius * (1 - anchorHeight / tier.height) * 0.9;
     const rootScale = rootDistance / Math.hypot(anchor.x, anchor.z);
-    beam(branches[branch],
+    const twig = beam(branches[branch],
       { x: anchor.x * rootScale, y: anchorHeight, z: anchor.z * rootScale },
       { ...anchor, y: anchorHeight }, 0.044 * treeScale, 0.02 * treeScale, foliageMaterials[branch]);
     const ornament = bauble(tree, position, radius,
       baubleMaterials[index % baubleMaterials.length], gold, sphere, index % 3 === 0);
-    ornament.name = `tree-decoration-${index}`;
+    ornament.name = `${prefix}-${index}`;
     const hanger = beam(ornament, { x: 0, y: radius, z: 0 },
       { x: anchor.x - position.x, y: anchor.y - position.y, z: anchor.z - position.z },
       0.012 * treeScale, 0.012 * treeScale, cord);
     hanger.name = 'hanger';
-    return { ornament, hanger };
-  });
+    return { ornament, hanger, twig };
+  }
+  const decorations = decorationLayout.map((layout, index) => buildDecoration(layout, index, 'tree-decoration'));
+  function buildExtraDecorations() {
+    return santaDecorations.map((layout, index) => {
+      const model = buildDecoration(layout, index + decorationLayout.length, 'santa-decoration');
+      model.ornament.visible = false;
+      model.twig.visible = false;
+      return model;
+    });
+  }
 
   const { position, yaw } = treeStar;
   const star = mesh(branches.at(-1), starGeometry(), standard(0xffca4e, {
@@ -179,7 +189,7 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
   }), position.x, position.y - treeLayers.at(-1).bottom, position.z);
   star.rotation.y = yaw;
   star.scale.setScalar(treeScale);
-  return { tree, branches, decorations, bulbs, glows, warmLights };
+  return { tree, branches, decorations, buildExtraDecorations, bulbs, glows, warmLights };
 }
 
 function buildPresents(scene, gold, box) {
@@ -191,10 +201,13 @@ function buildPresents(scene, gold, box) {
     amber: standard(0xd37126),
   };
   const groupOfPresents = group(scene);
+  const extraPresentGroup = group(scene);
   const bow = new THREE.TorusGeometry(0.12, 0.033, 8, 16);
-  for (const [index, { x, z, size, angle, height, wrap }] of presents.entries()) {
-    const model = group(groupOfPresents, { x, y: groundY + height / 2, z });
+  for (const [index, { x, z, size, angle, height, wrap }] of [...presents, ...santaPresents].entries()) {
+    const isExtra = index >= presents.length;
+    const model = group(isExtra ? extraPresentGroup : groupOfPresents, { x, y: groundY + height / 2, z });
     model.name = `present-${index}`;
+    model.visible = !isExtra;
     model.rotation.y = angle;
     const gift = group(model, { y: -height / 2 });
     // Keep each gift independently movable with one draw call per material.
@@ -216,7 +229,7 @@ function buildPresents(scene, gold, box) {
     for (const geometry of [...paper, ...ribbon]) geometry.dispose();
   }
   bow.dispose();
-  return { groupOfPresents, wraps };
+  return { groupOfPresents, extraPresentGroup, wraps };
 }
 
 function buildSlingshot(scene, gold, sphere) {
@@ -385,20 +398,24 @@ export function createScene() {
   const baubleMaterials = [0xd61035, 0xe3a12f, 0x27a8a9, 0xf2978f, 0x3268b8].map((color) =>
     new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.22, clearcoat: 1 }));
   const ground = buildClearing(scene, texture, sphere);
-  const { tree, branches, decorations, bulbs, glows, warmLights } = buildTree(scene, texture, gold, baubleMaterials, sphere);
-  const { groupOfPresents, wraps } = buildPresents(scene, gold, box);
+  const { tree, branches, decorations, buildExtraDecorations, bulbs, glows, warmLights } = buildTree(scene, texture, gold, baubleMaterials, sphere);
+  const { groupOfPresents, extraPresentGroup, wraps } = buildPresents(scene, gold, box);
   const gifts = groupOfPresents.children;
+  const extraGifts = extraPresentGroup.children;
+  const santa = buildSanta(scene, sphere, box, gold);
   const { slingshot, moveBands } = buildSlingshot(scene, gold, sphere);
   const { templates, loadOrnament } = createLauncherOrnaments();
   templates.position.copy(launchOrigin);
   scene.add(templates);
   const frameCamera = createFraming([tree, groupOfPresents, slingshot, templates]);
+  const extraDecorations = buildExtraDecorations();
   const updateSnow = buildSnow(scene, texture);
   const impactEffects = createImpactEffects(scene, camera, sparkleTexture);
-  const giftEffects = createGiftEffects(scene, gifts, wraps, box, sphere, gold);
+  const giftEffects = createGiftEffects(scene, [...gifts, ...extraGifts], wraps, box, sphere, gold);
 
   return {
-    scene, camera, templates, tree, branches, decorations, gifts, ground, slingshot, loadOrnament, moveBands,
+    scene, camera, templates, tree, branches, decorations, extraDecorations, gifts, extraGifts, santa,
+    ground, slingshot, loadOrnament, moveBands,
     resize(aspect) {
       frameCamera(camera, aspect);
     },

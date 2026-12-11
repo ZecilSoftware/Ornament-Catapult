@@ -90,7 +90,7 @@ export function createSoundEffects() {
   }
 
   function impact({ source, target, speed }) {
-    if (!enabled || context?.state !== 'running' || !Number.isFinite(speed)) return;
+    if (!enabled || context?.state !== 'running' || !Number.isFinite(speed) || target === 'santa') return;
     const primary = source === 'projectile' && (target === 'tree' || target === 'present');
     const now = context.currentTime;
     if (primary ? now < nextImpact : now < nextSecondary || speed < minimumBounceSpeed) return;

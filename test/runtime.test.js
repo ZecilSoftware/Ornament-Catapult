@@ -456,6 +456,10 @@ const renderProbe = {
           hangerVisible: fallingBauble.getObjectByName('hanger').visible,
           giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           giftVisible: gift.visible,
+          santaVisible: scene.getObjectByName('santa').visible,
+          santaGiftCount: [18, 19, 20].filter((index) => scene.getObjectByName('present-' + index).visible).length,
+          santaOrnamentCount: fallingBauble.parent.children
+            .filter(({ name, visible }) => visible && name.startsWith('santa-decoration-')).length,
           giftToys: scene.children.filter(({ name }) => name.startsWith('gift-toy-'))
             .map(({ position, userData }) => ({ position: position.toArray(), restHeight: userData.restHeight })),
           giftFragments: scene.getObjectByName('gift-wrapper-fragments').children.filter(({ visible }) => visible).length,
@@ -463,6 +467,7 @@ const renderProbe = {
           celebrating: scene.getObjectByName('celebration-sparks').visible,
           celebrationSize: scene.getObjectByName('celebration-sparks').material.size,
           celebrationPoint: scene.getObjectByName('celebration-sparks').position.toArray(),
+          giftPulse: scene.getObjectByName('gift-opening-pulse').visible,
           sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
             .map(({ position, geometry, material }) => {
               const count = geometry.drawRange.count;
@@ -473,7 +478,7 @@ const renderProbe = {
               }
               return {
                 point: position.toArray(), count, palette: [...palette].sort((a, b) => a - b),
-                size: material.size, depthTest: material.depthTest,
+                size: material.size, depthTest: material.depthTest, intensity: material.color.r,
               };
             }),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
@@ -890,10 +895,21 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
     await page.goto(new URL('?without-hdr', url).href);
-    await menu.click();
-    assert.equal(await page.getByRole('button', { name: 'Reset' }).isVisible(), true);
+    const launch = page.getByRole('button', { name: 'Test launch' });
+    const reset = page.getByRole('button', { name: 'Reset' });
+    assert.equal(await launch.isVisible(), false);
+    await menu.press('Enter');
+    await page.keyboard.press('Tab');
+    assert.equal(await reset.evaluate((button) => button === document.activeElement), true);
     assert.equal(await toggle.isVisible(), false);
-    await page.getByRole('button', { name: 'Test launch' }).click();
+    await page.keyboard.press('Tab');
+    assert.equal(await launch.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await launch.isVisible(), false);
+    assert.equal(await menu.evaluate((button) => button === document.activeElement), true);
+    await menu.press('Space');
+    assert.equal(await launch.isDisabled(), true);
     const result = await page.evaluate(() => {
       const status = document.querySelector('#round-status');
       for (let frame = 0; frame < 220; frame += 4) {
@@ -902,6 +918,7 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
       return { status: status.textContent, score: document.querySelector('#chaos-score-value').textContent };
     });
     assert.deepEqual(result, { status: 'Tree hit', score: '040000' });
+    assert.equal(await launch.isEnabled(), true);
   }, [renderProbe]);
 });
 
@@ -974,14 +991,17 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           window.advanceFrame();
         });
 
-        const launch = page.getByRole('button', { name: 'Test launch' });
+        const menu = page.getByRole('button', { name: 'Game menu' });
+        const launch = page.locator('#game-menu-panel').getByRole('button', { name: 'Test launch' });
         const ready = await page.evaluate(() => window.ornamentFrame);
-        const button = await launch.boundingBox();
         if (reducedMotion === 'reduce') {
-          await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+          await menu.tap();
+          await launch.tap();
         } else {
-          await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+          await menu.click();
+          await launch.click();
         }
+        assert.equal(await menu.getAttribute('aria-expanded'), 'false');
 
         const { hit, afterSwell, preHitBursts, secondaryBursts, expired } = await page.evaluate(() => {
           let preHitBursts = 0;
@@ -1104,6 +1124,74 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
       }, [renderProbe]);
     });
   }
+});
+
+test('combo glow and gift pulses leave an immediate second aim readable at desktop and compact sizes', async (t) => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    const touch = await touchInput(page);
+    for (const [width, height] of [[1000, 800], [320, 640], [320, 200]]) {
+      await t.test(`${width} × ${height}`, async () => {
+        const phone = width === 320;
+        await page.setViewportSize({ width, height });
+        await page.goto(url);
+        await page.evaluate(async () => {
+          await import('/ornament-render-probe.js');
+          window.advanceFrame();
+          document.querySelector('#launch').click();
+          for (let step = 0; step < 30 && !window.ornamentFrame.celebrating; step += 1) window.advanceFrame();
+        });
+        const start = async () => {
+          const { readyPoint: { x, y } } = await page.evaluate(() => window.ornamentFrame);
+          if (phone) await touch('touchStart', [{ x, y }]);
+          else {
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+          }
+          return { x, y };
+        };
+        const end = () => phone ? touch('touchEnd') : page.mouse.up();
+        const firstHit = await page.evaluate(() => window.ornamentFrame);
+        assert.equal(firstHit.celebrating, true);
+        assert.ok(await page.locator('.score-flights > span').count() > 0);
+        await start();
+        await advanceCharge(page, 500);
+        const secondAim = await page.evaluate(() => {
+          for (let step = 0; step < 6; step += 1) window.advanceFrame();
+          return window.ornamentFrame;
+        });
+        assert.ok(secondAim.aimEndpoint?.onTop && secondAim.aimEndpoint.matchesArc);
+        assert.equal(secondAim.aimSight.width, 2.5);
+        assert.ok(secondAim.sparkBursts[0].intensity > firstHit.sparkBursts[0].intensity);
+
+        await page.keyboard.press('Escape');
+        await end();
+        await page.evaluate(() => { document.querySelector('#reset').click(); window.advanceFrame(); });
+        const { x, y } = await start();
+        const canvas = await page.locator('canvas').boundingBox();
+        const scale = Math.max(200, Math.min(canvas.width, canvas.height)) / 774;
+        const towardGift = { x: x - 35 * scale, y: y + 17 * scale };
+        if (phone) await touch('touchMove', [towardGift]);
+        else await page.mouse.move(towardGift.x, towardGift.y);
+        await advanceCharge(page, 290);
+        await end();
+        const gift = await page.evaluate(() => {
+          for (let step = 0; step < 65 && !window.ornamentFrame.giftToys.length; step += 1) window.advanceFrame();
+          return window.ornamentFrame;
+        });
+        assert.equal(gift.giftToys.length, 1);
+        assert.equal(gift.giftPulse, true);
+        await page.evaluate(() => { document.querySelector('#effects').click(); window.advanceFrame(); });
+        assert.equal(await page.evaluate(() => window.ornamentFrame.giftPulse), false);
+      });
+    }
+  }, [renderProbe]);
 });
 
 test('fresh rounds have a direct mouse shot to each of the 18 gifts and the trunk', async () => {
@@ -1572,6 +1660,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.equal(await page.locator('h1').count(), 0);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     assert.equal(await reset.isVisible(), false);
+    assert.equal(await launch.isVisible(), false);
     await menu.press('Enter');
     assert.equal(await menu.getAttribute('aria-expanded'), 'true');
     await page.keyboard.press('Tab');
@@ -1589,16 +1678,12 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     }
     const menuBounds = await menu.boundingBox();
     assert.ok(menuBounds.x - canvas.x < 16 && menuBounds.y - canvas.y < 16);
-    const launchBounds = await launch.boundingBox();
-    assert.ok(canvas.x + canvas.width - launchBounds.x - launchBounds.width < 16);
-    assert.ok(canvas.y + canvas.height - launchBounds.y - launchBounds.height < 16);
     const touch = await page.context().newCDPSession(page);
     const dispatch = (type, touchPoints = []) =>
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
     const ready = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(target.x + target.width < launchBounds.x, 'the preset leaves the entire grab target clear');
     const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
     await dispatch('touchStart', [grab]);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
@@ -1625,7 +1710,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await reset.tap();
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await status.getByText(readyMessage, { exact: true }).waitFor();
-    assert.equal(await launch.isEnabled(), true);
+    assert.equal(await launch.isVisible(), false);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.waitForFunction((y) => window.ornamentFrame.readyPoint.y === y, ready.readyPoint.y);
 
@@ -1651,12 +1736,19 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     assert.equal(await menu.getAttribute('aria-expanded'), 'true');
     const reset = await page.getByRole('button', { name: 'Reset' }).boundingBox();
     const effects = await page.getByRole('button', { name: 'Enhanced effects' }).boundingBox();
-    assert.equal(reset.y, effects.y);
-    assert.ok(reset.x + reset.width < effects.x);
-    for (const bounds of [reset, effects]) {
-      assert.ok(bounds.width >= 44 && bounds.height >= 44);
-    }
+    const sound = await page.getByRole('button', { name: 'Sound' }).boundingBox();
+    const launch = await page.getByRole('button', { name: 'Test launch' }).boundingBox();
     const panel = await page.locator('#game-menu-panel').boundingBox();
+    const canvas = await page.locator('canvas').boundingBox();
+    assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
+    const actions = [reset, effects, sound, launch];
+    for (const [index, bounds] of actions.entries()) {
+      const previous = actions[index - 1];
+      assert.equal(bounds.y, reset.y);
+      if (previous) assert.ok(previous.x + previous.width < bounds.x);
+      assert.ok(bounds.width >= 44 && bounds.height >= 44);
+      assert.ok(bounds.x + bounds.width <= panel.x + panel.width);
+    }
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(panel.y + panel.height <= target.y);
 
@@ -1668,5 +1760,95 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     await page.getByText('Draw 50%', { exact: true }).waitFor();
     await touch('touchEnd');
     assert.equal(await page.evaluate(() => window.ornamentShots.at(-1).speed), 45);
+  }, [renderProbe]);
+});
+
+test('a gift burst brings Santa, who can be hit and leaves playable gifts and ornaments behind', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    const fixture = new URL('santa-visit-test', url).href;
+    await page.route(fixture, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><link rel="stylesheet" href="/src/style.css">
+        <div id="viewport" style="width: 958px; height: 774px"></div>`,
+    }));
+    await page.goto(fixture);
+    await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      const { createRuntime } = await import('/src/runtime.js');
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      let nextFrame;
+      let frame = 0;
+      let state;
+      let score;
+      const impacts = [];
+      window.requestAnimationFrame = (callback) => { nextFrame = callback; };
+      const runtime = createRuntime({
+        viewport: document.querySelector('#viewport'),
+        onRoundState: (value) => { state = value; },
+        onScoreChange: (value) => { score = value; },
+      });
+      runtime.setEnhancedEffects(false);
+      runtime.onImpact((impact) => impacts.push(impact.target));
+      window.resetSantaRound = () => {
+        const random = Math.random;
+        Math.random = () => 0;
+        runtime.reset();
+        Math.random = random;
+        impacts.length = 0;
+      };
+      window.advanceSantaFrames = (count) => {
+        for (let step = 0; step < count; step += 1) nextFrame(frame++ * 1000 / 60);
+        const { santaVisible, santaGiftCount, santaOrnamentCount } = window.ornamentFrame;
+        return { state, score, santaVisible, santaGiftCount, santaOrnamentCount, impacts };
+      };
+      window.resetSantaRound();
+    });
+
+    async function fire(hold, dx, dy) {
+      const grab = await page.locator('.ornament-grab-target').boundingBox();
+      const x = Math.round(grab.x + grab.width / 2);
+      const y = Math.round(grab.y + grab.height / 2);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy);
+      await advanceCharge(page, hold);
+      await page.mouse.up();
+    }
+
+    const advance = (frames) => page.evaluate((n) => window.advanceSantaFrames(n), frames);
+    assert.equal((await advance(180)).santaVisible, false);
+
+    await fire(290, -35, 17);
+    const disturbed = await advance(45);
+    assert.ok(disturbed.impacts.length > 0 && disturbed.impacts.every((target) => target === 'present'));
+    assert.equal(disturbed.santaVisible, false);
+    const arrived = await advance(345);
+    assert.equal(arrived.santaVisible, true);
+    assert.equal(arrived.santaGiftCount, 3);
+    assert.equal(arrived.santaOrnamentCount, 9);
+
+    await fire(500, 15, 17);
+    const hit = await advance(30);
+    assert.equal(hit.state, 'santa-hit');
+    assert.equal(hit.score, 15_000);
+    assert.equal(hit.impacts.filter((target) => target === 'santa').length, 1);
+    assert.ok(!hit.impacts.includes('tree'));
+
+    const departed = await advance(310);
+    assert.equal(departed.santaVisible, false);
+    assert.equal(departed.santaGiftCount, 3);
+    assert.equal(departed.santaOrnamentCount, 9);
+
+    await page.evaluate(() => window.resetSantaRound());
+    const reset = await advance(1);
+    assert.deepEqual(reset, {
+      state: 'ready', score: 0, santaVisible: false, santaGiftCount: 0, santaOrnamentCount: 0, impacts: [],
+    });
+
+    await fire(290, -35, 17);
+    assert.equal((await advance(150)).santaVisible, true);
+    await page.evaluate(() => window.resetSantaRound());
+    assert.deepEqual(await advance(650), reset);
   }, [renderProbe]);
 });

@@ -2,7 +2,8 @@ import {
   Body, Box, Cylinder, ObjectCollisionMatrix, Plane, PointToPointConstraint, Quaternion, RaycastResult, Sphere, Vec3, World,
 } from 'cannon-es';
 import {
-  decorations, groundY, launchOrigin, presents, projectileRadius, treeLayers, treeScale, treeStar, treeZ, trunk,
+  decorations, groundY, launchOrigin, presents, projectileRadius, santaDecorations, santaPresents,
+  treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 
 const fixedStep = 1 / 60;
@@ -16,6 +17,7 @@ const treeGroup = 1;
 const projectileGroup = 2;
 const propGroup = 4;
 const groundGroup = 8;
+const santaGroup = 16;
 
 function collisionSubsteps(speed) {
   const distance = speed * fixedStep;
@@ -79,7 +81,7 @@ export function createRoundPhysics() {
   });
 
   const branchIndices = new Map(branches.map((body, index) => [body, index]));
-  const ornaments = decorations.map(({ branch, position, anchor, radius }) => {
+  function makeOrnament({ branch, position, anchor, radius }) {
     const body = new Body({
       mass: 0.24,
       position: new Vec3(position.x, position.y, treeZ + position.z),
@@ -92,12 +94,18 @@ export function createRoundPhysics() {
       branches[branch], new Vec3(anchor.x, anchor.y - treeLayers[branch].bottom, anchor.z),
       body, new Vec3(anchor.x - position.x, anchor.y - position.y, anchor.z - position.z),
     );
+    return { body, hanger, branch };
+  }
+
+  const ornaments = decorations.map(makeOrnament);
+  const santaOrnaments = santaDecorations.map(makeOrnament);
+  const allOrnaments = [...ornaments, ...santaOrnaments];
+  for (const { body, hanger } of ornaments) {
     world.addBody(body);
     world.addConstraint(hanger);
-    return { body, hanger, branch };
-  });
+  }
 
-  const gifts = presents.map(({ x, z, size, angle, height }) => {
+  function makeGift({ x, z, size, angle, height }) {
     const body = new Body({
       mass: 0.65 + size,
       position: new Vec3(x, groundY + height / 2, z),
@@ -106,9 +114,12 @@ export function createRoundPhysics() {
       collisionFilterMask: projectileGroup | propGroup | groundGroup,
     });
     body.quaternion.setFromEuler(0, angle, 0);
-    world.addBody(body);
     return body;
-  });
+  }
+
+  const gifts = presents.map(makeGift);
+  const extraGifts = santaPresents.map(makeGift);
+  for (const gift of gifts) world.addBody(gift);
 
   const reactionBodies = [...branches, ...ornaments.map(({ body }) => body), ...gifts];
   for (const body of reactionBodies) {
@@ -123,7 +134,7 @@ export function createRoundPhysics() {
   const previewHit = new RaycastResult();
   const rayOptions = {
     collisionFilterGroup: projectileGroup,
-    collisionFilterMask: treeGroup | propGroup,
+    collisionFilterMask: treeGroup | propGroup | santaGroup,
     skipBackfaces: true,
   };
 
@@ -170,7 +181,7 @@ export function createRoundPhysics() {
     roles.set(ornament.body, { role: 'decoration', index });
     return [ornament.body, ornament];
   }));
-  gifts.forEach((body, index) => roles.set(body, { role: 'present', index }));
+  [...gifts, ...extraGifts].forEach((body, index) => roles.set(body, { role: 'present', index }));
   const toys = [];
 
   let accumulated = 0;
@@ -182,6 +193,14 @@ export function createRoundPhysics() {
   const attachedShots = new Map();
   const dislodgedBodies = new Set();
   let nextDecorationIndex = ornaments.length;
+  const santa = new Body({
+    type: Body.KINEMATIC,
+    collisionFilterGroup: santaGroup,
+    collisionFilterMask: projectileGroup,
+  });
+  santa.addShape(new Box(new Vec3(0.41, 0.67, 0.31)), new Vec3(0, 0.83, 0));
+  santa.addShape(new Sphere(0.38), new Vec3(0, 1.72, 0));
+  let santaImpacts = [];
   let secondaryImpacts = [];
   let detachments = [];
   const reportedPairs = new Set();
@@ -193,12 +212,33 @@ export function createRoundPhysics() {
       linearDamping: projectileLinearDamping,
       shape: new Sphere(projectileRadius),
       collisionFilterGroup: projectileGroup,
-      collisionFilterMask: treeGroup | propGroup | groundGroup,
+      collisionFilterMask: treeGroup | propGroup | groundGroup | santaGroup,
     });
-    const shot = { body: projectile, grounded: false, groundImpactSpeed: 0, impact: null, attachment: null };
+    const shot = {
+      body: projectile,
+      grounded: false,
+      groundImpactSpeed: 0,
+      impact: null,
+      santaImpact: null,
+      attachment: null,
+    };
     projectile.addEventListener('collide', ({ body, contact }) => {
       if (shot.impact) {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
+        return;
+      }
+      if (body === santa) {
+        const speed = contact.getImpactVelocityAlongNormal();
+        if (!shot.santaImpact && speed >= minimumSecondarySpeed) {
+          shot.santaImpact = {
+            source: 'projectile',
+            target: 'santa',
+            point: contactPoint(santa, contact),
+            speed,
+            branchIndex: null,
+          };
+          santaImpacts.push(shot.santaImpact);
+        }
         return;
       }
       const hitPresent = roles.get(body);
@@ -294,12 +334,12 @@ export function createRoundPhysics() {
     });
   }
 
-  for (const ornament of ornaments) {
+  for (const ornament of allOrnaments) {
     ornament.body.addEventListener('collide', (event) => {
       if (!ornament.hanger) recordSecondary(ornament.body, event);
     });
   }
-  for (const gift of gifts) {
+  for (const gift of [...gifts, ...extraGifts]) {
     gift.addEventListener('collide', (event) => recordSecondary(gift, event));
   }
 
@@ -353,9 +393,9 @@ export function createRoundPhysics() {
     }
     dislodgedBodies.clear();
 
-    for (const ornament of ornaments) {
+    for (const ornament of allOrnaments) {
       const { hanger } = ornament;
-      if (!hanger) continue;
+      if (!hanger || !ornament.body.world) continue;
       const tension = Math.hypot(hanger.equationX.multiplier, hanger.equationY.multiplier, hanger.equationZ.multiplier);
       if (tension < hangerBreakForce && !directHits.has(ornament.body)) continue;
       world.removeConstraint(hanger);
@@ -397,14 +437,64 @@ export function createRoundPhysics() {
     branches,
     ornaments,
     gifts,
+    extraGifts,
+    santaOrnaments,
+    santa,
+    moveSanta(x, z, yaw) {
+      santa.position.set(x, groundY, z);
+      santa.quaternion.setFromEuler(0, yaw, 0);
+      santa.aabbNeedsUpdate = true;
+      if (!santa.world) world.addBody(santa);
+    },
+    removeSanta() {
+      if (santa.world) world.removeBody(santa);
+    },
+    liftGift(index) {
+      const body = gifts[index];
+      if (!body.world) return false;
+      world.removeBody(body);
+      return true;
+    },
+    placeGift(body) {
+      body.velocity.setZero();
+      body.angularVelocity.setZero();
+      body.aabbNeedsUpdate = true;
+      world.addBody(body);
+      body.wakeUp();
+    },
+    hangSantaOrnaments() {
+      for (const [index, ornament] of santaOrnaments.entries()) {
+        const { body, hanger, branch } = ornament;
+        const { position } = santaDecorations[index];
+        const tier = branches[branch];
+        tier.pointToWorldFrame(new Vec3(position.x, position.y - treeLayers[branch].bottom, position.z),
+          body.position);
+        body.quaternion.copy(tier.quaternion);
+        body.aabbNeedsUpdate = true;
+        world.addBody(body);
+        world.addConstraint(hanger);
+        ornamentsByBody.set(body, ornament);
+        roles.set(body, { role: 'decoration', index: nextDecorationIndex++ });
+        if (!firstTreeImpact) {
+          reactionBodies.push(body);
+          body.allowSleep = false;
+          body.sleep();
+        }
+      }
+    },
+    drainSantaImpacts() {
+      const impacts = santaImpacts;
+      santaImpacts = [];
+      return impacts;
+    },
     get hasTreeHit() {
       return Boolean(firstTreeImpact);
     },
     get firstTreeImpact() {
       return firstTreeImpact;
     },
-    get hasMovingToys() {
-      return toys.some((body) => body.sleepState !== Body.SLEEPING);
+    get hasMovingProps() {
+      return [...toys, ...extraGifts].some((body) => body.world && body.sleepState !== Body.SLEEPING);
     },
     addLandedToy,
     launch,
