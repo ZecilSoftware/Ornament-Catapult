@@ -5,6 +5,9 @@ const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
 const score = document.querySelector('#chaos-score-value');
 const launchButton = document.querySelector('#launch');
+const menuButton = document.querySelector('#game-menu-toggle');
+const menuPanel = document.querySelector('#game-menu-panel');
+const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
 const effectsButton = document.querySelector('#effects');
 const roundLabels = {
@@ -27,12 +30,36 @@ const runtime = createRuntime({
 
 if (runtime) {
   const bindings = new AbortController();
-  const launch = () => {
-    const launchHadFocus = document.activeElement === launchButton;
-    if (runtime.launchPreset() && launchHadFocus) resetButton.focus();
+  const options = { signal: bindings.signal };
+  const setMenuOpen = (open) => {
+    menuPanel.hidden = !open;
+    menuButton.setAttribute('aria-expanded', String(open));
+  };
+  const dismissMenu = () => {
+    if (menuPanel.contains(document.activeElement)) menuButton.focus();
+    setMenuOpen(false);
   };
 
-  resetButton.disabled = false;
+  menuButton.disabled = false;
+  menuButton.addEventListener('click', () => setMenuOpen(menuPanel.hidden), options);
+  gameMenu.addEventListener('focusout', (event) => {
+    if (!gameMenu.contains(event.relatedTarget)) setMenuOpen(false);
+  }, options);
+  document.addEventListener('pointerdown', (event) => {
+    if (!menuPanel.hidden && !gameMenu.contains(event.target)) setMenuOpen(false);
+  }, options);
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !menuPanel.hidden) {
+      event.preventDefault();
+      dismissMenu();
+    }
+  }, options);
+
+  const launch = () => {
+    const launchHadFocus = document.activeElement === launchButton;
+    if (runtime.launchPreset() && launchHadFocus) menuButton.focus();
+  };
+
   effectsButton.hidden = !runtime.supportsEnhancedEffects;
   const updateEffectsButton = () => {
     effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));
@@ -41,9 +68,12 @@ if (runtime) {
   effectsButton.addEventListener('click', () => {
     runtime.setEnhancedEffects(!runtime.enhancedEffects);
     updateEffectsButton();
-  }, { signal: bindings.signal });
-  launchButton.addEventListener('click', launch, { signal: bindings.signal });
-  resetButton.addEventListener('click', runtime.reset, { signal: bindings.signal });
+  }, options);
+  launchButton.addEventListener('click', launch, options);
+  resetButton.addEventListener('click', () => {
+    runtime.reset();
+    dismissMenu();
+  }, options);
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {

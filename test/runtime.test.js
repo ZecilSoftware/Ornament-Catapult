@@ -150,6 +150,7 @@ test('short taps, Escape, a second finger, and browser cancellation leave the or
 
     await touch('touchStart', [grab]);
     await waitForCharge();
+    await page.getByRole('button', { name: 'Game menu' }).press('Enter');
     await reset.press('Enter');
     await touch('touchEnd');
     await assertCancelled();
@@ -340,13 +341,17 @@ test('mouse and touch charge independently of aim, preview the shot, and hit low
       const release = () => phone ? touch('touchEnd') : page.mouse.up();
       const waitForDraw = (percent) => page.getByText(`Draw ${percent}%`, { exact: true }).waitFor();
       const latestShot = () => page.evaluate(() => window.ornamentShots.at(-1));
+      const resetRound = async () => {
+        await page.getByRole('button', { name: 'Game menu' }).click();
+        await reset.click();
+      };
 
       await start();
       await advanceCharge(page, 125);
       await waitForDraw(12);
       await release();
       assert.ok(Math.abs((await latestShot()).speed - 11.25) < 1e-6, 'a short hold fires a light shot');
-      await reset.click();
+      await resetRound();
 
       await start();
       await advanceCharge(page, 500);
@@ -358,7 +363,7 @@ test('mouse and touch charge independently of aim, preview the shot, and hit low
       const halfShot = await latestShot();
       assert.ok(Math.abs(halfShot.speed - 45) < 1e-6);
       assert.equal(halfShot.velocity.y, 0);
-      await reset.click();
+      await resetRound();
 
       await start();
       await advanceCharge(page, 500);
@@ -393,7 +398,7 @@ test('mouse and touch charge independently of aim, preview the shot, and hit low
       assert.ok(hitHeight < 3.5, `full-power level shot struck too high at ${hitHeight}`);
       t.diagnostic(`${phone ? 'Touch' : 'Mouse'} full-power level shot hit at y=${hitHeight.toFixed(2)}.`);
 
-      await reset.click();
+      await resetRound();
       await start();
       await advanceCharge(page, 1400);
       await waitForDraw(100);
@@ -603,6 +608,8 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
       }
     });
     await page.goto(url);
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    await menu.click();
     const toggle = page.getByRole('button', { name: 'Enhanced effects' });
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
     const { changed, area } = await page.evaluate(() => {
@@ -632,6 +639,8 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
     await page.goto(new URL('?without-hdr', url).href);
+    await menu.click();
+    assert.equal(await page.getByRole('button', { name: 'Reset' }).isVisible(), true);
     assert.equal(await toggle.isVisible(), false);
     await page.getByRole('button', { name: 'Test launch' }).click();
     const result = await page.evaluate(() => {
@@ -743,8 +752,12 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.equal(cleared.projectionShift, 0);
 
           assert.equal((await replay()).celebrating, true);
+          const menu = page.getByRole('button', { name: 'Game menu' });
+          await menu.press('Space');
           const toggle = page.getByRole('button', { name: 'Enhanced effects' });
-          await toggle.focus();
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Tab');
+          assert.equal(await toggle.evaluate((button) => button === document.activeElement), true);
           await page.keyboard.press('Space');
           assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
           const disabled = await replay();
@@ -753,6 +766,8 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.equal(disabled.sparkBursts.length, 1);
           assert.equal(await page.locator('#chaos-score-value').textContent(), '035000');
 
+          await menu.click();
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
           await toggle.click();
           assert.equal((await replay()).celebrating, true);
           await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1117,6 +1132,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await status.getByText(readyMessage, { exact: true }).waitFor();
     const reset = page.getByRole('button', { name: 'Reset' });
     const launch = page.getByRole('button', { name: 'Test launch' });
+    const menu = page.getByRole('button', { name: 'Game menu' });
     const canvas = await page.locator('canvas').boundingBox();
     const scoreHud = page.getByRole('status', { name: 'SCORE', exact: true });
     await scoreHud.waitFor();
@@ -1146,24 +1162,43 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.ok(canvas.x + canvas.width - score.right < 16);
     assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), 'inset(50%)');
     assert.equal(await page.locator('h1').count(), 0);
-    for (const control of [launch, reset]) {
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await reset.isVisible(), false);
+    await menu.press('Enter');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+    await page.keyboard.press('Tab');
+    assert.equal(await reset.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await menu.evaluate((button) => button === document.activeElement), true);
+
+    await menu.tap();
+    for (const control of [launch, menu, reset]) {
       const { x, y, width, height } = await control.boundingBox();
+      assert.ok(width >= 44 && height >= 44);
       assert.ok(x >= canvas.x && x + width <= canvas.x + canvas.width);
       assert.ok(y >= canvas.y && y + height <= Math.min(canvas.y + canvas.height, 200));
     }
+    const menuBounds = await menu.boundingBox();
+    assert.ok(menuBounds.x - canvas.x < 16 && menuBounds.y - canvas.y < 16);
+    const launchBounds = await launch.boundingBox();
+    assert.ok(canvas.x + canvas.width - launchBounds.x - launchBounds.width < 16);
+    assert.ok(canvas.y + canvas.height - launchBounds.y - launchBounds.height < 16);
     const touch = await page.context().newCDPSession(page);
     const dispatch = (type, touchPoints = []) =>
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
     const ready = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
+    assert.ok(target.x + target.width < launchBounds.x, 'the preset leaves the entire grab target clear');
     const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
     await dispatch('touchStart', [grab]);
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await advanceCharge(page, 1000);
     await page.getByText('Draw 100%', { exact: true }).waitFor();
     const meter = await page.locator('.draw-readout').boundingBox();
-    const resetBounds = await reset.boundingBox();
-    assert.ok(meter.y + meter.height < Math.min(grab.y, resetBounds.y));
+    assert.ok(meter.y >= menuBounds.y + menuBounds.height);
+    assert.ok(meter.y + meter.height < grab.y);
     assert.ok(meter.x + meter.width < score.x);
     await page.waitForFunction(() => window.ornamentFrame.aimEndpoint);
     const endpoint = await page.evaluate(() => window.ornamentFrame.aimEndpoint);
@@ -1178,7 +1213,9 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
 
     await status.getByText('Tree hit', { exact: true }).waitFor();
     await page.waitForFunction(() => window.ornamentFrame.sparkBursts.length === 0);
+    await menu.tap();
     await reset.tap();
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await status.getByText(readyMessage, { exact: true }).waitFor();
     assert.equal(await launch.isEnabled(), true);
     assert.equal(await page.evaluate(() => window.scrollY), 0);

@@ -75,10 +75,10 @@ main {
 }
 
 .draw-readout {
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
   justify-self: start;
   z-index: 1;
-  margin: 0.65rem;
+  margin: 0.4rem 0.65rem 0.65rem;
   padding: 0.35rem 0.65rem;
   border-radius: 0.4rem;
   background: #112421e6;
@@ -100,17 +100,42 @@ main {
   font-weight: 500;
 }
 
-.controls {
+.game-menu {
+  grid-area: 1 / 1;
+  justify-self: start;
+  position: relative;
+  z-index: 2;
+  margin: 0.65rem 0.65rem 0;
+}
+
+#game-menu-toggle {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  padding: 0;
+}
+
+.hamburger-icon {
+  width: 1.125rem;
+  height: 2px;
+  background: currentColor;
+  box-shadow: 0 -5px currentColor, 0 5px currentColor;
+}
+
+#game-menu-panel {
   position: absolute;
-  z-index: 1;
-  right: 0.65rem;
-  bottom: 0.65rem;
-  left: 0.65rem;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  pointer-events: none;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  min-width: 6.5rem;
+  padding: 0.375rem;
+  border: 1px solid #76928a;
+  border-radius: 0.65rem;
+  background: #112421;
+}
+
+#game-menu-panel:not([hidden]) {
+  display: grid;
+  gap: 0.375rem;
 }
 
 #playfield-error {
@@ -169,7 +194,6 @@ main {
   }
 
   .draw-readout {
-    grid-row: 2;
     margin-top: 0;
   }
 }
@@ -185,17 +209,6 @@ main {
 
   .draw-readout > small {
     font-size: 0.75rem;
-  }
-
-  .controls {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  #effects {
-    position: absolute;
-    right: 0;
-    bottom: 0;
   }
 
   #chaos-score {
@@ -226,9 +239,21 @@ button {
 }
 
 #launch {
+  position: absolute;
+  z-index: 1;
+  right: 0.65rem;
+  bottom: 0.65rem;
   border-color: #ffe08a;
   background: #ffe08a;
   color: #252012;
+}
+
+@media (max-width: 32rem) and (max-height: 25rem) {
+  #launch {
+    width: 5rem;
+    padding-inline: 0.5rem;
+    line-height: 1;
+  }
 }
 
 #effects {
