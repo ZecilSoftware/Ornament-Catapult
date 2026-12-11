@@ -13,12 +13,11 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
   paper.name = 'gift-wrapper-fragments';
   scene.add(paper);
 
-  const fragmentsByGift = presents.map(({ size, height }, index) => {
-    const wrap = wraps[index % wraps.length];
+  const fragmentsByGift = presents.map(({ size, height, wrap }) => {
     return Array.from({ length: 7 }, (_, piece) => {
       const lid = piece === 0;
       const ribbon = piece > 4;
-      const fragment = new Mesh(box, ribbon ? gold : wrap);
+      const fragment = new Mesh(box, ribbon ? gold : wraps[wrap]);
       const dimensions = lid ? [size, 0.06, size * 0.85]
         : ribbon ? [size * 0.13, 0.035, size * 0.53]
           : [size * 0.47, height * 0.58, 0.035];

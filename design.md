@@ -101,3 +101,7 @@ The toy tumbles out in a direction based on the shot's approach and the face it 
 To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and pull about 6 CSS pixels right and 30 down to roughly 13% Draw. Release to hit the leftmost gift. Reset and take the same shot again to draw another toy.
 
 A gift burst still shows regular impact feedback. When a tree hit qualifies for the gold shower in the same frame, the shower starts at the tree hit.
+
+## ZEC-360 more gifts under the tree
+
+Nine wrapped gifts make a staggered arrangement across the front and sides of the tree. The four additions fill gaps in the row and extend both ends. The small teal box on the right moves forward so shots can reach it between the larger gifts. Short and tall boxes use gold ribbons over red, teal, blue, plum, and amber paper. The gaps between gifts keep the base of the trunk open for low shots. Every box can burst once per round and release one random toy. Reset restores all nine boxes and clears their toys and scraps.

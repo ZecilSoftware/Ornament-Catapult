@@ -182,17 +182,22 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
 }
 
 function buildPresents(scene, gold, box) {
-  const wraps = [standard(0xb92444), standard(0x279982), standard(0x365e9c)];
+  const wraps = {
+    red: standard(0xb92444),
+    teal: standard(0x279982),
+    blue: standard(0x365e9c),
+    plum: standard(0x823f94),
+    amber: standard(0xd37126),
+  };
   const groupOfPresents = group(scene);
   const bow = new THREE.TorusGeometry(0.12, 0.033, 8, 16);
-  for (const [index, { x, z, size, angle, height }] of presents.entries()) {
+  for (const [index, { x, z, size, angle, height, wrap }] of presents.entries()) {
     const model = group(groupOfPresents, { x, y: groundY + height / 2, z });
     model.name = `present-${index}`;
     model.rotation.y = angle;
     const gift = group(model, { y: -height / 2 });
-    const wrap = wraps[index % wraps.length];
-    mesh(gift, box, wrap, 0, height / 2, 0).scale.set(size, height, size * 0.84);
-    mesh(gift, box, wrap, 0, height, 0).scale.set(size * 1.05, 0.08, size * 0.9);
+    mesh(gift, box, wraps[wrap], 0, height / 2, 0).scale.set(size, height, size * 0.84);
+    mesh(gift, box, wraps[wrap], 0, height, 0).scale.set(size * 1.05, 0.08, size * 0.9);
     mesh(gift, box, gold, 0, height / 2 + 0.024, 0).scale.set(0.15 * size, height + 0.056, size * 0.91);
     mesh(gift, box, gold, 0, height / 2 + 0.024, 0).scale.set(size * 1.06, height + 0.057, 0.15 * size);
     for (const side of [-1, 1]) {

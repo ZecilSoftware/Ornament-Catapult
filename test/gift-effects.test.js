@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Box3 } from 'three';
-import { groundY, treeZ } from '../src/layout.js';
+import { groundY, presents, treeZ, trunk } from '../src/layout.js';
 import { createScene } from '../src/scene.js';
 
 test('each gift toy can tumble to the snow and reset restores the intact gift', () => {
@@ -36,6 +36,43 @@ test('each gift toy can tumble to the snow and reset restores the intact gift', 
       assert.equal(gifts[0].visible, true);
     }
     assert.equal(seen.size, 20);
+  } finally {
+    dispose();
+  }
+});
+
+test('nine gifts fit around the trunk and burst independently with matching wrapping', () => {
+  const { scene, gifts, giftEffects, dispose } = createScene();
+  const paper = scene.getObjectByName('gift-wrapper-fragments');
+  const boxes = gifts.map((gift) => new Box3().setFromObject(gift));
+  const wrapMaterials = gifts.map((gift) => gift.children[0].children[0].material);
+  try {
+    assert.equal(gifts.length, 9);
+    assert.equal(new Set(wrapMaterials).size, 5);
+    assert.equal(new Set(presents.map(({ size }) => size)).size, gifts.length);
+    for (const [index, box] of boxes.entries()) {
+      const gift = gifts[index];
+      const { x, z } = gift.position;
+      assert.ok(Math.hypot(x, z - treeZ) < 4);
+      assert.ok(Math.hypot(Math.max(box.min.x, -box.max.x, 0),
+        Math.max(box.min.z - treeZ, treeZ - box.max.z, 0)) > trunk.radius * 1.18);
+      assert.ok(boxes.slice(index + 1).every((other) => !box.intersectsBox(other)));
+
+      giftEffects.burst({
+        origin: gift.position,
+        direction: { x: 0, z: 1 },
+        impact: { targetIndex: index },
+      });
+      assert.equal(gift.visible, false);
+      assert.equal(paper.children[index * 7].material, wrapMaterials[index]);
+      assert.equal(scene.children.filter(({ name }) => name.startsWith('gift-toy-')).length, index + 1);
+    }
+    assert.equal(paper.children.filter(({ visible }) => visible).length, gifts.length * 7);
+
+    giftEffects.clear();
+    assert.ok(gifts.every(({ visible }) => visible));
+    assert.ok(paper.children.every(({ visible }) => !visible));
+    assert.ok(scene.children.every(({ name }) => !name.startsWith('gift-toy-')));
   } finally {
     dispose();
   }
