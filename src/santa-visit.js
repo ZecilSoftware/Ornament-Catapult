@@ -8,26 +8,39 @@ const toss = 5.1;
 const hang = 6.15;
 const depart = 9.35;
 const leave = 11.45;
+const visitChance = 0.2;
+const revisitCooldown = 10;
+const disturbanceDistance = 0.48;
+const resetDistance = 0.24;
+export const santaRecovery = { fall: 0.34, shake: 0.72, stand: 0.62 };
 
 const lerp = (from, to, progress) => from + (to - from) * progress;
 
 export function createSantaVisit(round, random = Math.random) {
   const disturbed = new Set();
   const carried = [];
+  const gifts = [...round.gifts, ...round.extraGifts];
+  const giftLayout = [...presents, ...santaPresents];
+  const deliveries = new Set();
+  const baublesInFlight = new Set();
   const hand = new Vec3(santaPath.work.x - 0.44, groundY + 1.2, santaPath.work.z - 0.15);
   const bag = new Vec3(santaPath.work.x + 0.42, groundY + 0.85, santaPath.work.z);
   let age = null;
   let phase = 'waiting';
-  let flinch = 0;
+  let cooldown = 0;
+  let recovery = null;
 
   function disturb(index) {
     if (disturbed.has(index)) return;
     disturbed.add(index);
-    if (disturbed.size >= 2 || random() < 0.5) age = 0;
+    if (age === null && cooldown === 0 && random() < visitChance) {
+      age = 0;
+      phase = 'waiting';
+    }
   }
 
   function startTidying() {
-    const nearby = round.gifts
+    const nearby = gifts
       .map((body, index) => ({
         body, index, distance: Math.hypot(body.position.x, body.position.z - treeZ),
       }))
@@ -36,8 +49,8 @@ export function createSantaVisit(round, random = Math.random) {
         a.body.position.distanceSquared(bag) - b.body.position.distanceSquared(bag));
 
     for (const { body, index } of nearby.slice(0, 3)) {
-      if (!round.liftGift(index)) continue;
-      const { x, z, height, angle } = presents[index];
+      round.liftProp(body);
+      const { x, z, height, angle } = giftLayout[index];
       carried.push({
         body,
         from: body.position.clone(),
@@ -56,8 +69,17 @@ export function createSantaVisit(round, random = Math.random) {
     }
   }
 
-  function deliverGifts(progress) {
+  function startDelivery() {
     for (const [index, body] of round.extraGifts.entries()) {
+      if (body.world) continue;
+      deliveries.add(index);
+      body.quaternion.setFromEuler(0, santaPresents[index].angle, 0);
+    }
+  }
+
+  function deliverGifts(progress) {
+    for (const index of deliveries) {
+      const body = round.extraGifts[index];
       const { x, z, height } = santaPresents[index];
       body.position.set(lerp(bag.x, x, progress),
         lerp(bag.y, groundY + height / 2, progress) + 0.72 * Math.sin(Math.PI * progress),
@@ -68,8 +90,17 @@ export function createSantaVisit(round, random = Math.random) {
   const destination = new Vec3();
   const localPosition = new Vec3();
 
+  function startToss() {
+    for (const [index, { body, hanger }] of round.santaOrnaments.entries()) {
+      if (body.world && hanger) continue;
+      round.liftProp(body);
+      baublesInFlight.add(index);
+    }
+  }
+
   function throwOrnaments(progress) {
-    for (const [index, { body }] of round.santaOrnaments.entries()) {
+    for (const index of baublesInFlight) {
+      const { body } = round.santaOrnaments[index];
       const { branch, position } = santaDecorations[index];
       localPosition.set(position.x, position.y - treeLayers[branch].bottom, position.z);
       round.branches[branch].pointToWorldFrame(localPosition, destination);
@@ -80,31 +111,40 @@ export function createSantaVisit(round, random = Math.random) {
   }
 
   return {
-    get active() { return age !== null && age < leave; },
+    get active() { return age !== null; },
     get phase() { return phase; },
     get age() { return age ?? 0; },
-    get flinch() { return flinch; },
+    get recovery() { return recovery; },
+    deliveries,
+    baublesInFlight,
     recordDisturbance(bursts) {
-      if (age !== null) return;
-      for (const { impact } of bursts) {
-        disturb(impact.targetIndex);
-        if (age !== null) return;
-      }
-      for (const [index, body] of round.gifts.entries()) {
-        const home = presents[index];
-        if (!body.world || Math.hypot(body.position.x - home.x, body.position.z - home.z) < 0.48) continue;
-        disturb(index);
-        if (age !== null) return;
+      for (const { impact } of bursts) disturb(impact.targetIndex);
+      for (const [index, body] of gifts.entries()) {
+        if (!body.world) continue;
+        const home = giftLayout[index];
+        const distance = Math.hypot(body.position.x - home.x, body.position.z - home.z);
+        if (distance >= disturbanceDistance) disturb(index);
+        else if (distance < resetDistance) disturbed.delete(index);
       }
     },
     hit() {
-      flinch = 1;
+      recovery = 0;
+      round.setSantaHittable(false);
     },
     update(elapsed) {
-      if (age === null || age >= leave) return;
+      cooldown = Math.max(0, cooldown - elapsed);
+      if (age === null) return;
+      if (recovery !== null) {
+        recovery += elapsed;
+        const duration = santaRecovery.fall + santaRecovery.shake + santaRecovery.stand;
+        if (recovery < duration) return;
+        // Resume the same action, even if the hit interrupted a placement or toss.
+        elapsed = recovery - duration;
+        recovery = null;
+        round.setSantaHittable(true);
+      }
       const previousAge = age;
       age += elapsed;
-      flinch = Math.max(0, flinch - elapsed * 3.8);
       if (age < arrival) return;
       const { entrance, work, exit } = santaPath;
       if (age < tidy) {
@@ -123,26 +163,41 @@ export function createSantaVisit(round, random = Math.random) {
           carried.length = 0;
         }
       }
+      if (age >= deliver && previousAge < deliver) startDelivery();
       if (age >= deliver && previousAge < toss) {
         deliverGifts(Math.min(1, (age - deliver) / (toss - deliver)));
         if (age >= toss) {
-          for (const body of round.extraGifts) round.placeGift(body);
+          for (const index of deliveries) {
+            round.deliverSantaGift(index);
+            disturbed.delete(presents.length + index);
+          }
+          deliveries.clear();
         }
       }
+      if (age >= toss && previousAge < toss) startToss();
       if (age >= toss && previousAge < hang) {
-        if (age >= hang) round.hangSantaOrnaments();
-        else throwOrnaments((age - toss) / (hang - toss));
+        if (age >= hang) {
+          round.hangSantaOrnaments(baublesInFlight);
+          baublesInFlight.clear();
+        } else {
+          throwOrnaments((age - toss) / (hang - toss));
+        }
       }
 
       if (age >= leave) {
         phase = 'gone';
+        age = null;
+        cooldown = revisitCooldown;
         round.removeSanta();
       } else if (age >= depart) {
         phase = 'leaving';
         const progress = (age - depart) / (leave - depart);
         round.moveSanta(lerp(work.x, exit.x, progress), lerp(work.z, exit.z, progress), 1.16);
       } else {
-        phase = age >= hang ? 'watching' : age >= toss ? 'tossing' : age >= deliver ? 'delivering' : 'tidying';
+        if (age < deliver) phase = 'tidying';
+        else if (deliveries.size > 0) phase = 'delivering';
+        else if (baublesInFlight.size > 0) phase = 'tossing';
+        else phase = 'watching';
         round.moveSanta(work.x, work.z, phase === 'watching' ? -0.27 : -0.65);
       }
     },

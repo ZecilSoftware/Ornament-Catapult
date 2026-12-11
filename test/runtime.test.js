@@ -310,6 +310,8 @@ const renderProbe = {
           giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
           giftVisible: gift.visible,
           santaVisible: scene.getObjectByName('santa').visible,
+          santaLean: scene.getObjectByName('santa-pose').rotation.x,
+          santaHeadTurn: scene.getObjectByName('santa-head').rotation.y,
           santaGiftCount: [18, 19, 20].filter((index) => scene.getObjectByName('present-' + index).visible).length,
           santaOrnamentCount: fallingBauble.parent.children
             .filter(({ name, visible }) => visible && name.startsWith('santa-decoration-')).length,
@@ -1668,6 +1670,16 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.equal(hit.score, 15_000);
     assert.equal(hit.impacts.filter((target) => target === 'santa').length, 1);
     assert.ok(!hit.impacts.includes('tree'));
+
+    await advance(22);
+    const pose = await page.evaluate(() => ({
+      lean: window.ornamentFrame.santaLean,
+      head: window.ornamentFrame.santaHeadTurn,
+    }));
+    assert.ok(pose.lean < -1.4);
+    assert.ok(Math.abs(pose.head) > 0.02);
+    await advance(85);
+    assert.ok(Math.abs(await page.evaluate(() => window.ornamentFrame.santaLean)) < 0.01);
 
     const departed = await advance(310);
     assert.equal(departed.santaVisible, false);

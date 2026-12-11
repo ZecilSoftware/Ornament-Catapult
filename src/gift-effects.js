@@ -27,6 +27,7 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
     });
   });
   const eruptions = new Map();
+  const toys = new Set();
 
   function burst({ origin, direction, impact }, random = Math.random) {
     const index = impact.targetIndex;
@@ -47,6 +48,7 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
     toy.rotation.y = yaw;
     toy.name = `gift-toy-${template.name}`;
     scene.add(toy);
+    toys.add(toy);
     for (const { fragment, dimensions, angle: fragmentAngle } of fragmentsByGift[index]) {
       fragment.position.set(origin.x, launchHeight, origin.z);
       fragment.rotation.set(0, fragmentAngle, 0);
@@ -60,7 +62,6 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
     burst,
     update(elapsed, onLand) {
       for (const [index, eruption] of eruptions) {
-        if (eruption.age >= flightDuration) continue;
         eruption.age += elapsed;
         const { toy, origin, landing, launchHeight, yaw, age } = eruption;
         const progress = Math.min(age / flightDuration, 1);
@@ -73,6 +74,7 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
         if (progress === 1) {
           toy.rotation.set(0, yaw, 0);
           onLand?.(index, toy);
+          eruptions.delete(index);
         } else {
           toy.rotation.set(2.7 * Math.sin(Math.PI * progress), yaw + progress * 2 * Math.PI, lift * 0.32);
         }
@@ -93,9 +95,10 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
       }
     },
     clear() {
-      for (const [index, { toy }] of eruptions) {
-        toy.removeFromParent();
-        gifts[index].visible = true;
+      for (const toy of toys) toy.removeFromParent();
+      toys.clear();
+      for (const [index, gift] of gifts.entries()) {
+        gift.visible = true;
         for (const { fragment } of fragmentsByGift[index]) fragment.visible = false;
       }
       eruptions.clear();
