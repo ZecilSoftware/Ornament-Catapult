@@ -1041,6 +1041,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
     assert.ok(Math.abs(speed - 30) < 0.01);
 
+    await status.getByText(/^(Tree hit|Missed)$/).waitFor();
     await reset.tap();
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await launch.isEnabled(), true);

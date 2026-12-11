@@ -132,6 +132,7 @@ main {
 
 button {
   pointer-events: auto;
+  touch-action: manipulation;
   min-height: 2.75rem;
   padding-inline: 1.2rem;
   border: 1px solid #76928a;
