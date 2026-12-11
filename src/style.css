@@ -199,6 +199,10 @@ main {
 }
 
 @media (max-width: 32rem) and (max-height: 25rem) {
+  #game-menu-panel {
+    grid-auto-flow: column;
+  }
+
   .draw-readout {
     padding-inline: 0.5rem;
   }

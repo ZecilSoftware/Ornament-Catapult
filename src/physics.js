@@ -32,7 +32,7 @@ function contactPoint(body, contact) {
 }
 
 export function createRoundPhysics() {
-  const world = new World({ gravity: new Vec3(0, -9.81, 0) });
+  const world = new World({ gravity: new Vec3(0, -9.81, 0), allowSleep: true });
   // The world swaps these each step. Use body IDs so removing a shot preserves other contacts.
   world.collisionMatrix = new ObjectCollisionMatrix();
   world.collisionMatrixPrevious = new ObjectCollisionMatrix();
@@ -171,6 +171,7 @@ export function createRoundPhysics() {
     return [ornament.body, ornament];
   }));
   gifts.forEach((body, index) => roles.set(body, { role: 'present', index }));
+  const toys = [];
 
   let accumulated = 0;
   let treeHit = false;
@@ -187,6 +188,7 @@ export function createRoundPhysics() {
   function launch({ x, y, z }, position = launchOrigin) {
     const projectile = new Body({
       mass: 0.5,
+      allowSleep: false,
       linearDamping: projectileLinearDamping,
       shape: new Sphere(projectileRadius),
       collisionFilterGroup: projectileGroup,
@@ -298,6 +300,25 @@ export function createRoundPhysics() {
     gift.addEventListener('collide', (event) => recordSecondary(gift, event));
   }
 
+  function addLandedToy(index, position, orientation, halfExtents) {
+    const body = new Body({
+      mass: 0.35,
+      shape: new Box(new Vec3(halfExtents.x, halfExtents.y, halfExtents.z)),
+      collisionFilterGroup: propGroup,
+      collisionFilterMask: projectileGroup | propGroup | groundGroup,
+    });
+    body.position.copy(position);
+    body.quaternion.copy(orientation);
+    // The aim ray can query the sleeping body before the world steps.
+    body.aabbNeedsUpdate = true;
+    world.addBody(body);
+    body.sleep();
+    toys.push(body);
+    roles.set(body, { role: 'toy', index });
+    body.addEventListener('collide', (event) => recordSecondary(body, event));
+    return body;
+  }
+
   const up = new Vec3(0, 1, 0);
   const branchUp = new Vec3();
   const restoringTorque = new Vec3();
@@ -375,6 +396,10 @@ export function createRoundPhysics() {
     get hasTreeHit() {
       return treeHit;
     },
+    get hasMovingToys() {
+      return toys.some((body) => body.sleepState !== Body.SLEEPING);
+    },
+    addLandedToy,
     launch,
     removeShot(shot) {
       world.removeBody(shot.body);
