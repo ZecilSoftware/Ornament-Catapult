@@ -902,6 +902,9 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     await page.keyboard.press('Tab');
     assert.equal(await reset.evaluate((button) => button === document.activeElement), true);
     assert.equal(await toggle.isVisible(), false);
+    const sound = page.getByRole('button', { name: 'Sound', exact: true });
+    await page.keyboard.press('Tab');
+    assert.equal(await sound.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Tab');
     assert.equal(await launch.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Enter');
