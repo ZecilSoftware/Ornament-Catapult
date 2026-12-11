@@ -41,7 +41,9 @@ export function createGiftToyTemplates(box, sphere) {
     const size = bounds.getSize(new Vector3());
     const scale = 0.76 / Math.max(size.x, size.y, size.z);
     model.scale.setScalar(scale);
-    model.userData.restHeight = size.y * scale / 2;
+    const halfExtents = size.multiplyScalar(scale / 2);
+    model.userData.halfExtents = { x: halfExtents.x, y: halfExtents.y, z: halfExtents.z };
+    model.userData.restHeight = halfExtents.y;
     templates.add(model);
   }
 
