@@ -177,7 +177,7 @@ function buildTree(scene, texture, gold, baubleMaterials, sphere) {
   }), position.x, position.y - treeLayers.at(-1).bottom, position.z);
   star.rotation.y = yaw;
   star.scale.setScalar(treeScale);
-  return { tree, branches, decorations };
+  return { tree, branches, decorations, bulbs, glows, warmLights };
 }
 
 function buildPresents(scene, gold, box) {
@@ -369,7 +369,7 @@ export function createScene() {
   const baubleMaterials = [0xd61035, 0xe3a12f, 0x27a8a9, 0xf2978f, 0x3268b8].map((color) =>
     new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.22, clearcoat: 1 }));
   const ground = buildClearing(scene, texture, sphere);
-  const { tree, branches, decorations } = buildTree(scene, texture, gold, baubleMaterials, sphere);
+  const { tree, branches, decorations, bulbs, glows, warmLights } = buildTree(scene, texture, gold, baubleMaterials, sphere);
   const gifts = buildPresents(scene, gold, box);
   const { slingshot, moveBands } = buildSlingshot(scene, gold, sphere);
   const { templates, loadOrnament } = createLauncherOrnaments();
@@ -385,6 +385,13 @@ export function createScene() {
       frameCamera(camera, aspect);
     },
     updateSnow,
+    setBloomSources(enabled) {
+      bulbs.forEach(({ color }, index) => {
+        color.setHex(warmLights[index]).multiplyScalar(enabled ? 9 : 1);
+        glows[index].color.setHex(warmLights[index]).multiplyScalar(enabled ? 5 : 1);
+      });
+      impactEffects.setBloomSources(enabled);
+    },
     impactEffects,
     dispose() {
       const geometries = new Set();

@@ -45,10 +45,11 @@ test('sparkles spread 40% wider horizontally and reuse twelve capped burst slots
   assert.ok(Math.abs(positions.getY(0) - previousRise) < 1e-6);
 
   for (let index = 0; index < 12; index += 1) effects.emit({ ...impact, target: 'tree' }, true);
-  assert.equal(scene.children.length, 12);
+  const pooledBursts = scene.getObjectsByProperty('name', 'impact-sparks');
+  assert.equal(pooledBursts.length, 12);
   assert.equal(first.material.depthTest, true);
   assert.equal(first.renderOrder, 0);
-  for (const burst of scene.children) {
+  for (const burst of pooledBursts) {
     assert.equal(burst.visible, true);
     assert.equal(burst.geometry.getAttribute('position').count, 64);
     assert.equal(burst.geometry.drawRange.count, 64);
