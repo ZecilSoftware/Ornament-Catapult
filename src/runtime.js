@@ -31,7 +31,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
 
   const playfield = createScene();
   const { scene, camera, tree, branches, decorations, gifts, loadOrnament, moveBands } = playfield;
-  const { impactEffects } = playfield;
+  const { giftEffects, impactEffects } = playfield;
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const impactHandlers = new Set();
@@ -142,6 +142,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     if (disposed) return;
     aim.clear();
     impactEffects.clear();
+    giftEffects.clear();
     projectile?.removeFromParent();
     for (const { model } of activeShots.values()) model.removeFromParent();
     for (const model of landedShots.values()) model.removeFromParent();
@@ -175,6 +176,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     const elapsed = previousFrame === undefined ? 0 : Math.min((now - previousFrame) / 1000, 0.08);
     previousFrame = now;
     impactEffects.update(elapsed, reduceMotion.matches);
+    giftEffects.update(elapsed);
     if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0)) {
       const activeRound = round;
       reactionTime -= elapsed;
@@ -219,6 +221,10 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       }
 
       const secondaryImpacts = round.drainSecondaryImpacts();
+      for (const burst of round.drainGiftBursts()) {
+        giftEffects.burst(burst);
+        impacts.push(burst.impact);
+      }
       if (result) {
         projectile.name = 'fired-projectile';
         loadNext(result);

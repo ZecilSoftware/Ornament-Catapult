@@ -85,3 +85,11 @@ Use **Reset** at any time, including while pulling, in flight, or after the reac
 At first contact, a bright shower of green, red, blue, gold, and silver sparkles spreads from the struck spot. Each burst mixes full-size sparkles with smaller ones down to a quarter of that size. The burst spreads 40% farther sideways than before. When a bauble hits the snow, its burst fans out above the landing spot and stays visible in front of nearby decorations, including on portrait touch screens. Impacts at or above 10 world units per second briefly shake the view. The preset hits hard enough to trigger the shake. The shake settles within a quarter second and the sparkles fade in about half a second or less.
 
 With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the baubles land in the snow.
+
+## ZEC-359 gift bursts
+
+A moving launcher shot that hits a wrapped gift hard enough makes the lid, wrapping, and ribbon fly apart in a shower of sparks. A loose bauble can tip or move a gift. Each gift can pop once per round and ejects one equally likely toy from a pool of 20, including a rubber duck, race car, teddy bear, robot, and dinosaur. Different gifts can contain the same toy.
+
+The toy tumbles out in a direction based on the shot's approach and the face it hits, with a small random variation. It lands upright in the snow near the tree, about a second later, and stays there until **Reset**. Reset restores the gifts and clears their toys, scraps, and sparks. Hitting a gift preserves the existing tree-hit and reload rules for the launched ornament.
+
+To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and pull about 6 CSS pixels right and 30 down to roughly 13% Draw. Release to hit the leftmost gift. Reset and take the same shot again to draw another toy.

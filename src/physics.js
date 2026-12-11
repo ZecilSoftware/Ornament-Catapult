@@ -175,6 +175,8 @@ export function createRoundPhysics() {
   let accumulated = 0;
   let treeHit = false;
   const pendingHits = new Map();
+  const pendingGiftBursts = new Map();
+  let giftBursts = [];
   const directHits = new Set();
   const attachedShots = new Map();
   const dislodgedBodies = new Set();
@@ -195,6 +197,29 @@ export function createRoundPhysics() {
       if (shot.impact) {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
         return;
+      }
+      const hitPresent = roles.get(body);
+      if (hitPresent?.role === 'present' && !pendingGiftBursts.has(body)) {
+        const speed = contact.getImpactVelocityAlongNormal();
+        if (speed >= minimumSecondarySpeed) {
+          // Capture the approach before the contact solver changes the shot's velocity.
+          const normal = contact.bi === body ? contact.ni : contact.ni.negate();
+          const approach = projectile.velocity.vsub(body.velocity);
+          const reflected = approach.addScaledVector(-2 * approach.dot(normal), normal);
+          const direction = Math.hypot(reflected.x, reflected.z) > 0.001 ? reflected : normal;
+          pendingGiftBursts.set(body, {
+            origin: body.position.clone(),
+            direction: { x: direction.x, z: direction.z },
+            impact: {
+              source: 'projectile',
+              target: 'present',
+              targetIndex: hitPresent.index,
+              point: contactPoint(body, contact),
+              speed,
+              branchIndex: null,
+            },
+          });
+        }
       }
       const attachedShot = attachedShots.get(body);
       const replacedAttachment = attachedShot?.attachment;
@@ -217,7 +242,9 @@ export function createRoundPhysics() {
       if (!attachedShot && body !== tree && branchIndex === undefined) return;
       // Wake the scene before the first tree contact transfers its impulse.
       if (!treeHit && pendingHits.size === 0) {
-        for (const reactionBody of reactionBodies) reactionBody.wakeUp();
+        for (const reactionBody of reactionBodies) {
+          if (reactionBody.world === world) reactionBody.wakeUp();
+        }
       }
       const attachmentBody = branches[branchIndex] ?? tree;
       directHits.add(body);
@@ -287,6 +314,12 @@ export function createRoundPhysics() {
     }
 
     world.step(dt);
+    for (const [body, burst] of pendingGiftBursts) {
+      world.removeBody(body);
+      roles.delete(body);
+      giftBursts.push(burst);
+    }
+    pendingGiftBursts.clear();
     if (pendingHits.size === 0 && !treeHit) return;
 
     // Keep the released ornament in the clearing after a full-speed hit.
@@ -365,6 +398,11 @@ export function createRoundPhysics() {
       const impacts = secondaryImpacts;
       secondaryImpacts = [];
       return impacts;
+    },
+    drainGiftBursts() {
+      const bursts = giftBursts;
+      giftBursts = [];
+      return bursts;
     },
   };
 }
