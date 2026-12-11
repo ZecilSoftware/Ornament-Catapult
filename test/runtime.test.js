@@ -748,10 +748,21 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
     await page.goto(new URL('?without-hdr', url).href);
-    await menu.click();
-    assert.equal(await page.getByRole('button', { name: 'Reset' }).isVisible(), true);
+    const launch = page.getByRole('button', { name: 'Test launch' });
+    const reset = page.getByRole('button', { name: 'Reset' });
+    assert.equal(await launch.isVisible(), false);
+    await menu.press('Enter');
+    await page.keyboard.press('Tab');
+    assert.equal(await reset.evaluate((button) => button === document.activeElement), true);
     assert.equal(await toggle.isVisible(), false);
-    await page.getByRole('button', { name: 'Test launch' }).click();
+    await page.keyboard.press('Tab');
+    assert.equal(await launch.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await launch.isVisible(), false);
+    assert.equal(await menu.evaluate((button) => button === document.activeElement), true);
+    await menu.press('Space');
+    assert.equal(await launch.isDisabled(), true);
     const result = await page.evaluate(() => {
       const status = document.querySelector('#round-status');
       for (let frame = 0; frame < 220; frame += 4) {
@@ -760,6 +771,7 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
       return { status: status.textContent, score: document.querySelector('#chaos-score-value').textContent };
     });
     assert.deepEqual(result, { status: 'Tree hit', score: '040000' });
+    assert.equal(await launch.isEnabled(), true);
   }, [renderProbe]);
 });
 
@@ -832,14 +844,17 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           window.advanceFrame();
         });
 
-        const launch = page.getByRole('button', { name: 'Test launch' });
+        const menu = page.getByRole('button', { name: 'Game menu' });
+        const launch = page.locator('#game-menu-panel').getByRole('button', { name: 'Test launch' });
         const ready = await page.evaluate(() => window.ornamentFrame);
-        const button = await launch.boundingBox();
         if (reducedMotion === 'reduce') {
-          await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+          await menu.tap();
+          await launch.tap();
         } else {
-          await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+          await menu.click();
+          await launch.click();
         }
+        assert.equal(await menu.getAttribute('aria-expanded'), 'false');
 
         const { hit, afterSwell, preHitBursts, secondaryBursts, expired } = await page.evaluate(() => {
           let preHitBursts = 0;
@@ -1498,6 +1513,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.equal(await page.locator('h1').count(), 0);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     assert.equal(await reset.isVisible(), false);
+    assert.equal(await launch.isVisible(), false);
     await menu.press('Enter');
     assert.equal(await menu.getAttribute('aria-expanded'), 'true');
     await page.keyboard.press('Tab');
@@ -1515,16 +1531,12 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     }
     const menuBounds = await menu.boundingBox();
     assert.ok(menuBounds.x - canvas.x < 16 && menuBounds.y - canvas.y < 16);
-    const launchBounds = await launch.boundingBox();
-    assert.ok(canvas.x + canvas.width - launchBounds.x - launchBounds.width < 16);
-    assert.ok(canvas.y + canvas.height - launchBounds.y - launchBounds.height < 16);
     const touch = await page.context().newCDPSession(page);
     const dispatch = (type, touchPoints = []) =>
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
     const ready = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
-    assert.ok(target.x + target.width < launchBounds.x, 'the preset leaves the entire grab target clear');
     const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
     await dispatch('touchStart', [grab]);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
@@ -1551,7 +1563,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await reset.tap();
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await status.getByText(readyMessage, { exact: true }).waitFor();
-    assert.equal(await launch.isEnabled(), true);
+    assert.equal(await launch.isVisible(), false);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.waitForFunction((y) => window.ornamentFrame.readyPoint.y === y, ready.readyPoint.y);
 
@@ -1577,12 +1589,18 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     assert.equal(await menu.getAttribute('aria-expanded'), 'true');
     const reset = await page.getByRole('button', { name: 'Reset' }).boundingBox();
     const effects = await page.getByRole('button', { name: 'Enhanced effects' }).boundingBox();
+    const launch = await page.getByRole('button', { name: 'Test launch' }).boundingBox();
     assert.equal(reset.y, effects.y);
+    assert.equal(effects.y, launch.y);
     assert.ok(reset.x + reset.width < effects.x);
-    for (const bounds of [reset, effects]) {
-      assert.ok(bounds.width >= 44 && bounds.height >= 44);
-    }
+    assert.ok(effects.x + effects.width < launch.x);
     const panel = await page.locator('#game-menu-panel').boundingBox();
+    const canvas = await page.locator('canvas').boundingBox();
+    assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
+    for (const bounds of [reset, effects, launch]) {
+      assert.ok(bounds.width >= 44 && bounds.height >= 44);
+      assert.ok(bounds.x + bounds.width <= panel.x + panel.width);
+    }
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(panel.y + panel.height <= target.y);
 

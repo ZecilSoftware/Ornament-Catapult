@@ -219,6 +219,11 @@ main {
 @media (max-width: 32rem) and (max-height: 25rem) {
   #game-menu-panel {
     grid-auto-flow: column;
+    width: max-content;
+  }
+
+  #game-menu-panel > button {
+    padding-inline: 0.65rem;
   }
 
   .draw-readout {
@@ -258,24 +263,6 @@ button {
   color: inherit;
   font: 650 1rem system-ui, sans-serif;
   cursor: pointer;
-}
-
-#launch {
-  position: absolute;
-  z-index: 1;
-  right: 0.65rem;
-  bottom: 0.65rem;
-  border-color: #ffe08a;
-  background: #ffe08a;
-  color: #252012;
-}
-
-@media (max-width: 32rem) and (max-height: 25rem) {
-  #launch {
-    width: 5rem;
-    padding-inline: 0.5rem;
-    line-height: 1;
-  }
 }
 
 #effects {

@@ -59,7 +59,10 @@ if (runtime) {
 
   const launch = () => {
     const launchHadFocus = document.activeElement === launchButton;
-    if (runtime.launchPreset() && launchHadFocus) menuButton.focus();
+    if (runtime.launchPreset()) {
+      if (launchHadFocus) menuButton.focus();
+      dismissMenu();
+    }
   };
 
   effectsButton.hidden = !runtime.supportsEnhancedEffects;
