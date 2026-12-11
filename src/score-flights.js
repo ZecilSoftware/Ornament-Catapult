@@ -5,9 +5,7 @@ const awardSpacing = 0.045;
 const labelGap = 3;
 const formatPoints = new Intl.NumberFormat('en-US');
 
-function separateLabel(x, y, halfWidth, halfHeight, height, placed) {
-  const minY = Math.min(halfHeight + labelGap, height / 2);
-  const maxY = height - minY;
+function separateLabel(x, y, halfWidth, halfHeight, minY, maxY, placed) {
   const preferredY = MathUtils.clamp(y, minY, maxY);
   const neighbors = placed.filter((other) => Math.abs(x - other.x) < halfWidth + other.halfWidth + labelGap);
   const rows = [preferredY];
@@ -21,7 +19,7 @@ function separateLabel(x, y, halfWidth, halfHeight, height, placed) {
     ?? preferredY;
 }
 
-export function createScoreFlights(viewport, scoreTarget) {
+export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
   const layer = document.createElement('div');
   layer.className = 'score-flights';
   layer.setAttribute('aria-hidden', 'true');
@@ -56,6 +54,7 @@ export function createScoreFlights(viewport, scoreTarget) {
       const target = scoreTarget.getBoundingClientRect();
       const targetX = target.left - left + target.width / 2;
       const targetY = target.top - top + target.height / 2;
+      const notice = scoreNotice && !scoreNotice.hidden ? scoreNotice.getBoundingClientRect() : null;
       const placed = [];
       let arrived = 0;
 
@@ -86,10 +85,17 @@ export function createScoreFlights(viewport, scoreTarget) {
         const arc = reducedMotion ? 0 : Math.sin(Math.PI * progress);
         const x = MathUtils.lerp(startX, targetX, travel);
         const insetY = Math.min(halfHeight + labelGap, height / 2);
+        const maxY = height - insetY;
+        let minY = insetY;
+        if (notice && x + halfWidth + labelGap > Math.min(notice.left, target.left) - left &&
+            x - halfWidth - labelGap < Math.max(notice.right, target.right) - left) {
+          // Keep even the closest award below the HUD until the miss notice clears.
+          minY = Math.min(maxY, Math.max(notice.bottom, target.bottom) - top + halfHeight + labelGap);
+        }
         const naturalY = MathUtils.clamp(MathUtils.lerp(startY, targetY, travel) - arc * 26, insetY, height - insetY);
         const settleTime = Math.min(0.08, duration - flight.age);
         const offset = reducedMotion ? flight.offsetY : flight.offsetY * Math.max(0, 1 - elapsed / settleTime);
-        const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, height, placed);
+        const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, minY, maxY, placed);
         flight.offsetY = y - naturalY;
         placed.push({ x, y, halfWidth, halfHeight });
         label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`;

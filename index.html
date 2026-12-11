@@ -14,6 +14,7 @@
         <output id="chaos-score" aria-labelledby="chaos-score-label">
           <span id="chaos-score-label">SCORE</span>
           <span id="chaos-score-value">000000</span>
+          <span id="miss-penalty" aria-hidden="true" hidden></span>
         </output>
         <div class="game-menu">
           <button id="game-menu-toggle" type="button" aria-label="Game menu" aria-expanded="false" aria-controls="game-menu-panel" disabled>
@@ -22,9 +23,9 @@
           <div id="game-menu-panel" hidden>
             <button id="reset" type="button">Reset</button>
             <button id="effects" type="button" aria-label="Enhanced effects" aria-pressed="false" hidden>FX</button>
+            <button id="launch" type="button" disabled>Test launch</button>
           </div>
         </div>
-        <button id="launch" type="button" disabled>Test launch</button>
       </div>
     </main>
     <script type="module" src="/src/main.js"></script>

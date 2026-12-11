@@ -14,7 +14,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** stays at the lower right. The upper-left hamburger button opens the **Game menu** with **Reset** and **FX**. In short, narrow windows such as 320 × 200, the score uses a compact layout and the **Test launch** label wraps to keep the ornament grab area clear. Both corners remain reachable without scrolling. Reset and FX sit side by side in these views so the open menu leaves the ornament grab area clear at 280 × 200.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, and **Test launch**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
@@ -50,7 +50,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. The status shows Tree hit or Missed until the next launch. Shots that escape the playfield or time out also count as misses and reload.
+The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -72,7 +72,7 @@ Reset clears all attached shots and tree motion and loads an ornament at the sli
 
 The tree, baubles, and presents hold their ready poses until the shot first hits the tree, including a direct hit on a hanging bauble. Each bauble hangs vertically from a short branch tip beyond the foliage so its full shape is visible at rest. A missed shot leaves the decorations in place. After contact, the tiers can rock independently, and their baubles can swing through the foliage before settling below their hangers. A hard jolt or a direct hit can snap a hanger. A falling bauble can bounce off the snow, strike another decoration, or tip a present. The shot sticks to the struck tier, including when it first hits a bauble on that tier or grazes the star on the upper tier. The rest of the scene keeps moving after the status changes to Tree hit.
 
-To reproduce the preset reaction, click **Test launch**. The shot sticks to the upper tier about 0.27 seconds after launch and knocks five baubles loose. The five baubles hit the snow over the next few seconds. Click **Reset** and **Test launch** again to repeat it. A shot into the middle tier can still knock a bauble into a present.
+To reproduce the preset reaction, open the **Game menu** and select **Test launch**. The shot sticks to the upper tier about 0.27 seconds after launch and knocks five baubles loose. The five baubles hit the snow over the next few seconds. Use the **Game menu** to select **Reset**, then reopen it and select **Test launch** again. A shot into the middle tier can still knock a bauble into a present.
 
 ## ZEC-340 chaos score and reset
 
@@ -80,7 +80,7 @@ The first tree hit earns 10,000 points. Each ornament knocked loose, including o
 
 Each award puts a gold number near the contact or release point. The overlay separates crowded numbers vertically as they appear and fly toward the score. Numbers disappear as they add their value to the total. Awards from the same frame have slightly staggered arrivals so the preset's opening hit and falling baubles each get a visible beat. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset and FX. Escape closes the menu and returns focus to its trigger when focus was inside. Reset also closes the menu. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX when supported, and Test launch when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
@@ -109,6 +109,14 @@ A gift burst still shows regular impact feedback. When a tree hit qualifies for 
 ## ZEC-360 more gifts under the tree
 
 Eighteen wrapped gifts fill two staggered rows and spill around both sides of the tree. Short and tall boxes use gold ribbons over red, teal, blue, plum, and amber paper. Shots can reach the inner boxes through gaps or over the front row, and a low shot can still reach the trunk. Every box can burst once per round and release one random toy. Reset restores all 18 boxes and clears their toys and scraps.
+
+## ZEC-365 miss penalty
+
+When the launcher reloads after a snow landing, arena exit, or timeout, a shot costs 1,000 points if it has missed the tree and the presents and earned no Santa hit. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
+
+The deduction applies immediately. The score can go below zero, so the first miss in a fresh round displays `−001000`. A red **Miss −1,000** notice appears below the score for 1.2 seconds and the round status announces the deduction. Reset clears the notice and restores zero.
+
+In a short, narrow playfield, the notice sits beside the **SCORE** label above the open Game menu. During a rebound, flying awards keep clear of the notice and score digits until the notice clears.
 
 ## ZEC-367 Santa visits
 
