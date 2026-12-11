@@ -240,8 +240,10 @@ const renderProbe = {
         const fallingBauble = scene.getObjectByName('tree-decoration-17');
         const gift = scene.getObjectByName('present-0');
         const sight = scene.getObjectByName('aim-sight');
+        const endpoint = scene.getObjectByName('aim-endpoint');
+        const geometryBuffer = sight?.geometry.getAttribute('instanceStart').data.array;
         const aimSight = sight?.visible ? {
-          segment: Array.from(sight.geometry.getAttribute('instanceStart').data.array.slice(0, 6)),
+          segment: Array.from(geometryBuffer.slice(0, 6)),
           opacity: sight.material.opacity,
           width: sight.material.linewidth,
         } : null;
@@ -253,6 +255,14 @@ const renderProbe = {
         window.ornamentFrame = {
           readyPoint,
           aimSight,
+          aimEndpoint: endpoint?.visible ? {
+            center: toScreen(endpoint.position.clone()),
+            size: endpoint.material.size,
+            onTop: !endpoint.material.depthTest && endpoint.material.transparent &&
+              endpoint.renderOrder > sight.renderOrder,
+            matchesArc: endpoint.position.equals(new Vector3().fromArray(geometryBuffer,
+              sight.geometry.instanceCount * 6 - 3)),
+          } : null,
           aimHeading: scene.getObjectByName('aim-heading')?.visible
             ? scene.getObjectByName('aim-heading').position.toArray()
             : null,
@@ -1103,6 +1113,8 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
     const status = page.locator('#round-status');
+    const readyMessage = 'Ready. Hold the ornament to charge, drag to aim, and release to fire.';
+    await status.getByText(readyMessage, { exact: true }).waitFor();
     const reset = page.getByRole('button', { name: 'Reset' });
     const launch = page.getByRole('button', { name: 'Test launch' });
     const canvas = await page.locator('canvas').boundingBox();
@@ -1153,6 +1165,11 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     const resetBounds = await reset.boundingBox();
     assert.ok(meter.y + meter.height < Math.min(grab.y, resetBounds.y));
     assert.ok(meter.x + meter.width < score.x);
+    await page.waitForFunction(() => window.ornamentFrame.aimEndpoint);
+    const endpoint = await page.evaluate(() => window.ornamentFrame.aimEndpoint);
+    assert.ok(endpoint.matchesArc && endpoint.onTop);
+    assert.ok(endpoint.center.x - endpoint.size / 2 >= meter.x + meter.width + 8,
+      `Endpoint at x=${endpoint.center.x} needs clearance beyond the Draw panel at x=${meter.x + meter.width}`);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
@@ -1162,7 +1179,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await status.getByText('Tree hit', { exact: true }).waitFor();
     await page.waitForFunction(() => window.ornamentFrame.sparkBursts.length === 0);
     await reset.tap();
-    await status.getByText(/^Ready/).waitFor();
+    await status.getByText(readyMessage, { exact: true }).waitFor();
     assert.equal(await launch.isEnabled(), true);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.waitForFunction((y) => window.ornamentFrame.readyPoint.y === y, ready.readyPoint.y);

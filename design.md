@@ -16,7 +16,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** and **Reset** sit over the lower-right corner of the scene. In short, narrow windows such as 320 × 200, the buttons stack at the lower left and the score uses a compact layout to keep the slingshot and tree visible. Both actions are available without scrolling.
 
-While charging, a fixed HUD readout on the left shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. Round status is announced to screen readers, and a WebGL startup failure displays a visible message. The game title appears in the browser tab.
+While charging, a fixed HUD readout on the left shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
 ## Playable slice
 
@@ -46,7 +46,7 @@ Mouse and touch launch speed increases linearly with draw. Half draw is 45 world
 
 ## Laser sight
 
-A small gold marker shows the selected heading from the moment the player holds the ornament. Once the charge can fire, the pink laser sight traces the expected arc and marks its endpoint. Power moves the arc and endpoint as the bands stretch and launch speed rises. Dragging steers both guides. The preview uses the same launch position and velocity as release and ends at the first predicted contact or after two seconds. It clears on release, cancellation, or Reset. The pink arc dims with reduced motion and stays readable on narrow touch screens.
+A small gold marker shows the selected heading from the moment the player holds the ornament. Once the charge can fire, the pink laser sight traces the expected arc. A light pink dot with a dark rim marks its endpoint over the arc and foliage. Power moves the arc and endpoint as the bands stretch and launch speed rises. Dragging steers both guides. The preview uses the same launch position and velocity as release and ends at the first predicted contact or after two seconds. It clears on release, cancellation, or Reset. The pink arc dims with reduced motion and stays readable on narrow touch screens.
 
 ## ZEC-352 automatic reload
 

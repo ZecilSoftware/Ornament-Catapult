@@ -175,6 +175,18 @@ main {
 }
 
 @media (max-width: 32rem) and (max-height: 25rem) {
+  .draw-readout {
+    padding-inline: 0.5rem;
+  }
+
+  .draw-readout > meter {
+    width: 5rem;
+  }
+
+  .draw-readout > small {
+    font-size: 0.75rem;
+  }
+
   .controls {
     flex-direction: column;
     align-items: flex-start;

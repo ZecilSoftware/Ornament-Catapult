@@ -321,6 +321,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       cancelAnimationFrame(frameId);
       observer.disconnect();
       aim.dispose();
+      aimSight.dispose();
       impactHandlers.clear();
       landedShots.clear();
       activeShots.clear();
