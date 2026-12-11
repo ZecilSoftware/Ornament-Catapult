@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Box3 } from 'three';
+import { Box3, Raycaster, Vector3 } from 'three';
 import { groundY, presents, treeZ, trunk } from '../src/layout.js';
 import { createScene } from '../src/scene.js';
 
@@ -41,22 +41,35 @@ test('each gift toy can tumble to the snow and reset restores the intact gift', 
   }
 });
 
-test('nine gifts fit around the trunk and burst independently with matching wrapping', () => {
-  const { scene, gifts, giftEffects, dispose } = createScene();
+test('18 gifts fit around the trunk and burst independently with matching wrapping', () => {
+  const { scene, ground, gifts, giftEffects, dispose } = createScene();
   const paper = scene.getObjectByName('gift-wrapper-fragments');
+  scene.updateMatrixWorld(true);
   const boxes = gifts.map((gift) => new Box3().setFromObject(gift));
   const wrapMaterials = gifts.map((gift) => gift.children[0].children[0].material);
+  const terrain = scene.children.filter(({ isMesh, material }) => isMesh && !material.transparent);
+  const ray = new Raycaster();
+  const down = new Vector3(0, -1, 0);
   try {
-    assert.equal(gifts.length, 9);
+    assert.equal(gifts.length, 18);
     assert.equal(new Set(wrapMaterials).size, 5);
     assert.equal(new Set(presents.map(({ size }) => size)).size, gifts.length);
     for (const [index, box] of boxes.entries()) {
       const gift = gifts[index];
       const { x, z } = gift.position;
-      assert.ok(Math.hypot(x, z - treeZ) < 4);
+      assert.equal(gift.getObjectsByProperty('isMesh', true).length, 2);
+      assert.ok(Math.hypot(x, z - treeZ) < 4.5);
       assert.ok(Math.hypot(Math.max(box.min.x, -box.max.x, 0),
         Math.max(box.min.z - treeZ, treeZ - box.max.z, 0)) > trunk.radius * 1.18);
-      assert.ok(boxes.slice(index + 1).every((other) => !box.intersectsBox(other)));
+      assert.ok(boxes.slice(index + 1).every((other) => !box.intersectsBox(other)),
+        `Gift ${index} overlaps another box`);
+      for (const sampleX of [box.min.x, x, box.max.x]) {
+        for (const sampleZ of [box.min.z, z, box.max.z]) {
+          ray.set(new Vector3(sampleX, 3, sampleZ), down);
+          const [surface] = ray.intersectObjects(terrain, false);
+          assert.ok(surface?.object === ground, `Gift ${index} overlaps a snowbank`);
+        }
+      }
 
       giftEffects.burst({
         origin: gift.position,

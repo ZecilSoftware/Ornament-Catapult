@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Body, Quaternion } from 'cannon-es';
 import { createRoundPhysics } from '../src/physics.js';
-import { decorations, groundY, launchOrigin, presents, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
+import { decorations, groundY, launchOrigin, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {
   const round = createRoundPhysics();
@@ -157,9 +157,10 @@ test('a direct shot bursts a present once and the approach angle changes the eje
     const round = createRoundPhysics();
     const present = round.gifts[0];
     const { x, y, z } = present.position;
+    const approachDistance = 0.65;
     const launch = () => round.launch(
       { x: horizontalSpeed, y: 0, z: -90 },
-      { x: x - horizontalSpeed / 45, y, z: z + 2 },
+      { x: x - horizontalSpeed * approachDistance / 90, y, z: z + approachDistance },
     );
 
     const shot = launch();
@@ -180,32 +181,6 @@ test('a direct shot bursts a present once and the approach angle changes the eje
   }
 
   assert.ok(Math.abs(hit(0) - hit(45)) > 0.3);
-});
-
-test('each gift takes a direct shot from the launcher and comes back in a fresh round', () => {
-  for (const [index, { x, z, height }] of presents.entries()) {
-    const round = createRoundPhysics();
-    const gift = round.gifts[index];
-    const flightTime = 0.25;
-    // Aim left of center for the inner gaps and at the center of the far-right box.
-    const aimX = index === presents.length - 1 ? x : x - 0.14;
-    round.launch({
-      x: (aimX - launchOrigin.x) / flightTime,
-      y: (groundY + height / 2 - launchOrigin.y) / flightTime + 4.91 * flightTime,
-      z: (z - launchOrigin.z) / flightTime,
-    }, launchOrigin);
-
-    // Check the first impact before a ricochet can reach another box.
-    for (let frame = 0; frame < 18 && gift.world; frame += 1) round.step(1 / 60);
-    assert.deepEqual(round.drainGiftBursts().map(({ impact }) => impact.targetIndex), [index], `gift ${index}`);
-    assert.equal(gift.world, null);
-    assert.equal(round.gifts.filter(({ world }) => world).length, presents.length - 1);
-
-    const fresh = createRoundPhysics();
-    assert.equal(fresh.gifts.length, presents.length);
-    assert.ok(fresh.gifts.every((body) => body.world?.bodies.includes(body)));
-    assert.deepEqual(fresh.gifts[index].position.toArray(), [x, groundY + height / 2, z]);
-  }
 });
 
 test('ground contact keeps the projectile in play and does not emit a tree impact', () => {

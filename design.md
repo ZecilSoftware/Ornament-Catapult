@@ -104,4 +104,4 @@ A gift burst still shows regular impact feedback. When a tree hit qualifies for 
 
 ## ZEC-360 more gifts under the tree
 
-Nine wrapped gifts make a staggered arrangement across the front and sides of the tree. The four additions fill gaps in the row and extend both ends. The small teal box on the right moves forward so shots can reach it between the larger gifts. Short and tall boxes use gold ribbons over red, teal, blue, plum, and amber paper. The gaps between gifts keep the base of the trunk open for low shots. Every box can burst once per round and release one random toy. Reset restores all nine boxes and clears their toys and scraps.
+Eighteen wrapped gifts fill two staggered rows and spill around both sides of the tree. Short and tall boxes use gold ribbons over red, teal, blue, plum, and amber paper. Shots can reach the inner boxes through gaps or over the front row, and a low shot can still reach the trunk. Every box can burst once per round and release one random toy. Reset restores all 18 boxes and clears their toys and scraps.
