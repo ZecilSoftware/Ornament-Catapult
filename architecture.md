@@ -66,7 +66,7 @@ Snow uses one Three.js point cloud. The scene's seeded generator assigns each fl
 
 The physics world captures the projectile pose at the first tree contact and stores it in the struck tier’s local coordinates, or the trunk’s for a direct trunk hit. After the solver transfers the impulse, the shot becomes a kinematic prop whose collider follows the stored local pose on each physics substep. The runtime parents the model to the same tier or trunk so its pose matches the collider. The attached collider accepts contact from flying shots and is visible to the aim sight.
 
-A direct hit makes the attached body dynamic before the solver applies the incoming impulse. The new shot uses the released ornament’s attachment position, preserving the attachment point on repeated hits. The released body uses the same collision filters as loose starting baubles and gets its own decoration index for secondary contact scoring. The runtime moves its model back to the scene and copies its simulated world pose. Attached and fallen models both remain in the round until Reset.
+A direct hit makes the attached body dynamic before the solver applies the incoming impulse. The physics step caps the release speed so the old ornament falls within the clearing. The new shot uses the released ornament’s attachment position, preserving the attachment point on repeated hits. The released body uses the same collision filters as loose starting baubles and gets its own decoration index for secondary contact scoring. The runtime moves its model back to the scene and copies its simulated world pose. Attached and fallen models both remain in the round until Reset.
 
 ## ZEC-338 round physics
 

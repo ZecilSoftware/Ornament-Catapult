@@ -9,6 +9,7 @@ const fixedStep = 1 / 60;
 const maxSubsteps = 5;
 const maxCollisionSubsteps = 8;
 const hangerBreakForce = 8;
+const maxDislodgedSpeed = 6;
 const minimumSecondarySpeed = 0.75;
 const projectileLinearDamping = 0.01;
 const treeGroup = 1;
@@ -176,6 +177,7 @@ export function createRoundPhysics() {
   const pendingHits = new Map();
   const directHits = new Set();
   const attachedShots = new Map();
+  const dislodgedBodies = new Set();
   let nextDecorationIndex = ornaments.length;
   let secondaryImpacts = [];
   const reportedPairs = new Set();
@@ -201,6 +203,7 @@ export function createRoundPhysics() {
         attachedShots.delete(body);
         attachedShot.attachment = null;
         body.type = Body.DYNAMIC;
+        dislodgedBodies.add(body);
         body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
       }
       if (pendingHits.has(shot) && !attachedShot) return;
@@ -285,6 +288,13 @@ export function createRoundPhysics() {
 
     world.step(dt);
     if (pendingHits.size === 0 && !treeHit) return;
+
+    // Keep the released ornament in the clearing after a full-speed hit.
+    for (const body of dislodgedBodies) {
+      const speed = body.velocity.length();
+      if (speed > maxDislodgedSpeed) body.velocity.scale(maxDislodgedSpeed / speed, body.velocity);
+    }
+    dislodgedBodies.clear();
 
     for (const ornament of ornaments) {
       const { hanger } = ornament;
