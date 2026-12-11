@@ -42,7 +42,7 @@ The launcher draws from 20 equally likely ornaments. The original round bauble, 
 
 Grab the loaded ornament and pull it back. The ornament moves toward the foreground and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
 
-Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** uses the same boost and fires at about 80.68 world units per second, equivalent to about 90% Draw.
+Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** fires at 60 world units per second, equivalent to two-thirds draw.
 
 ## Laser sight
 
@@ -72,11 +72,11 @@ Reset clears all attached shots and tree motion and loads an ornament at the sli
 
 The tree, baubles, and presents hold their ready poses until the shot first hits the tree, including a direct hit on a hanging bauble. Each bauble hangs vertically from a short branch tip beyond the foliage so its full shape is visible at rest. A missed shot leaves the decorations in place. After contact, the tiers can rock independently, and their baubles can swing through the foliage before settling below their hangers. A hard jolt or a direct hit can snap a hanger. A falling bauble can bounce off the snow, strike another decoration, or tip a present. The shot sticks to the struck tier, including when it first hits a bauble on that tier or grazes the star on the upper tier. The rest of the scene keeps moving after the status changes to Tree hit.
 
-To reproduce the preset reaction, click **Test launch**. The shot sticks to the upper tier about 0.2 seconds after launch and knocks five baubles loose. Falling baubles can hit the snow, dislodge more decorations, and tip presents. Click **Reset** and **Test launch** again to repeat it. A shot into the middle tier can still knock a bauble into a present.
+To reproduce the preset reaction, click **Test launch**. The shot sticks to the upper tier about 0.27 seconds after launch and knocks five baubles loose. The five baubles hit the snow over the next few seconds. Click **Reset** and **Test launch** again to repeat it. A shot into the middle tier can still knock a bauble into a present.
 
 ## ZEC-340 chaos score and reset
 
-The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 35 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 88 after the chain reaction. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
+The first tree hit earns 10 points. Each bauble knocked loose adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 35 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
 Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
 
