@@ -16,6 +16,8 @@ const reactionDuration = 5;
 const celebrationWindow = 0.35;
 const celebrationDetachments = 3;
 
+export const missPenaltyPoints = 1_000;
+
 function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier) {
   return {
     x: x * multiplier,
@@ -261,7 +263,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
           landedShots.set(shot, model);
           impacts.push(shot.impact);
           reactionTime = reactionDuration;
-          if (model === projectile) result = shot.grounded ? 'missed' : 'hit';
+          if (model === projectile) result = 'hit';
         } else {
           model.position.copy(shot.body.position);
           model.quaternion.copy(shot.body.quaternion);
@@ -272,7 +274,9 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
             activeShots.delete(shot);
             model.removeFromParent();
           }
-          if (model === projectile && (shot.grounded || expired)) result = 'missed';
+          if (model === projectile && (shot.grounded || expired)) {
+            result = shot.hitPresent ? 'present-hit' : 'missed';
+          }
         }
       }
 
@@ -291,6 +295,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       if (result) {
         projectile.name = 'fired-projectile';
         loadNext(result);
+        if (result === 'missed' && round === activeRound) setScore(score - missPenaltyPoints);
       }
       if (round === activeRound && activeRound.hasTreeHit) {
         if (bloom && !reduceMotion.matches) {

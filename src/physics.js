@@ -195,13 +195,14 @@ export function createRoundPhysics() {
       collisionFilterGroup: projectileGroup,
       collisionFilterMask: treeGroup | propGroup | groundGroup,
     });
-    const shot = { body: projectile, grounded: false, impact: null, attachment: null };
+    const shot = { body: projectile, grounded: false, hitPresent: false, impact: null, attachment: null };
     projectile.addEventListener('collide', ({ body, contact }) => {
       if (shot.impact) {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
         return;
       }
       const hitPresent = roles.get(body);
+      if (hitPresent?.role === 'present') shot.hitPresent = true;
       if (hitPresent?.role === 'present' && !pendingGiftBursts.has(body)) {
         const speed = contact.getImpactVelocityAlongNormal();
         if (speed >= minimumSecondarySpeed) {
