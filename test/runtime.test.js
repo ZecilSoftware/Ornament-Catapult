@@ -331,7 +331,10 @@ const renderProbe = {
               for (let index = 0; index < count; index += 1) {
                 palette.add(sparkColor.fromBufferAttribute(colors, index).getHex());
               }
-              return { point: position.toArray(), count, palette: [...palette].sort((a, b) => a - b), size: material.size };
+              return {
+                point: position.toArray(), count, palette: [...palette].sort((a, b) => a - b),
+                size: material.size, depthTest: material.depthTest,
+              };
             }),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
             .map(({ name, uuid }) => ({ name, uuid })),
@@ -706,9 +709,12 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         assert.ok(Math.hypot(...primary.point.map((value, axis) => value - hit.attached.worldPosition[axis])) < 0.35);
         const landing = secondaryBursts.find(({ count, point }) => count < primary.count && Math.abs(point[1]) < 0.01);
         assert.ok(landing);
+        assert.equal(primary.depthTest, true);
+        assert.equal(landing.depthTest, false);
         for (const burst of [primary, landing]) {
           assert.deepEqual(burst.palette, christmasPalette);
-          assert.ok(burst.size >= 0.68, 'preset bursts use the larger point sizes');
+          assert.ok(burst.size > 1.16, 'preset bursts exceed the previous maximum point size');
+          assert.ok(burst.count >= 20 && burst.count <= 64);
         }
         assert.equal(expired.sparkBursts.length, 0);
         assert.equal(expired.projectionShift, 0);

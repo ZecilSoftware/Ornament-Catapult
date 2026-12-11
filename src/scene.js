@@ -51,13 +51,14 @@ function bauble(parent, position, radius, material, trim, sphere, striped) {
   return ornament;
 }
 
-function radialTexture() {
+function radialTexture(core = 0) {
   const size = 32;
   const values = new Uint8Array(size * size * 4).fill(255);
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const radius = Math.hypot((2 * x + 1) / size - 1, (2 * y + 1) / size - 1);
-      values[4 * (y * size + x) + 3] = Math.round(255 * Math.max(0, 1 - radius) ** 2);
+      const fade = THREE.MathUtils.clamp((1 - radius) / (1 - core), 0, 1);
+      values[4 * (y * size + x) + 3] = Math.round(255 * fade ** 2);
     }
   }
   const texture = new THREE.DataTexture(values, size, size);
@@ -363,6 +364,7 @@ export function createScene() {
   const sphere = new THREE.SphereGeometry(1, 24, 16);
   const box = new THREE.BoxGeometry(1, 1, 1);
   const texture = radialTexture();
+  const sparkleTexture = radialTexture(0.32);
   const gold = standard(0xf6bb53, { roughness: 0.27, metalness: 0.36 });
   const baubleMaterials = [0xd61035, 0xe3a12f, 0x27a8a9, 0xf2978f, 0x3268b8].map((color) =>
     new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.22, clearcoat: 1 }));
@@ -375,7 +377,7 @@ export function createScene() {
   scene.add(templates);
   const frameCamera = createFraming([tree, gifts, slingshot, templates]);
   const updateSnow = buildSnow(scene, texture);
-  const impactEffects = createImpactEffects(scene, camera, texture);
+  const impactEffects = createImpactEffects(scene, camera, sparkleTexture);
 
   return {
     scene, camera, templates, tree, branches, decorations, gifts: gifts.children, ground, slingshot, loadOrnament, moveBands,
@@ -395,6 +397,7 @@ export function createScene() {
       geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((material) => material.dispose());
       texture.dispose();
+      sparkleTexture.dispose();
     },
   };
 }
