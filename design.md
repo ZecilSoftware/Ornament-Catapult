@@ -110,6 +110,14 @@ Eighteen wrapped gifts fill two staggered rows and spill around both sides of th
 
 ## ZEC-365 miss penalty
 
-When the launcher reloads after a snow landing, arena exit, or timeout, a shot that has touched neither the tree nor a present costs 1,000 points. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
+When the launcher reloads after a snow landing, arena exit, or timeout, a shot costs 1,000 points if it has missed the tree and the presents and earned no Santa hit. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
 
 The deduction applies immediately. The score can go below zero, so the first miss in a fresh round displays `−001000`. A red **Miss −1,000** notice appears below the score for 1.2 seconds and the round status announces the deduction. Reset clears the notice and restores zero.
+
+## ZEC-367 Santa visits
+
+Santa can visit after a wrapped gift bursts or slides about half a world unit from its starting spot. The first disturbed gift gives a 50% chance of a visit. Disturbing a second distinct gift guarantees one if Santa has yet to come. Each round allows one visit.
+
+Santa walks into the clearing, lifts and straightens up to three intact nearby gifts, and adds three wrapped presents. He then throws nine baubles in a single arc-shaped spread, three onto each tier. The new gifts burst and release toys, and the baubles can swing or be knocked loose just like the starting decorations. Santa pauses in front of the tree before walking out. The new decorations stay after he leaves.
+
+A fired ornament that hits Santa scores 15,000 points once per shot, even before any tree hit. Santa flinches, the hit gives normal impact feedback, and the slingshot reloads with the status **Santa hit** if the shot is still the current one. Santa finishes his visit after a hit. **Reset** cancels any pending or active visit, clears its score and additions, and restores the original pile.
