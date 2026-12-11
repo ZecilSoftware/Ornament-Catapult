@@ -30,6 +30,10 @@ main {
 #viewport {
   position: relative;
   flex: 1 0 12rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
   overflow: hidden;
   border: 1px solid #54746c;
   border-radius: 1rem;
@@ -59,9 +63,10 @@ main {
 }
 
 .draw-readout {
-  position: absolute;
-  top: 0.65rem;
-  left: 0.65rem;
+  grid-area: 1 / 1;
+  justify-self: start;
+  z-index: 1;
+  margin: 0.65rem;
   padding: 0.35rem 0.65rem;
   border-radius: 0.4rem;
   background: #112421e6;
@@ -93,12 +98,12 @@ main {
 }
 
 #chaos-score {
-  position: absolute;
+  grid-area: 1 / 2;
+  justify-self: end;
   z-index: 1;
-  top: 0.65rem;
-  right: 0.65rem;
-  max-width: calc(100% - 1.3rem);
-  box-sizing: border-box;
+  min-width: 0;
+  margin: 0.65rem;
+  overflow-wrap: anywhere;
   padding: 0.25rem 0.65rem;
   border-radius: 0.55rem;
   background: #fff5df;
@@ -114,6 +119,17 @@ main {
 @media (max-height: 30rem) {
   main {
     padding-block: 0.25rem;
+  }
+}
+
+@media (max-width: 32rem) and (height > 25rem) {
+  #chaos-score {
+    grid-column: 1 / -1;
+  }
+
+  .draw-readout {
+    grid-row: 2;
+    margin-top: 0;
   }
 }
 

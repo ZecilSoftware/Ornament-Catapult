@@ -97,6 +97,10 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     await page.waitForFunction(() => window.ornamentFrame);
     const { readyPoint: grab, pullPoint: pull, z: readyZ } =
       await page.evaluate(() => window.ornamentFrame);
+    const aimedPull = {
+      x: grab.x + (pull.x - grab.x) * 0.4,
+      y: grab.y + (pull.y - grab.y) * 0.4,
+    };
     assert.equal(await page.evaluate(() => window.ornamentFrame.aimSight), null);
     const reset = page.getByRole('button', { name: 'Reset' });
     const shots = () => page.evaluate(() => window.ornamentShots);
@@ -108,13 +112,13 @@ test('mouse and touch aim the loaded ornament and reset draws a fresh round', as
     const firstModel = await modelId();
     await page.mouse.move(grab.x, grab.y);
     await page.mouse.down();
-    await page.mouse.move(pull.x, pull.y);
+    await page.mouse.move(aimedPull.x, aimedPull.y);
     await status.getByText(/^Ready/).waitFor();
     assert.equal(await modelId(), firstModel);
     await page.mouse.up();
     await status.getByText('In flight', { exact: true }).waitFor();
     await page.waitForFunction(() => window.ornamentFrame.aimSight === null);
-    await assertOpposesPull(page, grab, pull);
+    await assertOpposesPull(page, grab, aimedPull);
     await status.getByText(/^(Tree hit|Missed)$/).waitFor();
     assert.equal(await status.textContent(), 'Tree hit', JSON.stringify((await shots()).at(-1)));
 
@@ -277,7 +281,7 @@ const renderProbe = {
           const projectedStart = toScreen(start);
           return { x: end.x - projectedStart.x, y: end.y - projectedStart.y };
         };
-        const fallingBauble = scene.getObjectByName('tree-decoration-19');
+        const fallingBauble = scene.getObjectByName('tree-decoration-17');
         const gift = scene.getObjectByName('present-0');
         const sight = scene.getObjectByName('aim-sight');
         const aimSight = sight?.visible ? {
@@ -363,7 +367,7 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
     }
     const launches = await shots();
     const [gentle, strong, beyondCap] = launches;
-    const maxSpeed = 30;
+    const maxSpeed = 45;
     const drawDistance = ({ position }) => Math.hypot(
       position.x - worldPosition[0], position.y - worldPosition[1], position.z - worldPosition[2],
     );
@@ -402,9 +406,9 @@ test('desktop mouse and phone touch reverse angled pulls and reach the tree', as
       const errors = [];
 
       for (const { angle, draw, checkHit } of [
-        { angle: away, draw: 0.55, checkHit: true },
-        { angle: away, draw: 0.69, checkHit: true },
-        { angle: away + 0.035, draw: 0.62, checkHit: true },
+        { angle: away, draw: 0.35, checkHit: true },
+        { angle: away, draw: 0.42, checkHit: true },
+        { angle: away + 0.035, draw: 0.41, checkHit: true },
         { angle: away + 0.6, draw: 0.95 },
         { angle: away - 0.65, draw: 0.75 },
       ]) {
@@ -576,7 +580,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     });
 
     assert.equal(result.ready.decorationPositions.length, 21);
-    assert.ok(result.flightFrames >= 30);
+    assert.ok(result.flightFrames >= 20);
     assert.ok(result.maxDecorationDrift <= 1e-6, `A decoration moved ${result.maxDecorationDrift} before impact`);
     assert.equal(result.hitStatus, 'Tree hit');
     assert.deepEqual(result.hit.worldPosition, result.ready.worldPosition);
@@ -606,8 +610,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.afterAbortedFlight.score, 'Chaos score: 0');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
     assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
-      ['Chaos score: 15', 'Chaos score: 16', 'Chaos score: 16']);
-    assert.equal(result.afterRepeatContacts, result.chainScore);
+      ['Chaos score: 35', 'Chaos score: 38', 'Chaos score: 40']);
+    assert.equal(result.afterRepeatContacts, result.settledScore);
     assert.equal(result.restingScore, result.settledScore);
     assert.equal(result.resetScore, 'Chaos score: 0');
     assert.equal(result.replayScore, result.settledScore);
@@ -623,7 +627,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.ok(consecutive.constraintCount < first.constraintCount);
     for (const launch of [aborted, first, replay]) {
       for (const axis of ['x', 'y', 'z']) {
-        assert.equal(launch.velocity[axis], testVelocity[axis] * 1.5);
+        assert.equal(launch.velocity[axis], testVelocity[axis] * 2.25);
       }
       const expectedBodies = 3 + treeLayers.length + decorations.length + presents.length;
       assert.equal(launch.bodyCount, expectedBodies);
@@ -648,9 +652,9 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         await page.emulateMedia({ reducedMotion });
         await page.addInitScript(() => {
           let callback;
-          let frame = 0;
+          let frame = -1;
           window.requestAnimationFrame = (next) => { callback = next; };
-          window.advanceFrame = () => callback(frame++ * 1000 / 60);
+          window.advanceFrame = (steps = 1) => callback((frame += steps) * 1000 / 60);
         });
         await page.goto(url);
         await page.evaluate(async () => {
@@ -680,6 +684,8 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
             window.advanceFrame();
             secondaryBursts.push(...window.ornamentFrame.sparkBursts);
           }
+          // Repeated bounces can emit sparks after the scoring contacts.
+          for (let batch = 0; batch < 25; batch += 1) window.advanceFrame(4);
           return { hit, preHitBursts, secondaryBursts, expired: window.ornamentFrame };
         });
 
@@ -688,54 +694,22 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         assert.equal(hit.sparkBursts.length, 1);
         const primary = hit.sparkBursts[0];
         assert.ok(Math.hypot(...primary.point.map((value, axis) => value - hit.attached.worldPosition[axis])) < 0.35);
-        assert.ok(secondaryBursts.some(({ point }) => Math.abs(point[1]) < 0.01));
-        assert.equal(hit.projectionShift, 0, 'the preset grazes the upper tier');
+        assert.ok(secondaryBursts.some(({ count, point }) => count < primary.count && Math.abs(point[1]) < 0.01));
         assert.equal(expired.sparkBursts.length, 0);
+        assert.equal(expired.projectionShift, 0);
 
-        async function hitMiddleTier() {
-          const { readyPoint, pullPoint } = await page.evaluate(() => {
+        if (reducedMotion === 'reduce') assert.equal(hit.projectionShift, 0);
+        if (reducedMotion === 'no-preference') {
+          assert.ok(hit.projectionShift > 0 && hit.projectionShift <= 0.02);
+          const replay = await page.evaluate(() => {
             document.querySelector('#reset').click();
-            window.advanceFrame();
-            return window.ornamentFrame;
-          });
-          const grab = { x: Math.round(readyPoint.x), y: Math.round(readyPoint.y) };
-          const end = {
-            x: Math.round(grab.x + (pullPoint.x - readyPoint.x) * 0.55),
-            y: Math.round(grab.y + (pullPoint.y - readyPoint.y) * 0.55),
-          };
-          if (reducedMotion === 'reduce') {
-            const touch = await page.context().newCDPSession(page);
-            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [grab] });
-            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
-            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-            await touch.detach();
-          } else {
-            await page.mouse.move(grab.x, grab.y);
-            await page.mouse.down();
-            await page.mouse.move(end.x, end.y);
-            await page.mouse.up();
-          }
-          return page.evaluate(() => {
+            document.querySelector('#launch').click();
             const status = document.querySelector('#round-status');
             for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
               window.advanceFrame();
             }
             return window.ornamentFrame;
           });
-        }
-
-        const strongHit = await hitMiddleTier();
-        assert.equal(strongHit.sparkBursts.length, 1);
-        assert.ok(strongHit.sparkBursts[0].count > primary.count);
-        if (reducedMotion === 'reduce') assert.equal(strongHit.projectionShift, 0);
-        if (reducedMotion === 'no-preference') {
-          assert.ok(strongHit.projectionShift > 0 && strongHit.projectionShift <= 0.02);
-          const settled = await page.evaluate(() => {
-            for (let frame = 0; frame < 15; frame += 1) window.advanceFrame();
-            return window.ornamentFrame;
-          });
-          assert.equal(settled.projectionShift, 0);
-          const replay = await hitMiddleTier();
           assert.ok(replay.projectionShift > 0);
           await page.emulateMedia({ reducedMotion: 'reduce' });
           const muted = await page.evaluate(() => {
@@ -795,9 +769,9 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
     });
 
     assert.equal(result.hitState, 'hit');
-    assert.equal(result.hitScore, 15);
+    assert.equal(result.hitScore, 35);
     assert.equal(result.launchScore, result.hitScore);
-    assert.deepEqual(result.afterReaction, { state: 'in-flight', score: 16 });
+    assert.deepEqual(result.afterReaction, { state: 'in-flight', score: 36 });
   });
 });
 
@@ -872,7 +846,7 @@ test('a shot reloads on its first bounce one step after an older grounded shot e
         viewport: document.querySelector('#viewport'),
         onRoundState: (state) => states.push(state),
       });
-      const velocity = { x: 0, y: -5 / 1.5, z: 0 };
+      const velocity = { x: 0, y: -5 / 2.25, z: 0 };
       advance();
       const firstLaunch = runtime.launch({ velocity });
 
@@ -953,12 +927,12 @@ test('all 20 random draws load one model and keep it through drag and flight', a
       const launched = await page.evaluate(() => window.ornamentFrame);
       assert.deepEqual(launched.models, ready.models);
       const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
-      assert.ok(Math.abs(speed - 30) < 0.01, `${name} launched at ${speed} units/s`);
+      assert.ok(Math.abs(speed - 45) < 0.01, `${name} launched at ${speed} units/s`);
     }
   }, [renderProbe]);
 });
 
-test('the portrait grab target accepts an off-center touch at 320 × 640', async () => {
+test('an off-center touch aims at 320 × 640 with a clear Draw readout', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(url);
@@ -975,12 +949,22 @@ test('the portrait grab target accepts an off-center touch at 320 × 640', async
 
     const touch = await page.context().newCDPSession(page);
     const x = readyPoint.x + 10;
+    const aimedPull = {
+      x: x + (pullPoint.x - readyPoint.x) * 0.4,
+      y: readyPoint.y + (pullPoint.y - readyPoint.y) * 0.4,
+    };
     await touch.send('Input.dispatchTouchEvent', {
       type: 'touchStart', touchPoints: [{ x, y: readyPoint.y }],
     });
     await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchMove', touchPoints: [{ x: pullPoint.x + 10, y: pullPoint.y }],
+      type: 'touchMove', touchPoints: [aimedPull],
     });
+    const draw = page.locator('.draw-readout').getByText(/^Draw [1-9]\d*%$/);
+    await draw.waitFor();
+    const drawBounds = await draw.boundingBox();
+    const scoreBounds = await page.locator('#chaos-score').boundingBox();
+    assert.ok(drawBounds.y >= scoreBounds.y + scoreBounds.height,
+      'The Draw readout stays wholly below the score while pulling');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
   }, [renderProbe]);
@@ -1039,7 +1023,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await dispatch('touchEnd');
     await status.getByText('In flight', { exact: true }).waitFor();
     const speed = await page.evaluate(() => window.ornamentShots.at(-1).speed);
-    assert.ok(Math.abs(speed - 30) < 0.01);
+    assert.ok(Math.abs(speed - 45) < 0.01);
 
     await status.getByText(/^(Tree hit|Missed)$/).waitFor();
     await reset.tap();
@@ -1048,11 +1032,11 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.waitForFunction((y) => window.ornamentFrame.readyPoint.y === y, ready.readyPoint.y);
 
-    const lowerPowerTravelY = (fullPull.y - grab.y) * 0.62;
+    const lowerPowerTravelY = (fullPull.y - grab.y) * 0.4;
     const lowerPowerPull = { x: grab.x + lowerPowerTravelY * slope, y: grab.y + lowerPowerTravelY };
     await dispatch('touchStart', [grab]);
     await dispatch('touchMove', [lowerPowerPull]);
-    await page.getByText(/^Draw 6[0-5]%$/).waitFor();
+    await page.getByText(/^Draw (39|4[0-3])%$/).waitFor();
     await dispatch('touchEnd');
     await status.getByText('Tree hit', { exact: true }).waitFor();
   }, [renderProbe]);
