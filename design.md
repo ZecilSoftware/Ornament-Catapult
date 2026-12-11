@@ -14,9 +14,9 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** and **Reset** sit over the lower-right corner of the scene. In short, narrow windows such as 320 × 200, the buttons stack at the lower left and the score uses a compact layout to keep the slingshot and tree visible. Both actions are available without scrolling.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** stays at the lower right. The upper-left hamburger button opens the **Game menu** with **Reset** and **FX**. In short, narrow windows such as 320 × 200, the score uses a compact layout and the **Test launch** label wraps to keep the ornament grab area clear. Both corners remain reachable without scrolling. Reset and FX sit side by side in these views so the open menu leaves the ornament grab area clear at 280 × 200.
 
-While charging, a fixed HUD readout on the left shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
+While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
 ## Playable slice
 
@@ -78,7 +78,7 @@ To reproduce the preset reaction, click **Test launch**. The shot sticks to the 
 
 The first tree hit earns 10,000 points. Each ornament knocked loose, including one from an earlier shot, adds 5,000, and each distinct pair of objects in a meaningful secondary collision adds 1,000. The preset scores 35,000 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40,000 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset and FX. Escape closes the menu and returns focus to its trigger when focus was inside. Reset also closes the menu. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
@@ -96,7 +96,7 @@ Use **FX** to turn the enhanced effects on or off during play. The switch starts
 
 A moving launcher shot that hits a wrapped gift hard enough makes the lid, wrapping, and ribbon fly apart in a shower of sparks. A loose bauble can tip or move a gift. Each gift can pop once per round and ejects one equally likely toy from a pool of 20, including a rubber duck, race car, teddy bear, robot, and dinosaur. Different gifts can contain the same toy.
 
-The toy tumbles out in a direction based on the shot's approach and the face it hits, with a small random variation. It lands upright in the snow near the tree, about a second later, and stays there until **Reset**. Reset restores the gifts and clears their toys, scraps, and sparks. Hitting a gift preserves the existing tree-hit and reload rules for the launched ornament.
+The toy tumbles out in a direction based on the shot's approach and the face it hits, with a small random variation. It lands upright in the snow near the tree about a second later. If a landed toy is the first contact in the shot's path, the aim preview ends on it, and the shot can knock it around. Toys can also collide with loose decorations and other props, and stay in the clearing until **Reset**. Reset restores the gifts and clears their toys, scraps, and sparks. Hitting a gift preserves the existing tree-hit and reload rules for the launched ornament.
 
 To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and steer about 30 CSS pixels left, and hold to roughly 25% Draw. Release to hit the original red gift. Reset and take the same shot again to draw another toy.
 

@@ -58,7 +58,7 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
 
   return {
     burst,
-    update(elapsed) {
+    update(elapsed, onLand) {
       for (const [index, eruption] of eruptions) {
         if (eruption.age >= flightDuration) continue;
         eruption.age += elapsed;
@@ -70,7 +70,12 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
           MathUtils.lerp(launchHeight, groundY + toy.userData.restHeight, progress) + lift,
           MathUtils.lerp(origin.z, treeZ + landing.y, progress),
         );
-        toy.rotation.set(2.7 * Math.sin(Math.PI * progress), yaw + progress * 2 * Math.PI, lift * 0.32);
+        if (progress === 1) {
+          toy.rotation.set(0, yaw, 0);
+          onLand?.(index, toy);
+        } else {
+          toy.rotation.set(2.7 * Math.sin(Math.PI * progress), yaw + progress * 2 * Math.PI, lift * 0.32);
+        }
 
         const paperProgress = Math.min(age / paperDuration, 1);
         for (const [piece, { fragment, dimensions, angle }] of fragmentsByGift[index].entries()) {

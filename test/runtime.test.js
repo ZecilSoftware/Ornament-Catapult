@@ -150,6 +150,7 @@ test('short taps, Escape, a second finger, and browser cancellation leave the or
 
     await touch('touchStart', [grab]);
     await waitForCharge();
+    await page.getByRole('button', { name: 'Game menu' }).press('Enter');
     await reset.press('Enter');
     await touch('touchEnd');
     await assertCancelled();
@@ -341,13 +342,17 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
       const release = () => phone ? touch('touchEnd') : page.mouse.up();
       const waitForDraw = (percent) => page.getByText(`Draw ${percent}%`, { exact: true }).waitFor();
       const latestShot = () => page.evaluate(() => window.ornamentShots.at(-1));
+      const resetRound = async () => {
+        await page.getByRole('button', { name: 'Game menu' }).click();
+        await reset.click();
+      };
 
       await start();
       await advanceCharge(page, 125);
       await waitForDraw(13);
       await release();
       assert.ok(Math.abs((await latestShot()).speed - 11.25) < 1e-6, 'a short hold fires a light shot');
-      await reset.click();
+      await resetRound();
 
       await start();
       await advanceCharge(page, 500);
@@ -359,7 +364,7 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
       const halfShot = await latestShot();
       assert.ok(Math.abs(halfShot.speed - 45) < 1e-6);
       assert.equal(halfShot.velocity.y, 0);
-      await reset.click();
+      await resetRound();
 
       await start();
       await advanceCharge(page, 500);
@@ -393,7 +398,7 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
       assert.ok(hitHeight < 3.5, `full-power level shot struck too high at ${hitHeight}`);
       t.diagnostic(`${phone ? 'Touch' : 'Mouse'} full-power level shot hit at y=${hitHeight.toFixed(2)}.`);
 
-      await reset.click();
+      await resetRound();
       await start();
       await advanceCharge(page, 1000);
       await waitForDraw(100);
@@ -428,7 +433,7 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
       assert.ok(steered.velocity.y > 0 && steered.velocity.x < velocity.x);
       await status.getByText('Missed', { exact: true }).waitFor();
 
-      await reset.click();
+      await resetRound();
       await start();
       await advanceCharge(page, 3750);
       await waitForDraw(25);
@@ -640,6 +645,8 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
       }
     });
     await page.goto(url);
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    await menu.click();
     const toggle = page.getByRole('button', { name: 'Enhanced effects' });
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
     const { changed, area } = await page.evaluate(async () => {
@@ -676,6 +683,8 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
     await page.goto(new URL('?without-hdr', url).href);
+    await menu.click();
+    assert.equal(await page.getByRole('button', { name: 'Reset' }).isVisible(), true);
     assert.equal(await toggle.isVisible(), false);
     await page.getByRole('button', { name: 'Test launch' }).click();
     const result = await page.evaluate(() => {
@@ -793,8 +802,12 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.equal(cleared.projectionShift, 0);
 
           assert.equal((await replay()).celebrating, true);
+          const menu = page.getByRole('button', { name: 'Game menu' });
+          await menu.press('Space');
           const toggle = page.getByRole('button', { name: 'Enhanced effects' });
-          await toggle.focus();
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Tab');
+          assert.equal(await toggle.evaluate((button) => button === document.activeElement), true);
           await page.keyboard.press('Space');
           assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
           const activeAfterToggle = await page.evaluate(() => {
@@ -808,6 +821,8 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.equal(disabled.sparkBursts.length, 1);
           assert.equal(await page.locator('#chaos-score-value').textContent(), '035000');
 
+          await menu.click();
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
           await toggle.click();
           assert.equal((await replay()).celebrating, true);
           await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -827,10 +842,11 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
   }
 });
 
-test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and resets', async () => {
+test('a mouse-fired ornament bursts a gift and a later shot knocks its landed toy away', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
+      Math.random = () => 0.45;
       let callback;
       let frame = 0;
       window.requestAnimationFrame = (next) => { callback = next; };
@@ -839,6 +855,7 @@ test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and res
     await page.goto(url);
     const { x, y } = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
+      document.querySelector('#effects').click();
       window.advanceFrame();
       return window.ornamentFrame.readyPoint;
     });
@@ -861,9 +878,17 @@ test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and res
       const airborne = snapshot();
       for (let frame = 0; frame < 40; frame += 1) window.advanceFrame();
       const landed = snapshot();
+      for (let frame = 0; frame < 12; frame += 1) window.advanceFrame();
+      const resting = snapshot();
+      const [x, y, z] = landed.giftToys[0].position;
+      document.querySelector('#launch').click();
+      // Approach from the far side of the toy, clear of the trunk.
+      window.ornamentShots[1].redirect({ x: x + 0.6, y, z: z - 0.6 }, { x: -28, y: 0, z: 28 });
+      for (let frame = 0; frame < 18; frame += 1) window.advanceFrame();
+      const knocked = snapshot();
       document.querySelector('#reset').click();
       window.advanceFrame();
-      return { burst, groundedAtBurst, airborne, landed, reset: snapshot() };
+      return { burst, groundedAtBurst, airborne, landed, resting, knocked, reset: snapshot() };
     });
 
     assert.equal(result.burst.giftVisible, false);
@@ -876,6 +901,9 @@ test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and res
     const { position: [landX, landY, landZ], restHeight } = result.landed.giftToys[0];
     assert.ok(Math.abs(landY - groundY - restHeight) < 1e-6);
     assert.ok(Math.hypot(landX, landZ - treeZ) <= 4.6 + 1e-6);
+    assert.deepEqual(result.resting, result.landed);
+    const [knockedX, knockedY, knockedZ] = result.knocked.giftToys[0].position;
+    assert.ok(Math.hypot(knockedX - landX, knockedY - landY, knockedZ - landZ) > 0.2);
     assert.deepEqual(result.reset, { giftVisible: true, giftToys: [], giftFragments: 0 });
   }, [renderProbe]);
 });
@@ -1092,7 +1120,7 @@ test('all 20 random draws load one model and keep it through drag and flight', a
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
     const status = page.locator('#round-status');
-    const reset = page.getByRole('button', { name: 'Reset' });
+    const reset = page.locator('#reset');
     const expected = [
       'Round bauble', 'Faceted globe', 'Diamond', 'Wreath', 'Cube', 'Drop',
       'Star', 'Snowflake', 'Candy cane', 'Bell', 'Gift', 'Snowman', 'Christmas tree',
@@ -1174,6 +1202,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await status.getByText(readyMessage, { exact: true }).waitFor();
     const reset = page.getByRole('button', { name: 'Reset' });
     const launch = page.getByRole('button', { name: 'Test launch' });
+    const menu = page.getByRole('button', { name: 'Game menu' });
     const canvas = await page.locator('canvas').boundingBox();
     const scoreHud = page.getByRole('status', { name: 'SCORE', exact: true });
     await scoreHud.waitFor();
@@ -1203,24 +1232,43 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.ok(canvas.x + canvas.width - score.right < 16);
     assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), 'inset(50%)');
     assert.equal(await page.locator('h1').count(), 0);
-    for (const control of [launch, reset]) {
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await reset.isVisible(), false);
+    await menu.press('Enter');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+    await page.keyboard.press('Tab');
+    assert.equal(await reset.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await menu.evaluate((button) => button === document.activeElement), true);
+
+    await menu.tap();
+    for (const control of [launch, menu, reset]) {
       const { x, y, width, height } = await control.boundingBox();
+      assert.ok(width >= 44 && height >= 44);
       assert.ok(x >= canvas.x && x + width <= canvas.x + canvas.width);
       assert.ok(y >= canvas.y && y + height <= Math.min(canvas.y + canvas.height, 200));
     }
+    const menuBounds = await menu.boundingBox();
+    assert.ok(menuBounds.x - canvas.x < 16 && menuBounds.y - canvas.y < 16);
+    const launchBounds = await launch.boundingBox();
+    assert.ok(canvas.x + canvas.width - launchBounds.x - launchBounds.width < 16);
+    assert.ok(canvas.y + canvas.height - launchBounds.y - launchBounds.height < 16);
     const touch = await page.context().newCDPSession(page);
     const dispatch = (type, touchPoints = []) =>
       touch.send('Input.dispatchTouchEvent', { type, touchPoints });
     const ready = await page.evaluate(() => window.ornamentFrame);
     const target = await page.locator('.ornament-grab-target').boundingBox();
     assert.ok(target.y + target.height <= canvas.y + canvas.height);
+    assert.ok(target.x + target.width < launchBounds.x, 'the preset leaves the entire grab target clear');
     const grab = { x: ready.readyPoint.x, y: ready.readyPoint.y + 12 };
     await dispatch('touchStart', [grab]);
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await advanceCharge(page, 1000);
     await page.getByText('Draw 100%', { exact: true }).waitFor();
     const meter = await page.locator('.draw-readout').boundingBox();
-    const resetBounds = await reset.boundingBox();
-    assert.ok(meter.y + meter.height < Math.min(grab.y, resetBounds.y));
+    assert.ok(meter.y >= menuBounds.y + menuBounds.height);
+    assert.ok(meter.y + meter.height < grab.y);
     assert.ok(meter.x + meter.width < score.x);
     await page.waitForFunction(() => window.ornamentFrame.aimEndpoint);
     const endpoint = await page.evaluate(() => window.ornamentFrame.aimEndpoint);
@@ -1235,7 +1283,9 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
 
     await status.getByText('Tree hit', { exact: true }).waitFor();
     await page.waitForFunction(() => window.ornamentFrame.sparkBursts.length === 0);
+    await menu.tap();
     await reset.tap();
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await status.getByText(readyMessage, { exact: true }).waitFor();
     assert.equal(await launch.isEnabled(), true);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
@@ -1247,5 +1297,38 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await dispatch('touchEnd');
     assert.equal(await page.evaluate(() => window.ornamentShots.at(-1).speed), 45);
     await status.getByText('Tree hit', { exact: true }).waitFor();
+  }, [renderProbe]);
+});
+
+test('an open Game menu clears the ornament grab target at 280 × 200', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame?.readyPoint);
+
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    await menu.tap();
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+    const reset = await page.getByRole('button', { name: 'Reset' }).boundingBox();
+    const effects = await page.getByRole('button', { name: 'Enhanced effects' }).boundingBox();
+    assert.equal(reset.y, effects.y);
+    assert.ok(reset.x + reset.width < effects.x);
+    for (const bounds of [reset, effects]) {
+      assert.ok(bounds.width >= 44 && bounds.height >= 44);
+    }
+    const panel = await page.locator('#game-menu-panel').boundingBox();
+    const target = await page.locator('.ornament-grab-target').boundingBox();
+    assert.ok(panel.y + panel.height <= target.y);
+
+    const grab = await page.evaluate(() => window.ornamentFrame.readyPoint);
+    const touch = await touchInput(page);
+    await touch('touchStart', [grab]);
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    await advanceCharge(page, 500);
+    await page.getByText('Draw 50%', { exact: true }).waitFor();
+    await touch('touchEnd');
+    assert.equal(await page.evaluate(() => window.ornamentShots.at(-1).speed), 45);
   }, [renderProbe]);
 });
