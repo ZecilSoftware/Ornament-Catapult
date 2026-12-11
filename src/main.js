@@ -6,6 +6,7 @@ const status = document.querySelector('#round-status');
 const score = document.querySelector('#chaos-score-value');
 const launchButton = document.querySelector('#launch');
 const resetButton = document.querySelector('#reset');
+const effectsButton = document.querySelector('#effects');
 const roundLabels = {
   ready: 'Ready. Pull the ornament away from the tree, then release.',
   'in-flight': 'In flight',
@@ -32,6 +33,15 @@ if (runtime) {
   };
 
   resetButton.disabled = false;
+  effectsButton.hidden = !runtime.supportsEnhancedEffects;
+  const updateEffectsButton = () => {
+    effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));
+  };
+  updateEffectsButton();
+  effectsButton.addEventListener('click', () => {
+    runtime.setEnhancedEffects(!runtime.enhancedEffects);
+    updateEffectsButton();
+  }, { signal: bindings.signal });
   launchButton.addEventListener('click', launch, { signal: bindings.signal });
   resetButton.addEventListener('click', runtime.reset, { signal: bindings.signal });
 
