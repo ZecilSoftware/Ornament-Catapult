@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { decorations, maxPull, presents, testVelocity, treeLayers } from '../src/layout.js';
+import { decorations, groundY, maxPull, presents, testVelocity, treeLayers, treeZ } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -223,6 +223,11 @@ const renderProbe = {
             grounded: false,
             get verticalSpeed() { return body.velocity.y; },
             get active() { return body.world !== null; },
+            redirect(position, velocity) {
+              body.position.copy(position);
+              body.velocity.copy(velocity);
+              body.aabbNeedsUpdate = true;
+            },
           };
           body.addEventListener('collide', ({ body: target }) => {
             if (target.shapes[0] instanceof Plane) shot.grounded = true;
@@ -327,8 +332,13 @@ const renderProbe = {
           decorationPositions: decorations.map((ornament) => ornament.getWorldPosition(position).toArray()),
           hangerVisible: fallingBauble.getObjectByName('hanger').visible,
           giftTilt: 2 * Math.hypot(gift.quaternion.x, gift.quaternion.z),
+          giftVisible: gift.visible,
+          giftToys: scene.children.filter(({ name }) => name.startsWith('gift-toy-'))
+            .map(({ position, userData }) => ({ position: position.toArray(), restHeight: userData.restHeight })),
+          giftFragments: scene.getObjectByName('gift-wrapper-fragments').children.filter(({ visible }) => visible).length,
           projectionShift,
           celebrating: scene.getObjectByName('celebration-sparks').visible,
+          celebrationPoint: scene.getObjectByName('celebration-sparks').position.toArray(),
           sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
             .map(({ position, geometry, material }) => {
               const count = geometry.drawRange.count;
@@ -906,6 +916,107 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
       }, [renderProbe]);
     });
   }
+});
+
+test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and resets', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    await page.goto(url);
+    const { x, y } = await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      window.advanceFrame();
+      return window.ornamentFrame.readyPoint;
+    });
+    // A short draw toward the lower-left group of presents.
+    await page.mouse.move(Math.round(x), Math.round(y));
+    await page.mouse.down();
+    await page.mouse.move(Math.round(x) + 6, Math.round(y) + 30);
+    await page.mouse.up();
+
+    const result = await page.evaluate(() => {
+      for (let frame = 0; frame < 150 && window.ornamentFrame.giftVisible; frame += 1) window.advanceFrame();
+      function snapshot() {
+        const { giftVisible, giftToys, giftFragments } = window.ornamentFrame;
+        return { giftVisible, giftToys, giftFragments };
+      }
+      const burst = snapshot();
+      const groundedAtBurst = window.ornamentShots[0].grounded;
+      for (let frame = 0; frame < 30; frame += 1) window.advanceFrame();
+      const airborne = snapshot();
+      for (let frame = 0; frame < 40; frame += 1) window.advanceFrame();
+      const landed = snapshot();
+      document.querySelector('#reset').click();
+      window.advanceFrame();
+      return { burst, groundedAtBurst, airborne, landed, reset: snapshot() };
+    });
+
+    assert.equal(result.burst.giftVisible, false);
+    assert.equal(result.groundedAtBurst, false);
+    assert.equal(result.burst.giftFragments, 7);
+    assert.equal(result.burst.giftToys.length, 1);
+    assert.ok(result.airborne.giftToys[0].position[1] > 1.6);
+    assert.equal(result.landed.giftFragments, 0);
+    assert.equal(result.landed.giftToys.length, 1);
+    const { position: [landX, landY, landZ], restHeight } = result.landed.giftToys[0];
+    assert.ok(Math.abs(landY - groundY - restHeight) < 1e-6);
+    assert.ok(Math.hypot(landX, landZ - treeZ) <= 4.6 + 1e-6);
+    assert.deepEqual(result.reset, { giftVisible: true, giftToys: [], giftFragments: 0 });
+  }, [renderProbe]);
+});
+
+test('same-frame gift and tree hits both emit sparks and the gold shower starts at the tree', async () => {
+  await withBrowserPage(async (page, url) => {
+    const testUrl = new URL('runtime-test', url).href;
+    await page.route(testUrl, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><div id="viewport" style="width: 400px; height: 300px"></div>',
+    }));
+    await page.goto(testUrl);
+
+    const result = await page.evaluate(async () => {
+      const { createRuntime } = await import('/src/runtime.js');
+      const { groundY, presents } = await import('/src/layout.js');
+      await import('/ornament-render-probe.js');
+      let nextFrame;
+      let frame = 0;
+      window.requestAnimationFrame = (callback) => { nextFrame = callback; };
+      const advance = () => nextFrame(frame++ * 1000 / 60);
+      const runtime = createRuntime({
+        viewport: document.querySelector('#viewport'),
+        onRoundState() {},
+      });
+
+      const impacts = [];
+      runtime.onImpact((impact) => impacts.push({ ...impact, frame }));
+      advance();
+      runtime.launch({ velocity: { x: 0, y: -45 / 4.5, z: 0 } });
+      const [older] = window.ornamentShots;
+      for (let step = 0; step < 12 && !older.grounded; step += 1) advance();
+      runtime.launchPreset();
+      // The preset reaches the upper tier in 16 fixed ticks.
+      for (let step = 0; step < 15; step += 1) advance();
+      const { x, z, height } = presents[0];
+      older.redirect({ x, y: groundY + height / 2, z: z + 0.9 }, { x: 0, y: 0, z: -90 });
+      advance();
+
+      const { celebrating, celebrationPoint, sparkBursts, giftToys } = window.ornamentFrame;
+      runtime.dispose();
+      return { impacts, celebrating, celebrationPoint, sparkBursts, giftToys };
+    });
+
+    assert.deepEqual(result.impacts.map(({ target }) => target), ['tree', 'present']);
+    assert.equal(result.impacts[0].frame, result.impacts[1].frame);
+    assert.equal(result.giftToys.length, 1);
+    assert.equal(result.celebrating, true);
+    const points = result.impacts.map(({ point: { x, y, z } }) => [x, y, z]);
+    assert.deepEqual(result.celebrationPoint, points[0]);
+    assert.deepEqual(result.sparkBursts.map(({ point }) => point), points);
+  }, [renderProbe]);
 });
 
 test('the first tree reaction keeps scoring while the next shot is in flight', async () => {

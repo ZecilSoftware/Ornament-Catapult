@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createGiftEffects } from './gift-effects.js';
 import { createImpactEffects } from './impact-effects.js';
 import {
   canopyProfile, canopyScallop, decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
@@ -200,7 +201,7 @@ function buildPresents(scene, gold, box) {
       loop.rotation.z = side * 0.42;
     }
   }
-  return groupOfPresents;
+  return { groupOfPresents, wraps };
 }
 
 function buildSlingshot(scene, gold, sphere) {
@@ -370,17 +371,19 @@ export function createScene() {
     new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.22, clearcoat: 1 }));
   const ground = buildClearing(scene, texture, sphere);
   const { tree, branches, decorations, bulbs, glows, warmLights } = buildTree(scene, texture, gold, baubleMaterials, sphere);
-  const gifts = buildPresents(scene, gold, box);
+  const { groupOfPresents, wraps } = buildPresents(scene, gold, box);
+  const gifts = groupOfPresents.children;
   const { slingshot, moveBands } = buildSlingshot(scene, gold, sphere);
   const { templates, loadOrnament } = createLauncherOrnaments();
   templates.position.copy(launchOrigin);
   scene.add(templates);
-  const frameCamera = createFraming([tree, gifts, slingshot, templates]);
+  const frameCamera = createFraming([tree, groupOfPresents, slingshot, templates]);
   const updateSnow = buildSnow(scene, texture);
   const impactEffects = createImpactEffects(scene, camera, sparkleTexture);
+  const giftEffects = createGiftEffects(scene, gifts, wraps, box, sphere, gold);
 
   return {
-    scene, camera, templates, tree, branches, decorations, gifts: gifts.children, ground, slingshot, loadOrnament, moveBands,
+    scene, camera, templates, tree, branches, decorations, gifts, ground, slingshot, loadOrnament, moveBands,
     resize(aspect) {
       frameCamera(camera, aspect);
     },
@@ -393,6 +396,7 @@ export function createScene() {
       impactEffects.setBloomSources(enabled);
     },
     impactEffects,
+    giftEffects,
     dispose() {
       const geometries = new Set();
       const materials = new Set();

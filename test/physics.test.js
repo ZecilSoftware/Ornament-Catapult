@@ -136,19 +136,34 @@ test('90-unit/s shots hit the thin star at different offsets within a physics ti
   }
 });
 
-test('a 90-unit/s shot transfers contact to a present before reaching the tree', () => {
-  const round = createRoundPhysics();
-  const present = round.gifts[0];
-  const { x, y, z } = present.position;
-  const shot = round.launch({ x: 0, y: 0, z: -90 }, { x, y, z: z + 2.2 });
-  let hitPresent = false;
-  shot.body.addEventListener('collide', ({ body }) => {
-    if (body === present) hitPresent = true;
-  });
+test('a direct shot bursts a present once and the approach angle changes the ejection direction', () => {
+  function hit(horizontalSpeed) {
+    const round = createRoundPhysics();
+    const present = round.gifts[0];
+    const { x, y, z } = present.position;
+    const launch = () => round.launch(
+      { x: horizontalSpeed, y: 0, z: -90 },
+      { x: x - horizontalSpeed / 45, y, z: z + 2 },
+    );
 
-  for (let frame = 0; frame < 4 && !hitPresent; frame += 1) round.step(1 / 60);
-  assert.ok(hitPresent);
-  assert.equal(shot.impact, null);
+    const shot = launch();
+    for (let frame = 0; frame < 4; frame += 1) round.step(1 / 60);
+    const [burst, ...duplicates] = round.drainGiftBursts();
+    assert.equal(duplicates.length, 0);
+    assert.equal(burst.impact.targetIndex, 0);
+    assert.equal(burst.impact.source, 'projectile');
+    assert.ok(burst.impact.speed > 60);
+    assert.equal(present.world, null);
+    assert.equal(shot.impact, null);
+    assert.equal(round.hasTreeHit, false);
+
+    launch();
+    for (let frame = 0; frame < 4; frame += 1) round.step(1 / 60);
+    assert.ok(round.drainGiftBursts().every(({ impact }) => impact.targetIndex !== 0));
+    return Math.atan2(burst.direction.z, burst.direction.x);
+  }
+
+  assert.ok(Math.abs(hit(0) - hit(45)) > 0.3);
 });
 
 test('ground contact keeps the projectile in play and does not emit a tree impact', () => {
@@ -232,6 +247,7 @@ test('the preset drops a bauble that hits the snow and tips a present on landing
     assert.ok(secondary.some(({ source, sourceIndex, target, targetIndex, speed }) =>
       source === 'decoration' && sourceIndex === 14 && target === 'present' && targetIndex === 0 && speed > 0));
     assert.ok(giftTilt > 0.1);
+    assert.deepEqual(round.drainGiftBursts(), []);
     assert.deepEqual(round.drainSecondaryImpacts(), []);
     return { hit: shot.impact, secondary };
   }

@@ -1,0 +1,100 @@
+import { Group, MathUtils, Mesh, Vector2 } from 'three';
+import { createGiftToyTemplates } from './gift-toys.js';
+import { groundY, presents, treeZ } from './layout.js';
+
+const flightDuration = 1.05;
+const paperDuration = 0.62;
+const clearingRadius = 4.6;
+
+export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
+  const templates = createGiftToyTemplates(box, sphere);
+  scene.add(templates);
+  const paper = new Group();
+  paper.name = 'gift-wrapper-fragments';
+  scene.add(paper);
+
+  const fragmentsByGift = presents.map(({ size, height }, index) => {
+    const wrap = wraps[index % wraps.length];
+    return Array.from({ length: 7 }, (_, piece) => {
+      const lid = piece === 0;
+      const ribbon = piece > 4;
+      const fragment = new Mesh(box, ribbon ? gold : wrap);
+      const dimensions = lid ? [size, 0.06, size * 0.85]
+        : ribbon ? [size * 0.13, 0.035, size * 0.53]
+          : [size * 0.47, height * 0.58, 0.035];
+      fragment.visible = false;
+      paper.add(fragment);
+      return { fragment, dimensions, angle: piece * Math.PI * 2 / 7 };
+    });
+  });
+  const eruptions = new Map();
+
+  function burst({ origin, direction, impact }, random = Math.random) {
+    const index = impact.targetIndex;
+    const template = templates.children[Math.floor(random() * templates.children.length)];
+    const toy = template.clone();
+    const restHeight = toy.userData.restHeight;
+    const launchHeight = Math.max(origin.y, groundY + restHeight);
+    const angle = Math.atan2(direction.z, direction.x) + (random() - 0.5) * 0.8;
+    const heading = new Vector2(Math.cos(angle), Math.sin(angle));
+    const start = new Vector2(origin.x, origin.z - treeZ);
+    const landing = start.clone().addScaledVector(heading, 3.45);
+    // Place the landing within the clearing even if a previous reaction moved the box.
+    landing.clampLength(0, clearingRadius);
+    const yaw = -angle;
+
+    gifts[index].visible = false;
+    toy.position.set(origin.x, launchHeight, origin.z);
+    toy.rotation.y = yaw;
+    toy.name = `gift-toy-${template.name}`;
+    scene.add(toy);
+    for (const { fragment, dimensions, angle: fragmentAngle } of fragmentsByGift[index]) {
+      fragment.position.set(origin.x, launchHeight, origin.z);
+      fragment.rotation.set(0, fragmentAngle, 0);
+      fragment.scale.set(...dimensions);
+      fragment.visible = true;
+    }
+    eruptions.set(index, { toy, origin, landing, launchHeight, yaw, age: 0 });
+  }
+
+  return {
+    burst,
+    update(elapsed) {
+      for (const [index, eruption] of eruptions) {
+        if (eruption.age >= flightDuration) continue;
+        eruption.age += elapsed;
+        const { toy, origin, landing, launchHeight, yaw, age } = eruption;
+        const progress = Math.min(age / flightDuration, 1);
+        const lift = 6.8 * progress * (1 - progress);
+        toy.position.set(
+          MathUtils.lerp(origin.x, landing.x, progress),
+          MathUtils.lerp(launchHeight, groundY + toy.userData.restHeight, progress) + lift,
+          MathUtils.lerp(origin.z, treeZ + landing.y, progress),
+        );
+        toy.rotation.set(2.7 * Math.sin(Math.PI * progress), yaw + progress * 2 * Math.PI, lift * 0.32);
+
+        const paperProgress = Math.min(age / paperDuration, 1);
+        for (const [piece, { fragment, dimensions, angle }] of fragmentsByGift[index].entries()) {
+          const radius = paperProgress * (0.78 + (piece % 3) * 0.22);
+          fragment.visible = paperProgress < 1;
+          fragment.position.set(
+            origin.x + Math.cos(angle) * radius,
+            MathUtils.lerp(launchHeight, groundY + 0.08, paperProgress)
+              + (2.4 + (piece % 3) * 0.8) * paperProgress * (1 - paperProgress),
+            origin.z + Math.sin(angle) * radius,
+          );
+          fragment.rotation.set(paperProgress * 4, angle + paperProgress * 3, paperProgress * 2);
+          fragment.scale.set(...dimensions).multiplyScalar(Math.min(1, (1 - paperProgress) * 4));
+        }
+      }
+    },
+    clear() {
+      for (const [index, { toy }] of eruptions) {
+        toy.removeFromParent();
+        gifts[index].visible = true;
+        for (const { fragment } of fragmentsByGift[index]) fragment.visible = false;
+      }
+      eruptions.clear();
+    },
+  };
+}
