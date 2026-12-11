@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Body } from 'cannon-es';
+import { Body, Quaternion } from 'cannon-es';
 import { createRoundPhysics } from '../src/physics.js';
 import { decorations, groundY, launchOrigin, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
 
@@ -30,6 +30,22 @@ test('the aim sight follows free flight and ends at a tree or snow contact', () 
   assert.ok(shot.impact);
   const { x, y, z } = shot.impact.point;
   assert.ok(Math.hypot(x - estimatedContact[0], y - estimatedContact[1], z - estimatedContact[2]) < projectileRadius);
+});
+
+test('the aim sight stops on a sleeping toy as soon as it lands', () => {
+  const round = createRoundPhysics();
+  const path = new Float32Array(40 * 6);
+  const position = { x: -4, y: groundY + 0.3, z: treeZ };
+  const origin = { x: position.x - 0.3, y: groundY + 2, z: position.z };
+  const velocity = { x: 0, y: -5, z: 0 };
+  const snowCount = round.traceAim(origin, velocity, path);
+  assert.ok(Math.abs(path[snowCount * 6 - 2] - groundY) < 1e-6);
+
+  const toy = round.addLandedToy(0, position, new Quaternion().setFromEuler(0, Math.PI / 2, 0),
+    { x: 0.2, y: 0.3, z: 0.4 });
+  const toyCount = round.traceAim(origin, velocity, path);
+  assert.ok(Math.abs(path[toyCount * 6 - 2] - (groundY + 0.6)) < 1e-6);
+  assert.equal(toy.sleepState, Body.SLEEPING);
 });
 
 test('trunk, lower, upper, and side hits move tiers and stop the shot at contact', () => {
