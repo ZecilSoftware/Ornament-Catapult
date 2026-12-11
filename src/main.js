@@ -1,4 +1,3 @@
-import { testVelocity } from './layout.js';
 import { createRuntime } from './runtime.js';
 import './style.css';
 
@@ -29,7 +28,7 @@ if (runtime) {
   const bindings = new AbortController();
   const launch = () => {
     const launchHadFocus = document.activeElement === launchButton;
-    if (runtime.launch({ velocity: testVelocity }) && launchHadFocus) resetButton.focus();
+    if (runtime.launchPreset() && launchHadFocus) resetButton.focus();
   };
 
   resetButton.disabled = false;

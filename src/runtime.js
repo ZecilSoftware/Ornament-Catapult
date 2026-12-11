@@ -1,17 +1,18 @@
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
-import { launchOrigin, treeZ } from './layout.js';
+import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 
 const launchVelocityMultiplier = 4.5;
+const testLaunchSpeed = 60;
 
-function scaleLaunchVelocity({ x, y, z }) {
+function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier) {
   return {
-    x: x * launchVelocityMultiplier,
-    y: y * launchVelocityMultiplier,
-    z: z * launchVelocityMultiplier,
+    x: x * multiplier,
+    y: y * multiplier,
+    z: z * multiplier,
   };
 }
 
@@ -148,12 +149,12 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     loadNext('ready');
   }
 
-  function launch({ velocity, position = launchOrigin }) {
+  function launch({ velocity, position = launchOrigin }, multiplier) {
     const { x, y, z } = velocity;
     if (disposed || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
-    const scaledVelocity = scaleLaunchVelocity(velocity);
+    const scaledVelocity = scaleLaunchVelocity(velocity, multiplier);
     if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
 
     aim.clear();
@@ -230,6 +231,10 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   return {
     launch({ velocity }) {
       return launch({ velocity });
+    },
+    launchPreset() {
+      const { x, y, z } = testVelocity;
+      return launch({ velocity: testVelocity }, testLaunchSpeed / Math.hypot(x, y, z));
     },
     onImpact(handler) {
       impactHandlers.add(handler);

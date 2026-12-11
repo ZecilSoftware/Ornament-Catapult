@@ -415,7 +415,7 @@ test('edge-limited mouse and touch drags match the preset speed at its draw and 
     const lastSpeed = () => page.evaluate(() => window.ornamentShots.at(-1).speed);
     await page.getByRole('button', { name: 'Test launch' }).click();
     const presetSpeed = await lastSpeed();
-    assert.ok(Math.abs(presetSpeed - Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z) * 4.5) < 0.01);
+    assert.ok(Math.abs(presetSpeed - 60) < 1e-9);
 
     const reset = page.getByRole('button', { name: 'Reset' });
     const touch = await page.context().newCDPSession(page);
@@ -429,7 +429,7 @@ test('edge-limited mouse and touch drags match the preset speed at its draw and 
     for (const pointerType of ['mouse', 'touch']) {
       for (const draw of [0.5, presetSpeed / 90, 1]) {
         await reset.click();
-        const end = { x: grab.x, y: Math.ceil(grab.y + travel * draw) };
+        const end = { x: grab.x, y: Math.round(grab.y + travel * draw) };
         if (pointerType === 'mouse') {
           await page.mouse.move(grab.x, grab.y);
           await page.mouse.down();
@@ -439,7 +439,7 @@ test('edge-limited mouse and touch drags match the preset speed at its draw and 
           await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
         }
 
-        const drawPercent = draw === 0.5 ? 50 : Math.ceil(draw * 100);
+        const drawPercent = Math.round(draw * 100);
         await page.getByText(`Draw ${drawPercent}%`, { exact: true }).waitFor();
         if (pointerType === 'mouse') await page.mouse.up();
         else await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -680,8 +680,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.afterAbortedFlight.score, 'Chaos score: 0');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
     assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
-      ['Chaos score: 35', 'Chaos score: 43', 'Chaos score: 88']);
-    assert.equal(result.afterRepeatContacts, 'Chaos score: 85');
+      ['Chaos score: 35', 'Chaos score: 38', 'Chaos score: 40']);
+    assert.equal(result.afterRepeatContacts, result.settledScore);
     assert.equal(result.restingScore, result.settledScore);
     assert.equal(result.resetScore, 'Chaos score: 0');
     assert.equal(result.replayScore, result.settledScore);
@@ -693,12 +693,16 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.deepEqual(result.finalBindings, result.bindings);
     assert.equal(result.launches.length, 4);
     const [aborted, first, consecutive, replay] = result.launches;
+    const presetMagnitude = Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z);
+    for (const { speed, velocity } of result.launches) {
+      assert.ok(Math.abs(speed - 60) < 1e-9);
+      for (const axis of ['x', 'y', 'z']) {
+        assert.ok(Math.abs(velocity[axis] / speed - testVelocity[axis] / presetMagnitude) < 1e-9);
+      }
+    }
     assert.equal(consecutive.bodyCount, first.bodyCount);
     assert.ok(consecutive.constraintCount < first.constraintCount);
     for (const launch of [aborted, first, replay]) {
-      for (const axis of ['x', 'y', 'z']) {
-        assert.equal(launch.velocity[axis], testVelocity[axis] * 4.5);
-      }
       const expectedBodies = 3 + treeLayers.length + decorations.length + presents.length;
       assert.equal(launch.bodyCount, expectedBodies);
       assert.equal(launch.uniqueBodyCount, expectedBodies);
@@ -756,7 +760,7 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
             secondaryBursts.push(...window.ornamentFrame.sparkBursts);
           }
           // Repeated bounces can emit sparks after the scoring contacts.
-          for (let batch = 0; batch < 25; batch += 1) window.advanceFrame(4);
+          for (let batch = 0; batch < 40; batch += 1) window.advanceFrame(4);
           return { hit, preHitBursts, secondaryBursts, expired: window.ornamentFrame };
         });
 
@@ -823,7 +827,6 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
 
     const result = await page.evaluate(async () => {
       const { createRuntime } = await import('/src/runtime.js');
-      const { testVelocity } = await import('/src/layout.js');
       let callback;
       let frame = -4;
       window.requestAnimationFrame = (next) => { callback = next; };
@@ -836,7 +839,7 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
         onScoreChange: (value) => { score = value; },
       });
       advance();
-      runtime.launch({ velocity: testVelocity });
+      runtime.launchPreset();
       for (let step = 0; step < 30 && state === 'in-flight'; step += 1) advance();
       const hitState = state;
       const hitScore = score;
