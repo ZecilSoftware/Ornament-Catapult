@@ -393,10 +393,17 @@ export function createScene() {
       frameCamera(camera, aspect);
     },
     updateSnow,
-    setBloomSources(enabled) {
+    setComposerLighting(enabled) {
+      // The composer maps the whole HDR frame, including the clear color and fog.
+      // Match the direct sky swatch after ACES and give the tree room to read through the fog.
+      const fogColor = enabled ? 0x93a5da : sky;
+      scene.background.setHex(fogColor);
+      scene.fog.color.setHex(fogColor);
+      scene.fog.near = enabled ? 20 : 15;
+      scene.fog.far = enabled ? 60 : 53;
       bulbs.forEach(({ color }, index) => {
-        color.setHex(warmLights[index]).multiplyScalar(enabled ? 9 : 1);
-        glows[index].color.setHex(warmLights[index]).multiplyScalar(enabled ? 5 : 1);
+        color.setHex(warmLights[index]).multiplyScalar(enabled ? 4.5 : 1);
+        glows[index].color.setHex(warmLights[index]).multiplyScalar(enabled ? 1.8 : 1);
       });
       impactEffects.setBloomSources(enabled);
     },

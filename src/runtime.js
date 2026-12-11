@@ -94,13 +94,15 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     if (disposed) return false;
     if (enabled && supportsEnhancedEffects) {
       if (bloom) return true;
-      bloom = createBloom(renderer, scene, playfield.setBloomSources);
+      bloom = createBloom(renderer, scene, camera);
+      playfield.setComposerLighting(true);
       if (viewport.clientWidth && viewport.clientHeight) {
         bloom.resize(viewport.clientWidth, viewport.clientHeight);
       }
     } else {
       bloom?.dispose();
       bloom = undefined;
+      playfield.setComposerLighting(false);
       pendingCelebration = undefined;
       impactEffects.clearCelebration();
     }
@@ -288,7 +290,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     aim.update();
     aimSight.setReducedMotion(reduceMotion.matches);
     const renderCamera = impactEffects.getCamera();
-    if (bloom) bloom.render(renderCamera);
+    if (bloom) bloom.render(renderCamera, elapsed);
     else renderer.render(scene, renderCamera);
     frameId = requestAnimationFrame(frame);
   }

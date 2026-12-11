@@ -86,11 +86,11 @@ At first contact, a bright shower of green, red, blue, gold, and silver sparkles
 
 With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the baubles land in the snow.
 
-## ZEC-343 enhanced effects
+## Enhanced effects
 
-A soft halo follows the warm tree bulbs and bright impact sparkles. A tree hit that knocks at least three ornaments loose within 350 ms sends up a short gold shower from the impact point. **Test launch** demonstrates the effect in a fresh round. With reduced motion enabled, the soft halo remains and the gold shower is skipped.
+A small, warm halo follows the tree bulbs and brightest impact sparkles. The snow, slingshot edges, and pink aim guide stay clear. A tree hit that knocks at least three ornaments loose within 350 ms sends up a short gold shower from the impact point. Its sparkles briefly grow as the shower spreads and fades. **Test launch** demonstrates the effect in a fresh round. With reduced motion enabled, the soft halo remains and the gold shower is skipped.
 
-Use **FX** to turn the enhanced effects on or off during play. The switch starts on when the browser supports the bloom buffer. Aiming, physics, scoring, and basic impact feedback are available in either mode. **Reset** clears any active or pending gold shower and keeps the current FX setting.
+Use **FX** to turn the enhanced effects on or off during play. The switch starts on when the browser supports the HDR buffer. Aiming, physics, scoring, and basic impact feedback are available in either mode. Turning FX off clears any active or pending gold shower. **Reset** also clears the shower and keeps the current FX setting.
 
 ## ZEC-359 gift bursts
 
