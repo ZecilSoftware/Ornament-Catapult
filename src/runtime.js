@@ -107,7 +107,6 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       bloom = undefined;
       playfield.setComposerLighting(false);
       pendingCelebration = undefined;
-      impactEffects.clearCelebration();
     }
     return Boolean(bloom);
   }
@@ -154,10 +153,10 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     landedToys.set(body, toy);
   }
 
-  function dispatchImpacts(activeRound, impacts) {
+  function dispatchImpacts(activeRound, impacts, comboImpacts) {
     for (const impact of impacts) {
       if (round !== activeRound) return;
-      impactEffects.emit(impact, reduceMotion.matches);
+      impactEffects.emit(impact, reduceMotion.matches, comboImpacts?.has(impact));
       for (const handler of impactHandlers) {
         if (round !== activeRound) return;
         handler(impact);
@@ -171,18 +170,23 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     onScoreChange(score);
   }
 
-  function scoreReaction(firstImpact, secondaryImpacts) {
+  function scoreReaction(firstImpact, treeImpact, secondaryImpacts) {
     const awards = [];
+    const comboImpacts = new Set();
     if (firstImpact) awards.push({ points: firstTreeHitPoints, point: firstImpact.point });
     const detachments = round.drainDetachments();
     for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point });
-    for (const { source, sourceIndex, target, targetIndex, point } of secondaryImpacts) {
+    for (const impact of secondaryImpacts) {
+      const { source, sourceIndex, target, targetIndex, point } = impact;
       // Either body can report the same collision. Score the pair once per round.
       const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
       if (scoredPairs.has(pair)) continue;
       scoredPairs.add(pair);
       awards.push({ points: secondaryContactPoints, point });
+      comboImpacts.add(impact);
     }
+    if (bloom && !reduceMotion.matches) impactEffects.addComboAwards(detachments.length + comboImpacts.size);
+    if (treeImpact && detachments.length) comboImpacts.add(treeImpact);
     detachedCount += detachments.length;
     if (pendingCelebration) {
       if (reduceMotion.matches || reactionTime < reactionDuration - celebrationWindow) {
@@ -194,6 +198,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     }
     if (scoreFlights) scoreFlights.add(awards);
     else setScore(score + awards.reduce((total, { points }) => total + points, 0));
+    return comboImpacts;
   }
 
   function reset() {
@@ -286,23 +291,25 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       const secondaryImpacts = round.drainSecondaryImpacts();
       for (const burst of round.drainGiftBursts()) {
         giftEffects.burst(burst);
+        impactEffects.pulseGift(burst.impact.point, reduceMotion.matches);
         impacts.push(burst.impact);
       }
       if (result) {
         projectile.name = 'fired-projectile';
         loadNext(result);
       }
+      let comboImpacts;
       if (round === activeRound && activeRound.hasTreeHit) {
+        const treeImpact = impacts.findLast(({ target }) => target === 'tree');
         if (bloom && !reduceMotion.matches) {
-          const treeImpact = impacts.findLast(({ target }) => target === 'tree');
           if (treeImpact) {
             pendingCelebration = { point: treeImpact.point, detachedBefore: detachedCount };
           }
         }
-        scoreReaction(hadTreeHit ? undefined : round.firstTreeImpact, secondaryImpacts);
+        comboImpacts = scoreReaction(hadTreeHit ? undefined : round.firstTreeImpact, treeImpact, secondaryImpacts);
       }
       impacts.push(...secondaryImpacts);
-      dispatchImpacts(activeRound, impacts);
+      dispatchImpacts(activeRound, impacts, comboImpacts);
     }
 
     if (disposed) return;

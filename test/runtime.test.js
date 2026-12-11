@@ -316,6 +316,7 @@ const renderProbe = {
           celebrating: scene.getObjectByName('celebration-sparks').visible,
           celebrationSize: scene.getObjectByName('celebration-sparks').material.size,
           celebrationPoint: scene.getObjectByName('celebration-sparks').position.toArray(),
+          giftPulse: scene.getObjectByName('gift-opening-pulse').visible,
           sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
             .map(({ position, geometry, material }) => {
               const count = geometry.drawRange.count;
@@ -326,7 +327,7 @@ const renderProbe = {
               }
               return {
                 point: position.toArray(), count, palette: [...palette].sort((a, b) => a - b),
-                size: material.size, depthTest: material.depthTest,
+                size: material.size, depthTest: material.depthTest, intensity: material.color.r,
               };
             }),
           models: projectile.children.filter(({ isGroup, visible }) => isGroup && visible)
@@ -957,6 +958,74 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
       }, [renderProbe]);
     });
   }
+});
+
+test('combo glow and gift pulses leave an immediate second aim readable at desktop and compact sizes', async (t) => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    const touch = await touchInput(page);
+    for (const [width, height] of [[1000, 800], [320, 640], [320, 200]]) {
+      await t.test(`${width} × ${height}`, async () => {
+        const phone = width === 320;
+        await page.setViewportSize({ width, height });
+        await page.goto(url);
+        await page.evaluate(async () => {
+          await import('/ornament-render-probe.js');
+          window.advanceFrame();
+          document.querySelector('#launch').click();
+          for (let step = 0; step < 30 && !window.ornamentFrame.celebrating; step += 1) window.advanceFrame();
+        });
+        const start = async () => {
+          const { readyPoint: { x, y } } = await page.evaluate(() => window.ornamentFrame);
+          if (phone) await touch('touchStart', [{ x, y }]);
+          else {
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+          }
+          return { x, y };
+        };
+        const end = () => phone ? touch('touchEnd') : page.mouse.up();
+        const firstHit = await page.evaluate(() => window.ornamentFrame);
+        assert.equal(firstHit.celebrating, true);
+        assert.ok(await page.locator('.score-flights > span').count() > 0);
+        await start();
+        await advanceCharge(page, 500);
+        const secondAim = await page.evaluate(() => {
+          for (let step = 0; step < 6; step += 1) window.advanceFrame();
+          return window.ornamentFrame;
+        });
+        assert.ok(secondAim.aimEndpoint?.onTop && secondAim.aimEndpoint.matchesArc);
+        assert.equal(secondAim.aimSight.width, 2.5);
+        assert.ok(secondAim.sparkBursts[0].intensity > firstHit.sparkBursts[0].intensity);
+
+        await page.keyboard.press('Escape');
+        await end();
+        await page.evaluate(() => { document.querySelector('#reset').click(); window.advanceFrame(); });
+        const { x, y } = await start();
+        const canvas = await page.locator('canvas').boundingBox();
+        const scale = Math.max(200, Math.min(canvas.width, canvas.height)) / 774;
+        const towardGift = { x: x - 35 * scale, y: y + 17 * scale };
+        if (phone) await touch('touchMove', [towardGift]);
+        else await page.mouse.move(towardGift.x, towardGift.y);
+        await advanceCharge(page, 290);
+        await end();
+        const gift = await page.evaluate(() => {
+          for (let step = 0; step < 65 && !window.ornamentFrame.giftToys.length; step += 1) window.advanceFrame();
+          return window.ornamentFrame;
+        });
+        assert.equal(gift.giftToys.length, 1);
+        assert.equal(gift.giftPulse, true);
+        await page.evaluate(() => { document.querySelector('#effects').click(); window.advanceFrame(); });
+        assert.equal(await page.evaluate(() => window.ornamentFrame.giftPulse), false);
+      });
+    }
+  }, [renderProbe]);
 });
 
 test('fresh rounds have a direct mouse shot to each of the 18 gifts and the trunk', async () => {

@@ -92,7 +92,9 @@ With reduced motion enabled, the sparks still mark the collisions and the camera
 
 A small, warm halo follows the tree bulbs and brightest impact sparkles. The snow, slingshot edges, and pink aim guide stay clear. A tree hit that knocks at least three ornaments loose within 350 ms sends up a short gold shower from the impact point. Its sparkles briefly grow as the shower spreads and fades. **Test launch** demonstrates the effect in a fresh round. With reduced motion enabled, the soft halo remains and the gold shower is skipped.
 
-Use **FX** to turn the enhanced effects on or off during play. The switch starts on when the browser supports the HDR buffer. Aiming, physics, scoring, and basic impact feedback are available in either mode. Turning FX off clears any active or pending gold shower. **Reset** also clears the shower and keeps the current FX setting.
+During a chain reaction, fresh detachments and scoring collisions build a slightly brighter halo around the affected impact sparks. The boost fades between reactions, and the tree bulbs keep their steady glow. Gifts that burst open get a small warm pulse at the contact so the wrapping and toy reveal have their own cue. Both accents stay local, leaving the sight and flying score readable when the player aims again immediately.
+
+Use **FX** to turn the enhanced effects on or off during play. The switch starts on when the browser supports the HDR buffer. Aiming, physics, scoring, and basic impact feedback are available in either mode. Reduced motion suppresses the combo glow and gift pulse. Turning FX off or using **Reset** clears active accents and any pending gold shower. **Reset** keeps the current FX setting.
 
 ## ZEC-359 gift bursts
 

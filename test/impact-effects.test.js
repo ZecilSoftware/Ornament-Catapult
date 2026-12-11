@@ -58,3 +58,62 @@ test('sparkles spread 40% wider horizontally and reuse twelve capped burst slots
   effects.clear();
   assert.ok(scene.children.every(({ visible }) => !visible));
 });
+
+test('combo bloom builds on qualified bursts, caps, and expires after a gap', () => {
+  const scene = new Scene();
+  const effects = createImpactEffects(scene, new PerspectiveCamera(), new Texture());
+  const impact = { point: { x: 0, y: 1, z: -10 }, speed: 17, target: 'ground' };
+  const bursts = scene.getObjectsByProperty('name', 'impact-sparks');
+  const intensity = (index) => bursts[index].material.color.r;
+  effects.setBloomSources(true);
+  const base = intensity(0);
+  effects.addComboAwards(1);
+  effects.emit(impact, false, true);
+  effects.update(0.26, false);
+  const low = intensity(0);
+  effects.addComboAwards(20);
+  effects.emit(impact, false, true);
+  effects.emit(impact, false);
+  effects.update(0.26, false);
+  assert.ok(low > base && intensity(1) > low);
+  assert.ok(intensity(1) <= base * 1.24);
+  assert.equal(intensity(2), base);
+  effects.update(2, false);
+  effects.emit(impact, false, true);
+  effects.update(0.26, false);
+  assert.equal(intensity(3), base);
+});
+
+test('gift pulse and combo boost clear on motion preference, FX off, and reset', () => {
+  const scene = new Scene();
+  const effects = createImpactEffects(scene, new PerspectiveCamera(), new Texture());
+  const point = { x: 2, y: 1, z: -10 };
+  const pulse = scene.getObjectByName('gift-opening-pulse');
+  const bursts = scene.getObjectsByProperty('name', 'impact-sparks');
+  for (const clear of [
+    () => effects.update(0, true),
+    () => effects.setBloomSources(false),
+    () => effects.clear(),
+  ]) {
+    effects.setBloomSources(true);
+    const base = bursts[0].material.color.r;
+    effects.pulseGift(point, true);
+    assert.equal(pulse.visible, false);
+    effects.pulseGift(point, false);
+    assert.equal(pulse.visible, true);
+    assert.equal(pulse.position.x, point.x);
+    assert.equal(pulse.position.z, point.z);
+    effects.addComboAwards(4);
+    effects.emit({ point, speed: 17, target: 'ground' }, false, true);
+    effects.update(0.1, false);
+    assert.ok(pulse.material.opacity < 0.9 && pulse.scale.x > 0.48);
+    assert.ok(bursts.some(({ material }) => material.color.r > base));
+    clear();
+    assert.equal(pulse.visible, false);
+    assert.ok(bursts.every(({ material }) => material.color.r <= base));
+    effects.clear();
+  }
+  effects.pulseGift(point, false);
+  effects.update(0.22, false);
+  assert.equal(pulse.visible, false);
+});
