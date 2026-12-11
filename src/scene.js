@@ -9,6 +9,7 @@ import {
 } from './layout.js';
 import { createFraming } from './framing.js';
 import { createLauncherOrnaments } from './ornaments.js';
+import { addParticleSoftening } from './particle-softening.js';
 
 const { PI } = Math;
 const tau = 2 * PI;
@@ -355,17 +356,13 @@ function buildSnow(scene, texture) {
   const material = new THREE.PointsMaterial({
     color: 0xffffff, toneMapped: false, size: 0.15, map: texture, opacity: 0.92, transparent: true, depthWrite: false,
   });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = `attribute float snowSizeScale;\n${shader.vertexShader.replace(
-      'gl_PointSize = size;',
-      'gl_PointSize = size * snowSizeScale;',
-    )}`;
-  };
+  const softening = addParticleSoftening(material, 'snowSizeScale', 24, 42);
   const snow = new THREE.Points(geometry, material);
+  snow.name = 'snowfall';
   snow.frustumCulled = false;
   scene.add(snow);
 
-  return function updateSnow(elapsed) {
+  function updateSnow(elapsed) {
     for (let index = 0; index < positions.length; index += 3) {
       positions[index] += elapsed * (0.20 + (index % 7) * 0.035);
       if (positions[index] > 13) positions[index] -= 26;
@@ -373,7 +370,9 @@ function buildSnow(scene, texture) {
       if (positions[index + 1] < groundY) positions[index + 1] += 10;
     }
     attribute.needsUpdate = true;
-  };
+  }
+
+  return { updateSnow, softening };
 }
 
 export function createScene() {
@@ -409,7 +408,7 @@ export function createScene() {
   scene.add(templates);
   const frameCamera = createFraming([tree, groupOfPresents, slingshot, templates]);
   const extraDecorations = buildExtraDecorations();
-  const updateSnow = buildSnow(scene, texture);
+  const { updateSnow, softening: snowSoftening } = buildSnow(scene, texture);
   const impactEffects = createImpactEffects(scene, camera, sparkleTexture);
   const giftEffects = createGiftEffects(scene, [...gifts, ...extraGifts], wraps, box, sphere, gold);
 
@@ -420,6 +419,10 @@ export function createScene() {
       frameCamera(camera, aspect);
     },
     updateSnow,
+    setParticleSoftening(enabled) {
+      snowSoftening.value = enabled ? 0.62 : 0;
+      impactEffects.setParticleSoftening(enabled);
+    },
     setComposerLighting(enabled) {
       // The composer maps the whole HDR frame, including the clear color and fog.
       // Match the direct sky swatch after ACES and give the tree room to read through the fog.

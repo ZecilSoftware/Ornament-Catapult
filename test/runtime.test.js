@@ -368,7 +368,8 @@ const renderProbe = {
       import '/ornament-projectile-probe.js';
       import { Color, PerspectiveCamera, Scene, Vector3 } from 'three';
       import { projectileRadius, slingshot, treeZ } from '/src/layout.js';
-      export { BloomEffect } from 'postprocessing';
+      export { BloomEffect, NormalPass } from 'postprocessing';
+      export { Scene };
 
       window.ornamentHits = [];
       const reportedAttachments = new Set();
@@ -971,6 +972,144 @@ test('simultaneous score labels have room to read on desktop and phone', async (
       assert.equal(result.stationary, reducedMotion === 'reduce');
     }
   });
+});
+
+test('composer MSAA uses the active depth format and falls back when sample lists do not overlap', async () => {
+  await withBrowserPage(async (phone, url) => {
+    const desktop = await phone.context().browser().newPage({ viewport: { width: 1000, height: 800 } });
+    try {
+      await desktop.addInitScript(() => {
+        let callback;
+        window.requestAnimationFrame = (next) => { callback = next; };
+        window.depthSamplesRequested = [];
+        window.advanceFrame = () => callback(0);
+        const context = WebGL2RenderingContext.prototype;
+        const getSamples = context.getInternalformatParameter;
+        context.getInternalformatParameter = function (target, format, pname) {
+          if (target === this.RENDERBUFFER && pname === this.SAMPLES) {
+            if (format === this.RGBA16F) {
+              return new Int32Array(location.search === '?disjoint-msaa' ? [2] : [4, 2]);
+            }
+            if (format === this.DEPTH_COMPONENT24) return new Int32Array([2]);
+            if (format === this.DEPTH_COMPONENT32F) return new Int32Array([4]);
+          }
+          return getSamples.call(this, target, format, pname);
+        };
+        const allocate = context.renderbufferStorageMultisample;
+        context.renderbufferStorageMultisample = function (target, samples, format, width, height) {
+          if ([this.RGBA16F, this.DEPTH_COMPONENT24, this.DEPTH_COMPONENT32F].includes(format)) {
+            window.depthSamplesRequested.push([format, samples]);
+          }
+          return allocate.call(this, target, samples, format, width, height);
+        };
+      });
+      const read = () => desktop.evaluate(() => {
+        window.depthSamplesRequested.length = 0;
+        window.advanceFrame();
+        const gl = document.querySelector('canvas').getContext('webgl2');
+        const requested = new Map(window.depthSamplesRequested);
+        return {
+          color: requested.get(gl.RGBA16F),
+          depth24: requested.get(gl.DEPTH_COMPONENT24),
+          depth32: requested.get(gl.DEPTH_COMPONENT32F),
+          error: gl.getError(),
+        };
+      });
+      await desktop.goto(url, { waitUntil: 'domcontentloaded' });
+      assert.deepEqual(await read(), { color: 4, depth24: undefined, depth32: 4, error: 0 });
+      await desktop.emulateMedia({ reducedMotion: 'reduce' });
+      assert.deepEqual(await read(), { color: 2, depth24: 2, depth32: undefined, error: 0 });
+      await desktop.emulateMedia({ reducedMotion: 'no-preference' });
+      await desktop.goto(new URL('?disjoint-msaa', url).href, { waitUntil: 'domcontentloaded' });
+      assert.deepEqual(await read(), { color: undefined, depth24: undefined, depth32: undefined, error: 0 });
+    } finally {
+      await desktop.close();
+    }
+  });
+});
+
+test('particle softening follows FX and desktop occlusion stays within its texture budget', async () => {
+  await withBrowserPage(async (phone, url) => {
+    const desktop = await phone.context().browser().newPage({ viewport: { width: 1000, height: 800 } });
+    async function init(page, withoutHdr = false) {
+      await page.goto(new URL(withoutHdr ? '?reduced-hdr' : '/', url).href, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(async () => {
+        const { NormalPass, Scene } = await import('/ornament-render-probe.js');
+        let normalSize = null;
+        let snowStrength;
+        const renderNormal = NormalPass.prototype.render;
+        NormalPass.prototype.render = function (...args) {
+          normalSize = [this.resolution.width, this.resolution.height];
+          return renderNormal.apply(this, args);
+        };
+        const beforeRender = Scene.prototype.onBeforeRender;
+        Scene.prototype.onBeforeRender = function (renderer, scene, camera) {
+          const snow = scene.getObjectByName('snowfall');
+          if (snow && !snowStrength) {
+            const compile = snow.material.onBeforeCompile;
+            snow.material.onBeforeCompile = (shader) => {
+              compile(shader);
+              snowStrength = shader.uniforms.particleSoftening;
+            };
+          }
+          beforeRender(renderer, scene, camera);
+        };
+        window.readEffects = () => {
+          normalSize = null;
+          window.advanceFrame();
+          const gl = document.querySelector('canvas').getContext('webgl2');
+          return { normalSize, snow: snowStrength?.value, glError: gl.getError() };
+        };
+      });
+    }
+    for (const page of [desktop, phone]) {
+      await page.addInitScript(() => {
+        let callback;
+        window.requestAnimationFrame = (next) => { callback = next; };
+        let now = 0;
+        window.advanceFrame = (elapsed = 0) => callback(now += elapsed);
+        if (location.search === '?reduced-hdr') {
+          const getExtension = WebGL2RenderingContext.prototype.getExtension;
+          WebGL2RenderingContext.prototype.getExtension = function (name) {
+            return name === 'EXT_color_buffer_float' ? null : getExtension.call(this, name);
+          };
+        }
+      });
+    }
+    const read = (page) => page.evaluate(() => window.readEffects());
+    try {
+      await init(desktop);
+      const ready = await read(desktop);
+      assert.equal(ready.glError, 0);
+      assert.equal(ready.snow, 0.62);
+      assert.equal(Math.max(...ready.normalSize), 256);
+      await desktop.evaluate(() => document.querySelector('#reset').click());
+      assert.deepEqual(await read(desktop), ready);
+
+      await desktop.emulateMedia({ reducedMotion: 'reduce' });
+      assert.deepEqual(await read(desktop), { normalSize: null, snow: 0, glError: 0 });
+      await desktop.emulateMedia({ reducedMotion: 'no-preference' });
+      assert.deepEqual(await read(desktop), ready);
+      await desktop.evaluate(() => {
+        for (let frame = 0; frame < 28; frame += 1) window.advanceFrame(60);
+      });
+      assert.deepEqual(await read(desktop), { normalSize: null, snow: 0.62, glError: 0 });
+      await desktop.evaluate(() => document.querySelector('#effects').click());
+      assert.deepEqual(await read(desktop), { normalSize: null, snow: 0, glError: 0 });
+      await desktop.evaluate(() => document.querySelector('#effects').click());
+      assert.deepEqual(await read(desktop), ready);
+
+      await init(desktop, true);
+      assert.deepEqual(await read(desktop), { normalSize: null, snow: 0, glError: 0 });
+      for (const viewport of [{ width: 1000, height: 800 }, { width: 320, height: 640 }, { width: 320, height: 200 }]) {
+        await phone.setViewportSize(viewport);
+        await init(phone);
+        assert.deepEqual(await read(phone), { normalSize: null, snow: 0.62, glError: 0 });
+      }
+    } finally {
+      await desktop.close();
+    }
+  }, [renderProbe]);
 });
 
 test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {

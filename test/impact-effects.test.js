@@ -20,9 +20,29 @@ test('tree and landing bursts mix quarter-sized and full-sized sparkles at both 
     assert.equal(Math.max(...sizeScales) * burst.material.size, expectedSize);
     assert.ok(new Set(sizeScales).size > 2);
   }
-  const shader = { vertexShader: ShaderLib.points.vertexShader };
+  const shader = { uniforms: {}, vertexShader: ShaderLib.points.vertexShader, fragmentShader: ShaderLib.points.fragmentShader };
   scene.children[0].material.onBeforeCompile(shader);
   assert.match(shader.vertexShader, /gl_PointSize = size \* sparkSizeScale;/);
+});
+
+test('distance softening spares the foreground landing bursts and clears when disabled', () => {
+  const scene = new Scene();
+  const effects = createImpactEffects(scene, new PerspectiveCamera(), new Texture());
+  const bursts = scene.getObjectsByProperty('name', 'impact-sparks');
+  const strengths = bursts.slice(0, 2).map(({ material }) => {
+    const shader = { uniforms: {}, vertexShader: ShaderLib.points.vertexShader, fragmentShader: ShaderLib.points.fragmentShader };
+    material.onBeforeCompile(shader);
+    assert.match(shader.vertexShader, /smoothstep\(26\.0, 52\.0, -mvPosition\.z\)/);
+    assert.match(shader.fragmentShader, /diffuseColor\.a \*= 1\.0 - vParticleSoftening/);
+    return shader.uniforms.particleSoftening;
+  });
+  effects.setParticleSoftening(true);
+  const impact = { point: { x: 0, y: 0, z: -10 }, speed: 17 };
+  effects.emit({ ...impact, target: 'tree' }, false);
+  effects.emit({ ...impact, target: 'ground' }, false);
+  assert.deepEqual(strengths.map(({ value }) => value), [0.24, 0]);
+  effects.setParticleSoftening(false);
+  assert.deepEqual(strengths.map(({ value }) => value), [0, 0]);
 });
 
 test('sparkles spread 40% wider horizontally and reuse twelve capped burst slots', () => {

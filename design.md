@@ -94,7 +94,11 @@ A small, warm halo follows the tree bulbs and brightest impact sparkles. The sno
 
 During a chain reaction, fresh detachments and scoring collisions build a slightly brighter halo around the affected impact sparks. The boost fades between reactions, and the tree bulbs keep their steady glow. Gifts that burst open get a small warm pulse at the contact so the wrapping and toy reveal have their own cue. Both accents stay local, leaving the sight and flying score readable when the player aims again immediately.
 
+With FX on, flakes close to the camera are less opaque and a little smaller. Nearby sparks soften more gently, while snow-contact bursts stay readable in front of the props. Wide desktop playfields with a mouse or trackpad also get faint contact shading where gifts, toys, and tree tiers meet nearby surfaces. The composer drops this shading if frame rate stays below 45 fps. Phones and other touch layouts keep the lighter rendering path. The existing painted shadows still give props their primary grounding, and open snow stays bright.
+
 Use **FX** to turn the enhanced effects on or off during play. The switch starts on when the browser supports the HDR buffer. Aiming, physics, scoring, and basic impact feedback are available in either mode. Reduced motion suppresses the combo glow and gift pulse. Turning FX off or using **Reset** clears active accents and any pending gold shower. **Reset** keeps the current FX setting.
+
+Reduced motion and FX off also remove the extra softening and contact shading. On Reset, the ambient effects render the restored scene and the previous round's sparks disappear.
 
 ## ZEC-344 gameplay sound
 
