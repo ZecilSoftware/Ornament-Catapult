@@ -283,7 +283,8 @@ button {
   padding-inline: 0.65rem;
 }
 
-#effects[aria-pressed="true"] {
+#effects[aria-pressed="true"],
+#sound[aria-pressed="true"] {
   border-color: #ffe08a;
   color: #ffe08a;
 }

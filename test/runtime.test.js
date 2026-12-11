@@ -40,6 +40,153 @@ async function touchInput(page) {
   return (type, touchPoints = []) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
 }
 
+test('first mouse and touch releases play the snap, hits play on contact, and reset stops the cues', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      const AudioContext = window.AudioContext;
+      window.audioCalls = [];
+      const track = (node, cue) => {
+        const start = node.start.bind(node);
+        const stop = node.stop.bind(node);
+        node.start = (time) => {
+          window.audioCalls.push(cue);
+          start(time);
+        };
+        node.stop = (...args) => {
+          if (args.length === 0) window.audioCalls.push('cut');
+          stop(...args);
+        };
+        return node;
+      };
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.audioCalls.push('context');
+        }
+        createBufferSource() { return track(super.createBufferSource(), 'snap'); }
+        createOscillator() { return track(super.createOscillator(), 'tone'); }
+      };
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+
+    for (const phone of [false, true]) {
+      await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1000, height: 800 });
+      await page.goto(url);
+      const grab = await page.evaluate(async () => {
+        const fx = document.querySelector('#effects');
+        if (fx.getAttribute('aria-pressed') === 'true') fx.click();
+        await import('/ornament-render-probe.js');
+        window.advanceFrame();
+        const { x, y } = window.ornamentFrame.readyPoint;
+        return { x: Math.round(x), y: Math.round(y) };
+      });
+      const calls = () => page.evaluate(() => window.audioCalls);
+      assert.deepEqual(await calls(), []);
+
+      const touch = await touchInput(page);
+      if (phone) {
+        await touch('touchStart', [grab]);
+      } else {
+        await page.mouse.move(grab.x, grab.y);
+        await page.mouse.down();
+      }
+      await advanceCharge(page, 1000);
+      assert.deepEqual(await calls(), phone ? [] : ['context']);
+      if (phone) await touch('touchEnd');
+      else await page.mouse.up();
+      await page.waitForFunction(() => window.audioCalls.includes('snap'), undefined, { polling: 10 });
+      assert.deepEqual(await calls(), ['context', 'snap', 'tone']);
+
+      const atContact = await page.evaluate(() => {
+        for (let count = 0; count < 120 && window.ornamentHits.length === 0; count += 1) {
+          window.advanceFrame();
+        }
+        const result = [window.ornamentHits.length, ...window.audioCalls];
+        document.querySelector('#reset').click();
+        window.advanceFrame();
+        return result;
+      });
+      assert.deepEqual(atContact, [1, 'context', 'snap', 'tone', 'tone', 'tone']);
+      const afterReset = await calls();
+      assert.ok(afterReset.includes('cut'));
+      assert.ok(afterReset.slice(5).every((call) => call === 'cut'));
+
+      await page.locator('#game-menu-toggle').evaluate((button) => button.click());
+      const sound = page.getByRole('button', { name: 'Sound', exact: true });
+      await sound.evaluate((button) => button.click());
+      assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+      const mutedStatus = await page.evaluate(() => {
+        document.querySelector('#launch').click();
+        for (let count = 0; count < 120 && window.ornamentHits.length < 2; count += 1) {
+          window.advanceFrame();
+        }
+        return document.querySelector('#round-status').textContent;
+      });
+      assert.equal(mutedStatus, 'Tree hit');
+      assert.deepEqual(await calls(), afterReset);
+    }
+  }, [renderProbe]);
+});
+
+test('the game still launches when Web Audio is unavailable', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      window.AudioContext = undefined;
+      window.webkitAudioContext = undefined;
+    });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Game menu' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Test launch' }).click();
+    await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
+  });
+});
+
+test('rapid secondary contacts share a cooldown without swallowing the main impact', async () => {
+  await withBrowserPage(async (page, url) => {
+    const testUrl = new URL('sound-test', url).href;
+    await page.route(testUrl, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><button>Enable audio</button>',
+    }));
+    await page.goto(testUrl);
+    await page.evaluate(async () => {
+      const AudioContext = window.AudioContext;
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.audioContext = this;
+        }
+        createOscillator() {
+          window.tones += 1;
+          return super.createOscillator();
+        }
+      };
+      const { createSoundEffects } = await import('/src/sound-effects.js');
+      window.sound = createSoundEffects();
+      window.tones = 0;
+      document.querySelector('button').addEventListener('click', window.sound.unlock);
+    });
+    await page.getByRole('button').click();
+    await page.waitForFunction(() => window.audioContext?.state === 'running');
+    const tones = await page.evaluate(() => {
+      const bounce = { source: 'ornament', target: 'ground', speed: 5 };
+      const tree = { source: 'projectile', target: 'tree', speed: 22 };
+      for (let count = 0; count < 10; count += 1) window.sound.impact(bounce);
+      window.sound.impact(tree);
+      window.sound.impact(tree);
+      window.sound.impact(bounce);
+      window.sound.dispose();
+      return window.tones;
+    });
+    assert.equal(tones, 3);
+  });
+});
+
 test('disposing from an impact subscriber leaves zero pending animation frames', async () => {
   await withBrowserPage(async (page, url) => {
     const testUrl = new URL('runtime-test', url).href;

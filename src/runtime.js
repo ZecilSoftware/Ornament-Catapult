@@ -6,6 +6,7 @@ import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
 import { createScoreFlights } from './score-flights.js';
+import { createSoundEffects } from './sound-effects.js';
 
 const launchVelocityMultiplier = 4.5;
 const testLaunchSpeed = 60;
@@ -41,6 +42,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget);
+  const sound = createSoundEffects();
   const impactHandlers = new Set();
   const landedShots = new Map();
   const landedToys = new Map();
@@ -157,6 +159,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
   function dispatchImpacts(activeRound, impacts) {
     for (const impact of impacts) {
       if (round !== activeRound) return;
+      sound.impact(impact);
       impactEffects.emit(impact, reduceMotion.matches);
       for (const handler of impactHandlers) {
         if (round !== activeRound) return;
@@ -198,6 +201,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
 
   function reset() {
     if (disposed) return;
+    sound.reset();
     aim.clear();
     impactEffects.clear();
     giftEffects.clear();
@@ -230,6 +234,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
     const shot = round.launch(scaledVelocity, position);
     projectile.position.copy(shot.body.position);
     activeShots.set(shot, { model: projectile, age: 0 });
+    sound.launch();
     setState('in-flight');
     return true;
   }
@@ -247,9 +252,14 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       syncProps();
 
       const impacts = [];
+      let groundImpactSpeed = 0;
       let result;
       for (const [shot, flight] of activeShots) {
         const { model } = flight;
+        if (shot.grounded && !flight.grounded) {
+          flight.grounded = true;
+          groundImpactSpeed = Math.max(groundImpactSpeed, shot.groundImpactSpeed);
+        }
         if (shot.impact) {
           if (shot.attachment) {
             const part = branches[shot.impact.branchIndex] ?? tree;
@@ -303,6 +313,9 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       }
       impacts.push(...secondaryImpacts);
       dispatchImpacts(activeRound, impacts);
+      if (round === activeRound && groundImpactSpeed > 0) {
+        sound.impact({ source: 'projectile', target: 'ground', speed: groundImpactSpeed });
+      }
     }
 
     if (disposed) return;
@@ -326,6 +339,10 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
 
   return {
     supportsEnhancedEffects,
+    supportsSound: sound.supported,
+    get soundEnabled() { return sound.enabled; },
+    setSoundEnabled: sound.setEnabled,
+    unlockSound: sound.unlock,
     get enhancedEffects() { return Boolean(bloom); },
     setEnhancedEffects,
     launch({ velocity }) {
@@ -347,6 +364,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChan
       observer.disconnect();
       aim.dispose();
       aimSight.dispose();
+      sound.dispose();
       scoreFlights?.dispose();
       impactHandlers.clear();
       landedShots.clear();

@@ -195,7 +195,7 @@ export function createRoundPhysics() {
       collisionFilterGroup: projectileGroup,
       collisionFilterMask: treeGroup | propGroup | groundGroup,
     });
-    const shot = { body: projectile, grounded: false, impact: null, attachment: null };
+    const shot = { body: projectile, grounded: false, groundImpactSpeed: 0, impact: null, attachment: null };
     projectile.addEventListener('collide', ({ body, contact }) => {
       if (shot.impact) {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
@@ -237,6 +237,7 @@ export function createRoundPhysics() {
       }
       if (pendingHits.has(shot) && !attachedShot) return;
       if (body === ground) {
+        if (!shot.grounded) shot.groundImpactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
         shot.grounded = true;
         return;
       }

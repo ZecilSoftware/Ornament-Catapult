@@ -14,7 +14,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** stays at the lower right. The upper-left hamburger button opens the **Game menu** with **Reset** and **FX**. In short, narrow windows such as 320 × 200, the score uses a compact layout and the **Test launch** label wraps to keep the ornament grab area clear. Both corners remain reachable without scrolling. Reset and FX sit side by side in these views so the open menu leaves the ornament grab area clear at 280 × 200.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** stays at the lower right. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, and **Sound**. In short, narrow windows such as 320 × 200, the score uses a compact layout and the **Test launch** label wraps to keep the ornament grab area clear. Both corners remain reachable without scrolling. The menu buttons sit side by side in these views so the open menu leaves the ornament grab area clear at 280 × 200.
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
@@ -80,7 +80,7 @@ The first tree hit earns 10,000 points. Each ornament knocked loose, including o
 
 Each award puts a gold number near the contact or release point. The overlay separates crowded numbers vertically as they appear and fly toward the score. Numbers disappear as they add their value to the total. Awards from the same frame have slightly staggered arrivals so the preset's opening hit and falling baubles each get a visible beat. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset and FX. Escape closes the menu and returns focus to its trigger when focus was inside. Reset also closes the menu. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX, and Sound. Escape closes the menu and returns focus to its trigger when focus was inside. Reset also closes the menu. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
@@ -93,6 +93,12 @@ With reduced motion enabled, the sparks still mark the collisions and the camera
 A small, warm halo follows the tree bulbs and brightest impact sparkles. The snow, slingshot edges, and pink aim guide stay clear. A tree hit that knocks at least three ornaments loose within 350 ms sends up a short gold shower from the impact point. Its sparkles briefly grow as the shower spreads and fades. **Test launch** demonstrates the effect in a fresh round. With reduced motion enabled, the soft halo remains and the gold shower is skipped.
 
 Use **FX** to turn the enhanced effects on or off during play. The switch starts on when the browser supports the HDR buffer. Aiming, physics, scoring, and basic impact feedback are available in either mode. Turning FX off clears any active or pending gold shower. **Reset** also clears the shower and keeps the current FX setting.
+
+## ZEC-344 gameplay sound
+
+A charged release or **Test launch** plays a short slingshot snap. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
+
+The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any sound from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
 
 ## ZEC-359 gift bursts
 
