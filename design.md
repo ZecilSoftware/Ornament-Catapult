@@ -16,11 +16,11 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. **Test launch** and **Reset** sit over the lower-right corner of the scene. In short, narrow windows such as 320 × 200, the buttons stack at the lower left and the score uses a compact layout to keep the slingshot and tree visible. Both actions are available without scrolling.
 
-During a pull, the Draw percentage appears on the left. On narrow portrait screens such as 320 × 640, it sits below the score so both remain readable. Round status is announced to screen readers, and a WebGL startup failure displays a visible message. The game title appears in the browser tab.
+While charging, a fixed HUD readout on the left shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. Round status is announced to screen readers, and a WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
 ## Playable slice
 
-1. Grab the loaded ornament with a mouse or touch gesture. Pull away from the spot you want to aim toward. The shot starts in the opposite direction on screen. Pull farther for more power. The ornament and bands follow the pull. Release to fire. Cancellation returns to Ready, and releasing outside the canvas completes an active pull.
+1. Hold the loaded ornament with a mouse or finger to charge. Drag left or right to steer, and drag up or down to raise or lower the shot. Release to fire. The shot starts level down the lane when the pointer stays still, and releasing outside the canvas still fires a charged shot. Escape or a second touch cancels the aim.
 2. Hit the tree anywhere. Upper, lower, and side hits should move branches or decorations. A reproducible shot should knock a decoration loose and cause a secondary collision.
 3. Show impact particles, brief camera feedback, and a chaos score. Reset restores the scene and score for another try.
 
@@ -30,27 +30,27 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 ## ZEC-339 drag controls
 
-Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 5.1 world units from its ready position. The Draw readout shows how much of that range you are using. The gesture has more travel on larger playfields. If the edge is closer in the direction you pull, the shorter gesture still reaches 100% Draw.
+Mouse and touch use the same grab region around the loaded ornament. Each grab starts level down the center of the lane. Horizontal drag turns the shot left or right. Vertical drag controls pitch above or below level. The time held sets power. While charging, the ornament and both bands stretch up to 5.1 world units straight back along the lane at launcher height.
 
-To retest on desktop and phone, follow the line from the tree’s star through the loaded ornament. Grab the ornament and pull away from the star along that line to about 16% Draw, then release. Reset and try about 21% Draw to hit higher along the same aim. Full draw can hit the upper tree along that line. On a 320 × 200 touch screen, about 20% Draw also hits along this line. Change the pull angle to steer left or right. Gravity curves the shot as it travels. Test launch fires its preset shot.
+The charge rises to 100% in one second and stays there while the player finishes aiming. To hit the lower tree at full power, hold the ornament still until Draw reaches 100%, then release. Use a shorter hold for a gentler shot along the same heading, or steer while holding at 100% to hit higher or aim wide.
 
-Release anywhere on or off the playfield to fire the loaded ornament from its pulled position. The bands snap back immediately. A tap or short pull leaves the ornament loaded. Losing focus or resizing the playfield during a pull cancels it and restores the ready pose, as does a browser-cancelled gesture.
+Release on or off the playfield to fire from the charged position. A tap shorter than 120 ms leaves the ornament loaded. Press Escape or put down a second finger to cancel even at full charge. Losing focus, resizing the playfield during a hold, or a browser-cancelled gesture also restores the loaded pose.
 
 ## ZEC-346 launcher ornaments
 
 The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. Each design uses the same shot physics so a familiar pull behaves consistently.
 
-Grab the loaded ornament and pull it back. The ornament moves toward the foreground and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
+Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
 
 Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** fires at 60 world units per second, equivalent to two-thirds draw.
 
 ## Laser sight
 
-Pull far enough to fire and a thin pink laser sight traces the ornament’s expected arc. Change the pull angle or strength to move where the guide ends. It follows the predicted path through the air to the first contact and clears as soon as you release, cancel, or Reset. The guide stays steady and dims with reduced motion. Its width stays readable on narrow touch screens.
+A small gold marker shows the selected heading from the moment the player holds the ornament. Once the charge can fire, the pink laser sight traces the expected arc and marks its endpoint. Power moves the arc and endpoint as the bands stretch and launch speed rises. Dragging steers both guides. The preview uses the same launch position and velocity as release and ends at the first predicted contact or after two seconds. It clears on release, cancellation, or Reset. The pink arc dims with reduced motion and stays readable on narrow touch screens.
 
 ## ZEC-352 automatic reload
 
-The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another drag or preset shot immediately. The status shows Tree hit or Missed until the next launch. Shots that escape the playfield or time out also count as misses and reload.
+The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. The status shows Tree hit or Missed until the next launch. Shots that escape the playfield or time out also count as misses and reload.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -78,7 +78,7 @@ To reproduce the preset reaction, click **Test launch**. The shot sticks to the 
 
 The first tree hit earns 10,000 points. Each ornament knocked loose, including one from an earlier shot, adds 5,000, and each distinct pair of objects in a meaningful secondary collision adds 1,000. The preset scores 35,000 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40,000 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
-Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
 
 ## ZEC-341 impact feedback
 
@@ -98,6 +98,6 @@ A moving launcher shot that hits a wrapped gift hard enough makes the lid, wrapp
 
 The toy tumbles out in a direction based on the shot's approach and the face it hits, with a small random variation. It lands upright in the snow near the tree, about a second later, and stays there until **Reset**. Reset restores the gifts and clears their toys, scraps, and sparks. Hitting a gift preserves the existing tree-hit and reload rules for the launched ornament.
 
-To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and pull about 6 CSS pixels right and 30 down to roughly 13% Draw. Release to hit the leftmost gift. Reset and take the same shot again to draw another toy.
+To reproduce a direct gift hit at a 1000 × 800 browser viewport, grab the center of the loaded ornament and steer about 30 CSS pixels left, and hold to roughly 25% Draw. Release to hit the leftmost gift. Reset and take the same shot again to draw another toy.
 
 A gift burst still shows regular impact feedback. When a tree hit qualifies for the gold shower in the same frame, the shower starts at the tree hit.
