@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGiftEffects } from './gift-effects.js';
 import { createImpactEffects } from './impact-effects.js';
 import {
@@ -196,16 +197,25 @@ function buildPresents(scene, gold, box) {
     model.name = `present-${index}`;
     model.rotation.y = angle;
     const gift = group(model, { y: -height / 2 });
-    mesh(gift, box, wraps[wrap], 0, height / 2, 0).scale.set(size, height, size * 0.84);
-    mesh(gift, box, wraps[wrap], 0, height, 0).scale.set(size * 1.05, 0.08, size * 0.9);
-    mesh(gift, box, gold, 0, height / 2 + 0.024, 0).scale.set(0.15 * size, height + 0.056, size * 0.91);
-    mesh(gift, box, gold, 0, height / 2 + 0.024, 0).scale.set(size * 1.06, height + 0.057, 0.15 * size);
+    // Keep each gift independently movable with one draw call per material.
+    const paper = [
+      box.clone().scale(size, height, size * 0.84).translate(0, height / 2, 0),
+      box.clone().scale(size * 1.05, 0.08, size * 0.9).translate(0, height, 0),
+    ];
+    const ribbonY = height / 2 + 0.024;
+    const ribbon = [
+      box.clone().scale(0.15 * size, height + 0.056, size * 0.91).translate(0, ribbonY, 0),
+      box.clone().scale(size * 1.06, height + 0.057, 0.15 * size).translate(0, ribbonY, 0),
+    ];
     for (const side of [-1, 1]) {
-      const loop = mesh(gift, bow, gold, side * 0.10 * size, height + 0.14 * size + 0.04, 0);
-      loop.scale.set(size * 1.2, size * 0.68, size);
-      loop.rotation.z = side * 0.42;
+      ribbon.push(bow.clone().scale(size * 1.2, size * 0.68, size)
+        .rotateZ(side * 0.42).translate(side * 0.10 * size, height + 0.14 * size + 0.04, 0));
     }
+    mesh(gift, mergeGeometries(paper), wraps[wrap]);
+    mesh(gift, mergeGeometries(ribbon), gold);
+    for (const geometry of [...paper, ...ribbon]) geometry.dispose();
   }
+  bow.dispose();
   return { groupOfPresents, wraps };
 }
 

@@ -808,6 +808,73 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
   }
 });
 
+test('fresh rounds have a direct mouse shot to each of the 18 gifts and the trunk', async () => {
+  // Hold time in milliseconds, then horizontal and vertical CSS-pixel offsets.
+  // Inner boxes use shots that clear the front row or pass through its gaps.
+  const giftShots = [
+    [290, -35, 17], [290, -17, 24], [290, 35, 20], [290, 55, 8], [170, 64, -60],
+    [290, -68, 13], [210, 7, -11], [290, 23, 15], [820, 77, 41], [490, -81, 36],
+    [290, 73, 2], [290, -50, 27], [290, 53, 26], [290, 76, 21], [290, -2, 30],
+    [290, -26, 31], [290, 93, 18], [230, -75, -28],
+  ];
+  const trunkShot = [740, 6, 38];
+  assert.equal(giftShots.length, presents.length);
+
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    const fixture = new URL('gift-shot-test', url).href;
+    await page.route(fixture, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><link rel="stylesheet" href="/src/style.css">
+        <div id="viewport" style="width: 958px; height: 774px"></div>`,
+    }));
+    await page.goto(fixture);
+    await page.evaluate(async () => {
+      const { createRuntime } = await import('/src/runtime.js');
+      // Render at a lower resolution while keeping the normal CSS-pixel input and camera aspect.
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      let nextFrame;
+      let frame = 0;
+      window.requestAnimationFrame = (callback) => { nextFrame = callback; };
+      const runtime = createRuntime({ viewport: document.querySelector('#viewport'), onRoundState() {} });
+      if (!runtime) throw new Error('The gift shot test requires WebGL 2');
+      runtime.setEnhancedEffects(false);
+      let firstImpact;
+      runtime.onImpact((impact) => { firstImpact ??= impact; });
+      window.resetGiftRound = () => {
+        firstImpact = undefined;
+        runtime.reset();
+        nextFrame(frame++ * 1000 / 60);
+      };
+      window.firstGiftShotImpact = () => {
+        for (let step = 0; step < 90 && !firstImpact; step += 1) nextFrame(frame++ * 1000 / 60);
+        return firstImpact;
+      };
+    });
+
+    for (const [index, [hold, dx, dy]] of [...giftShots, trunkShot].entries()) {
+      await page.evaluate(() => window.resetGiftRound());
+      const grab = await page.locator('.ornament-grab-target').boundingBox();
+      const x = Math.round(grab.x + grab.width / 2);
+      const y = Math.round(grab.y + grab.height / 2);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy);
+      await advanceCharge(page, hold);
+      await page.mouse.up();
+
+      const impact = await page.evaluate(() => window.firstGiftShotImpact());
+      if (index < giftShots.length) {
+        assert.equal(impact?.target, 'present', `First hit for gift ${index}`);
+        assert.equal(impact.targetIndex, index, `First hit for gift ${index}`);
+      } else {
+        assert.equal(impact?.target, 'tree');
+        assert.equal(impact.branchIndex, null);
+      }
+    }
+  });
+});
+
 test('a mouse-fired ornament bursts a gift, lands its toy near the tree, and resets', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);

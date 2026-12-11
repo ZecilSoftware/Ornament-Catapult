@@ -5,11 +5,11 @@ import { decorations, launchForward, launchOrigin, maxPull, testVelocity, treeZ 
 import { createRoundPhysics } from '../src/physics.js';
 import { createScene } from '../src/scene.js';
 
-test('the tree and loaded slingshot fit desktop and touch playfields even after launch', () => {
+test('the tree, gifts, and loaded slingshot fit desktop and touch playfields even after launch', () => {
   const playfield = createScene();
-  const { tree, slingshot, templates, camera } = playfield;
+  const { tree, slingshot, templates, gifts, camera } = playfield;
   const readyVertices = [];
-  for (const subject of [tree, slingshot, templates]) {
+  for (const subject of [tree, slingshot, templates, ...gifts]) {
     subject.updateWorldMatrix(true, true);
     subject.traverse((object) => {
       if (!object.isMesh) return;
