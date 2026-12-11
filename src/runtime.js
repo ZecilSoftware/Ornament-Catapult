@@ -5,6 +5,7 @@ import { createBloom } from './bloom.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics } from './physics.js';
 import { createScene } from './scene.js';
+import { createScoreFlights } from './score-flights.js';
 
 const launchVelocityMultiplier = 4.5;
 const testLaunchSpeed = 60;
@@ -23,7 +24,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
   };
 }
 
-export function createRuntime({ viewport, onRoundState, onScoreChange = () => {} }) {
+export function createRuntime({ viewport, onRoundState, scoreTarget, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
   if (!context) return null;
@@ -39,6 +40,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget);
   const impactHandlers = new Set();
   const landedShots = new Map();
   const landedToys = new Map();
@@ -169,14 +171,19 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     onScoreChange(score);
   }
 
-  function scoreReaction(secondaryImpacts) {
-    for (const { source, sourceIndex, target, targetIndex } of secondaryImpacts) {
+  function scoreReaction(firstImpact, secondaryImpacts) {
+    const awards = [];
+    if (firstImpact) awards.push({ points: firstTreeHitPoints, point: firstImpact.point });
+    const detachments = round.drainDetachments();
+    for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point });
+    for (const { source, sourceIndex, target, targetIndex, point } of secondaryImpacts) {
       // Either body can report the same collision. Score the pair once per round.
       const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
+      if (scoredPairs.has(pair)) continue;
       scoredPairs.add(pair);
+      awards.push({ points: secondaryContactPoints, point });
     }
-    detachedCount = round.ornaments.filter(({ hanger }) => !hanger).length +
-      [...landedShots.keys()].filter(({ attachment }) => !attachment).length;
+    detachedCount += detachments.length;
     if (pendingCelebration) {
       if (reduceMotion.matches || reactionTime < reactionDuration - celebrationWindow) {
         pendingCelebration = undefined;
@@ -185,8 +192,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
         pendingCelebration = undefined;
       }
     }
-    setScore(firstTreeHitPoints + detachedOrnamentPoints * detachedCount
-      + secondaryContactPoints * scoredPairs.size);
+    if (scoreFlights) scoreFlights.add(awards);
+    else setScore(score + awards.reduce((total, { points }) => total + points, 0));
   }
 
   function reset() {
@@ -194,6 +201,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     aim.clear();
     impactEffects.clear();
     giftEffects.clear();
+    scoreFlights?.clear();
     projectile?.removeFromParent();
     for (const { model } of activeShots.values()) model.removeFromParent();
     for (const model of landedShots.values()) model.removeFromParent();
@@ -233,6 +241,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     giftEffects.update(elapsed, landToy);
     if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0 || round.hasMovingToys)) {
       const activeRound = round;
+      const hadTreeHit = activeRound.hasTreeHit;
       reactionTime -= elapsed;
       round.step(elapsed);
       syncProps();
@@ -290,7 +299,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
             pendingCelebration = { point: treeImpact.point, detachedBefore: detachedCount };
           }
         }
-        scoreReaction(secondaryImpacts);
+        scoreReaction(hadTreeHit ? undefined : round.firstTreeImpact, secondaryImpacts);
       }
       impacts.push(...secondaryImpacts);
       dispatchImpacts(activeRound, impacts);
@@ -303,6 +312,8 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
     const renderCamera = impactEffects.getCamera();
     if (bloom) bloom.render(renderCamera, elapsed);
     else renderer.render(scene, renderCamera);
+    if (scoreFlights) setScore(score + scoreFlights.update(elapsed, renderCamera, reduceMotion.matches));
+    if (disposed) return;
     frameId = requestAnimationFrame(frame);
   }
 
@@ -336,6 +347,7 @@ export function createRuntime({ viewport, onRoundState, onScoreChange = () => {}
       observer.disconnect();
       aim.dispose();
       aimSight.dispose();
+      scoreFlights?.dispose();
       impactHandlers.clear();
       landedShots.clear();
       landedToys.clear();

@@ -174,15 +174,16 @@ export function createRoundPhysics() {
   const toys = [];
 
   let accumulated = 0;
-  let treeHit = false;
+  let firstTreeImpact;
   const pendingHits = new Map();
   const pendingGiftBursts = new Map();
   let giftBursts = [];
-  const directHits = new Set();
+  const directHits = new Map();
   const attachedShots = new Map();
   const dislodgedBodies = new Set();
   let nextDecorationIndex = ornaments.length;
   let secondaryImpacts = [];
+  let detachments = [];
   const reportedPairs = new Set();
 
   function launch({ x, y, z }, position = launchOrigin) {
@@ -232,6 +233,7 @@ export function createRoundPhysics() {
         body.type = Body.DYNAMIC;
         dislodgedBodies.add(body);
         body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
+        detachments.push(contactPoint(body, contact));
       }
       if (pendingHits.has(shot) && !attachedShot) return;
       if (body === ground) {
@@ -243,13 +245,13 @@ export function createRoundPhysics() {
         (ornament?.hanger ? ornament.branch : branchIndices.get(body));
       if (!attachedShot && body !== tree && branchIndex === undefined) return;
       // Wake the scene before the first tree contact transfers its impulse.
-      if (!treeHit && pendingHits.size === 0) {
+      if (!firstTreeImpact && pendingHits.size === 0) {
         for (const reactionBody of reactionBodies) {
           if (reactionBody.world === world) reactionBody.wakeUp();
         }
       }
       const attachmentBody = branches[branchIndex] ?? tree;
-      directHits.add(body);
+      if (ornament?.hanger) directHits.set(body, contactPoint(body, contact));
       pendingHits.set(shot, {
         body,
         attachment: {
@@ -274,7 +276,7 @@ export function createRoundPhysics() {
   function recordSecondary(source, { body: target, contact }) {
     // A contact can have several equations and both props can receive the same event.
     const speed = contact.getImpactVelocityAlongNormal();
-    if (!treeHit || speed < minimumSecondarySpeed || !roles.has(target)) return;
+    if (!firstTreeImpact || speed < minimumSecondarySpeed || !roles.has(target)) return;
     const key = source.id < target.id ? `${source.id}:${target.id}` : `${target.id}:${source.id}`;
     if (reportedPairs.has(key)) return;
     reportedPairs.add(key);
@@ -341,7 +343,7 @@ export function createRoundPhysics() {
       giftBursts.push(burst);
     }
     pendingGiftBursts.clear();
-    if (pendingHits.size === 0 && !treeHit) return;
+    if (pendingHits.size === 0 && !firstTreeImpact) return;
 
     // Keep the released ornament in the clearing after a full-speed hit.
     for (const body of dislodgedBodies) {
@@ -357,6 +359,7 @@ export function createRoundPhysics() {
       if (tension < hangerBreakForce && !directHits.has(ornament.body)) continue;
       world.removeConstraint(hanger);
       ornament.hanger = null;
+      detachments.push(directHits.get(ornament.body) ?? ornament.body.position.clone());
     }
 
     for (const [shot, { body, impact, attachment }] of pendingHits) {
@@ -375,7 +378,7 @@ export function createRoundPhysics() {
       roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
       shot.attachment = attachment;
       shot.impact = impact;
-      treeHit = true;
+      firstTreeImpact ??= impact;
     }
     pendingHits.clear();
     directHits.clear();
@@ -394,7 +397,10 @@ export function createRoundPhysics() {
     ornaments,
     gifts,
     get hasTreeHit() {
-      return treeHit;
+      return Boolean(firstTreeImpact);
+    },
+    get firstTreeImpact() {
+      return firstTreeImpact;
     },
     get hasMovingToys() {
       return toys.some((body) => body.sleepState !== Body.SLEEPING);
@@ -423,6 +429,11 @@ export function createRoundPhysics() {
       const impacts = secondaryImpacts;
       secondaryImpacts = [];
       return impacts;
+    },
+    drainDetachments() {
+      const points = detachments;
+      detachments = [];
+      return points;
     },
     drainGiftBursts() {
       const bursts = giftBursts;

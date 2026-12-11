@@ -498,7 +498,16 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const status = document.querySelector('#round-status');
       const launch = document.querySelector('#launch');
       const reset = document.querySelector('#reset');
-      const score = () => document.querySelector('#chaos-score-value').textContent;
+      const scoreValue = document.querySelector('#chaos-score-value');
+      const score = () => scoreValue.textContent;
+      const fliers = () => [...document.querySelectorAll('.score-flights > span')];
+      const points = (label) => Number(label.textContent.replaceAll(',', ''));
+      const distanceToScore = (label) => {
+        const from = label.getBoundingClientRect();
+        const to = scoreValue.getBoundingClientRect();
+        return Math.hypot(from.x + from.width / 2 - to.x - to.width / 2,
+          from.y + from.height / 2 - to.y - to.height / 2);
+      };
       const advance = (frames) => {
         // Batch up to four fixed steps within the runtime's catch-up limit.
         for (let frame = 0; frame < frames; frame += 4) {
@@ -536,11 +545,32 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const hit = window.ornamentFrame;
       const hitStatus = status.textContent;
       const hitScore = score();
+      const hitFliers = fliers();
+      const launchAward = hitFliers[0];
+      const launchDistance = distanceToScore(launchAward);
       for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
       const swaying = window.ornamentFrame;
+      const scoreBeforeArrival = score();
 
-      for (let frame = 0; frame < 60; frame += 1) window.advanceFrame();
-      const afterCollision = window.ornamentFrame;
+      const chainAwards = [];
+      const arrivalMismatches = [];
+      let firstArrivalScore;
+      let lastFlightDistance;
+      let afterCollision;
+      let before = fliers();
+      for (let frame = 0; frame < 190; frame += 1) {
+        const beforeScore = Number(score());
+        window.advanceFrame();
+        const after = fliers();
+        if (after.includes(launchAward)) lastFlightDistance = distanceToScore(launchAward);
+        const delta = Number(score()) - beforeScore;
+        if (delta > 0) firstArrivalScore ??= score();
+        const arrived = before.filter((label) => !after.includes(label)).reduce((sum, label) => sum + points(label), 0);
+        if (delta !== arrived) arrivalMismatches.push({ frame, delta, arrived });
+        chainAwards.push(...after.filter((label) => !before.includes(label)).map(points));
+        before = after;
+        if (frame === 59) afterCollision = window.ornamentFrame;
+      }
       const chainScore = score();
       advance(90);
       const afterRepeatContacts = score();
@@ -556,6 +586,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         window.advanceFrame();
       }
       const secondHit = window.ornamentFrame;
+      const secondHitAward = fliers().map(points);
       const secondHitScoreDelta = Number(score()) - scoreBeforeSecondLaunch;
       advance(30);
       const afterSecondHit = window.ornamentFrame;
@@ -578,7 +609,9 @@ test('the preset scores its chain reaction and replays two complete rounds witho
 
       return { ready, hit, hitStatus, swaying, resetFrame, resetStatus,
         afterCollision, flightFrames, maxDecorationDrift, canRelaunch, secondHit, secondHitScoreDelta, afterSecondHit, replay,
-        flightStatus, flightScore, afterAbortedFlight, hitScore, chainScore, afterRepeatContacts,
+        flightStatus, flightScore, afterAbortedFlight, hitScore, hitAwards: hitFliers.map(points),
+        launchDistance, lastFlightDistance, scoreBeforeArrival, firstArrivalScore, chainAwards, arrivalMismatches,
+        chainScore, afterRepeatContacts, secondHitAward,
         settledScore, restingScore, resetScore, replayScore, finalScore: score(),
         finalStatus: status.textContent, finalPosition: window.ornamentFrame.worldPosition,
         bindings, finalBindings: window.controlBindings, launches: window.ornamentShots };
@@ -594,7 +627,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.secondHit.firedCount, 2);
     assert.equal(result.secondHit.looseFiredPositions.length, 1);
     assert.ok(result.afterSecondHit.looseFiredPositions[0][1] < result.secondHit.looseFiredPositions[0][1]);
-    assert.equal(result.secondHitScoreDelta, 5_000);
+    assert.deepEqual(result.secondHitAward, [5000]);
+    assert.equal(result.secondHitScoreDelta, 0);
     assert.equal(result.resetFrame.firedCount, 0);
     assert.notEqual(result.hit.attached.parentId, result.ready.parentId);
     assert.equal(result.hit.attached.parentName, 'tree-branch-2');
@@ -618,8 +652,12 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.match(result.afterAbortedFlight.status, /^Ready/);
     assert.equal(result.afterAbortedFlight.score, '000000');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
-    assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
-      ['035000', '038000', '040000']);
+    assert.deepEqual(result.hitAwards, [10_000, 5000, 5000, 5000, 5000, 5000]);
+    assert.deepEqual(result.chainAwards, [1000, 1000, 1000, 1000, 1000]);
+    assert.ok(result.launchDistance > 100 && result.lastFlightDistance < 25);
+    assert.deepEqual(result.arrivalMismatches, []);
+    assert.deepEqual([result.hitScore, result.scoreBeforeArrival, result.firstArrivalScore, result.chainScore,
+      result.settledScore], ['000000', '000000', '010000', '040000', '040000']);
     assert.equal(result.afterRepeatContacts, result.settledScore);
     assert.equal(result.restingScore, result.settledScore);
     assert.equal(result.resetScore, '000000');
@@ -711,13 +749,59 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     await page.getByRole('button', { name: 'Test launch' }).click();
     const result = await page.evaluate(() => {
       const status = document.querySelector('#round-status');
-      for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
+      for (let frame = 0; frame < 220; frame += 4) {
         window.advanceFrame(frame * 1000 / 60);
       }
       return { status: status.textContent, score: document.querySelector('#chaos-score-value').textContent };
     });
-    assert.deepEqual(result, { status: 'Tree hit', score: '035000' });
+    assert.deepEqual(result, { status: 'Tree hit', score: '040000' });
   }, [renderProbe]);
+});
+
+test('simultaneous score labels have room to read on desktop and phone', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let callback;
+      let frame = -1;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(++frame * 1000 / 60);
+    });
+
+    for (const [width, height, reducedMotion] of [
+      [1280, 800, 'no-preference'], [390, 844, 'no-preference'], [390, 844, 'reduce'],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(url);
+      const result = await page.evaluate(async () => {
+        await document.fonts.load('13px "Press Start 2P"');
+        const status = document.querySelector('#round-status');
+        document.querySelector('#launch').click();
+        for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
+          window.advanceFrame();
+        }
+        const layer = document.querySelector('.score-flights');
+        const labels = [...layer.children];
+        const initialTransforms = labels.map((label) => label.style.transform);
+        const overlapFrames = [];
+        let stationary = true;
+        for (let frame = 0; frame <= 60; frame += 1) {
+          const bounds = [...layer.children].map((label) => label.getBoundingClientRect());
+          if (bounds.some((a, index) => bounds.slice(0, index).some((b) =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top))) {
+            overlapFrames.push(frame);
+          }
+          stationary &&= labels.every((label, index) =>
+            !label.isConnected || label.style.transform === initialTransforms[index]);
+          window.advanceFrame();
+        }
+        return { firstBurst: labels.length, overlapFrames, stationary };
+      });
+      assert.equal(result.firstBurst, 6);
+      assert.deepEqual(result.overlapFrames, [], `${width} × ${height}, ${reducedMotion}`);
+      assert.equal(result.stationary, reducedMotion === 'reduce');
+    }
+  });
 });
 
 test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {
@@ -818,10 +902,13 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           const activeAccent = await replay();
           assert.equal(activeAccent.celebrating, true);
           assert.ok(activeAccent.projectionShift > 0);
+          assert.equal(await page.locator('.score-flights > span').count(), 6);
           const cleared = await reset();
           assert.equal(cleared.celebrating, false);
           assert.equal(cleared.sparkBursts.length, 0);
           assert.equal(cleared.projectionShift, 0);
+          assert.equal(await page.locator('.score-flights > span').count(), 0);
+          assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
 
           assert.equal((await replay()).celebrating, true);
           const menu = page.getByRole('button', { name: 'Game menu' });
@@ -841,7 +928,8 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.equal(disabled.status, 'Tree hit');
           assert.equal(disabled.celebrating, false);
           assert.equal(disabled.sparkBursts.length, 1);
-          assert.equal(await page.locator('#chaos-score-value').textContent(), '035000');
+          assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
+          assert.equal(await page.locator('.score-flights > span').count(), 6);
 
           await menu.click();
           assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
@@ -857,6 +945,13 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           assert.equal(muted.sparkBursts.length, 1);
         } else {
           assert.equal((await replay()).celebrating, false);
+          const stationary = await page.evaluate(() => {
+            const flier = document.querySelector('.score-flights > span');
+            const start = flier.style.transform;
+            window.advanceFrame(4);
+            return start === flier.style.transform;
+          });
+          assert.ok(stationary);
           assert.equal((await reset()).sparkBursts.length, 0);
         }
       }, [renderProbe]);
