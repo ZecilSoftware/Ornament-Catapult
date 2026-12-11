@@ -76,7 +76,7 @@ To reproduce the preset reaction, click **Test launch**. The shot sticks to the 
 
 ## ZEC-340 chaos score and reset
 
-The first tree hit earns 10 points. Each ornament knocked loose, including one from an earlier shot, adds 5, and each distinct pair of objects in a meaningful secondary collision adds 1. The preset scores 35 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
+The first tree hit earns 10,000 points. Each ornament knocked loose, including one from an earlier shot, adds 5,000, and each distinct pair of objects in a meaningful secondary collision adds 1,000. The preset scores 35,000 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40,000 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
 Use **Reset** at any time, including while pulling, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. The Reset button can be focused with Tab and activated with Enter or Space.
 

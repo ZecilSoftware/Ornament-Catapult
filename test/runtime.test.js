@@ -569,6 +569,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const launch = document.querySelector('#launch');
       const reset = document.querySelector('#reset');
       const score = () => document.querySelector('#chaos-score').textContent;
+      const scoreValue = () => Number(score().replace('Chaos score: ', ''));
       const advance = (frames) => {
         // Batch up to four fixed steps within the runtime's catch-up limit.
         for (let frame = 0; frame < frames; frame += 4) {
@@ -620,12 +621,13 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const restingScore = score();
 
       const canRelaunch = !launch.disabled;
+      const scoreBeforeSecondLaunch = scoreValue();
       launch.click();
       for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
         window.advanceFrame();
       }
       const secondHit = window.ornamentFrame;
-      const secondHitScore = Number(score().match(/\d+/)[0]);
+      const secondHitScoreDelta = scoreValue() - scoreBeforeSecondLaunch;
       advance(30);
       const afterSecondHit = window.ornamentFrame;
 
@@ -646,7 +648,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       window.advanceFrame();
 
       return { ready, hit, hitStatus, swaying, resetFrame, resetStatus,
-        afterCollision, flightFrames, maxDecorationDrift, canRelaunch, secondHit, secondHitScore, afterSecondHit, replay,
+        afterCollision, flightFrames, maxDecorationDrift, canRelaunch, secondHit, secondHitScoreDelta, afterSecondHit, replay,
         flightStatus, flightScore, afterAbortedFlight, hitScore, chainScore, afterRepeatContacts,
         settledScore, restingScore, resetScore, replayScore, finalScore: score(),
         finalStatus: status.textContent, finalPosition: window.ornamentFrame.worldPosition,
@@ -663,7 +665,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.secondHit.firedCount, 2);
     assert.equal(result.secondHit.looseFiredPositions.length, 1);
     assert.ok(result.afterSecondHit.looseFiredPositions[0][1] < result.secondHit.looseFiredPositions[0][1]);
-    assert.ok(result.secondHitScore >= 45);
+    assert.equal(result.secondHitScoreDelta, 5_000);
     assert.equal(result.resetFrame.firedCount, 0);
     assert.notEqual(result.hit.attached.parentId, result.ready.parentId);
     assert.equal(result.hit.attached.parentName, 'tree-branch-2');
@@ -688,7 +690,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.afterAbortedFlight.score, 'Chaos score: 0');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
     assert.deepEqual([result.hitScore, result.chainScore, result.settledScore],
-      ['Chaos score: 35', 'Chaos score: 38', 'Chaos score: 40']);
+      ['Chaos score: 35000', 'Chaos score: 38000', 'Chaos score: 40000']);
     assert.equal(result.afterRepeatContacts, result.settledScore);
     assert.equal(result.restingScore, result.settledScore);
     assert.equal(result.resetScore, 'Chaos score: 0');
@@ -861,9 +863,9 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
     });
 
     assert.equal(result.hitState, 'hit');
-    assert.equal(result.hitScore, 35);
+    assert.equal(result.hitScore, 35_000);
     assert.equal(result.launchScore, result.hitScore);
-    assert.deepEqual(result.afterReaction, { state: 'in-flight', score: 36 });
+    assert.deepEqual(result.afterReaction, { state: 'in-flight', score: 36_000 });
   });
 });
 
