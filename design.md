@@ -30,7 +30,7 @@ ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 d
 
 ## ZEC-339 drag controls
 
-Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 5.1 world units from its ready position. The Draw readout shows how much of that range you are using. The gesture has more travel on larger playfields. Short screens need less finger travel to reach 100%.
+Mouse and touch use the same grab region around the loaded ornament. The loaded ornament moves toward the foreground and follows the angle of the pull on screen, with both bands attached. The ornament can move up to 5.1 world units from its ready position. The Draw readout shows how much of that range you are using. The gesture has more travel on larger playfields. If the edge is closer in the direction you pull, the shorter gesture still reaches 100% Draw.
 
 To retest on desktop and phone, follow the line from the tree’s star through the loaded ornament. Grab the ornament and pull away from the star along that line to about 35% Draw, then release. Reset and try about 42% Draw to hit higher along the same aim. On a 320 × 200 touch screen, about 40% Draw hits along this line. Change the pull angle to steer left or right. Gravity curves the shot as it travels. Test launch fires its preset shot.
 
@@ -42,7 +42,7 @@ The launcher draws from 20 equally likely ornaments. The original round bauble, 
 
 Grab the loaded ornament and pull it back. The ornament moves toward the foreground and the bands stretch with it. Release to send that same ornament down the lane from the pulled position. A tap or cancelled drag returns it to the launcher. Reset during aiming or flight cancels the current shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
 
-ZEC-351 increases launch velocity by another 50% for every ornament, bringing it to 2.25× the original. The boost applies to mouse and touch releases at any draw strength and to **Test launch**. Full draw reaches 45 world units per second.
+ZEC-351 increases launch velocity by another 50% for every ornament, bringing it to 2.25× the original. The boost applies to mouse and touch releases at any draw strength and to **Test launch**. Full draw reaches 45 world units per second with either mouse or touch. A drag at about 90% Draw matches the preset’s launch speed of about 40.34 world units per second.
 
 ## Laser sight
 

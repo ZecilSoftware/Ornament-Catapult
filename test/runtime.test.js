@@ -298,7 +298,10 @@ const renderProbe = {
         window.ornamentFrame = {
           readyPoint,
           aimSight,
-          gentlePullPoint: { x: readyPoint.x, y: readyPoint.y + fullDrag * 0.25 },
+          gentlePullPoint: {
+            x: readyPoint.x,
+            y: readyPoint.y + Math.min(fullDrag, Math.min(canvas.bottom, innerHeight) - readyPoint.y - 3) * 0.25,
+          },
           fullDrag,
           treeTip,
           bandEndErrors,
@@ -392,6 +395,58 @@ test('pull length changes physics launch speed up to the cap and focus loss canc
     t.diagnostic(`Physics launch speeds in world units/s (gentle, strong, beyond cap) ${[
       gentle.speed, strong.speed, beyondCap.speed,
     ].map((speed) => speed.toFixed(2)).join(', ')}.`);
+  }, [renderProbe]);
+});
+
+test('edge-limited mouse and touch drags match the preset speed at its draw and reach full speed', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 1050, height: 613 });
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-render-probe.js'));
+    await page.waitForFunction(() => window.ornamentFrame);
+    const { readyPoint, fullDrag, canvasBottom } = await page.evaluate(() => window.ornamentFrame);
+    const grab = { x: Math.round(readyPoint.x), y: Math.round(readyPoint.y) };
+    const travel = canvasBottom - grab.y - 3;
+    assert.ok(travel < fullDrag * 0.95, 'a vertical pull runs out of room before the reference diagonal');
+
+    const lastSpeed = () => page.evaluate(() => window.ornamentShots.at(-1).speed);
+    await page.getByRole('button', { name: 'Test launch' }).click();
+    const presetSpeed = await lastSpeed();
+    assert.ok(Math.abs(presetSpeed - Math.hypot(testVelocity.x, testVelocity.y, testVelocity.z) * 2.25) < 0.01);
+
+    const reset = page.getByRole('button', { name: 'Reset' });
+    const touch = await page.context().newCDPSession(page);
+    await page.evaluate(() => {
+      window.releasePointers = [];
+      document.querySelector('canvas').addEventListener('pointerup', ({ isTrusted, pointerType }) => {
+        window.releasePointers.push({ isTrusted, pointerType });
+      });
+    });
+
+    for (const pointerType of ['mouse', 'touch']) {
+      for (const draw of [presetSpeed / 45, 1]) {
+        await reset.click();
+        const end = { x: grab.x, y: Math.ceil(grab.y + travel * draw) };
+        if (pointerType === 'mouse') {
+          await page.mouse.move(grab.x, grab.y);
+          await page.mouse.down();
+          await page.mouse.move(end.x, end.y, { steps: 4 });
+        } else {
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [grab] });
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
+        }
+
+        await page.getByText(draw === 1 ? 'Draw 100%' : 'Draw 90%', { exact: true }).waitFor();
+        if (pointerType === 'mouse') await page.mouse.up();
+        else await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+        const speed = await lastSpeed();
+        const tolerance = draw === 1 ? 0.01 : 45 / travel;
+        assert.ok(Math.abs(speed - 45 * draw) <= tolerance, `${pointerType} launched at ${speed} world units/s`);
+        assert.deepEqual(await page.evaluate(() => window.releasePointers.at(-1)), { isTrusted: true, pointerType });
+      }
+    }
+    await touch.detach();
   }, [renderProbe]);
 });
 

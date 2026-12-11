@@ -32,8 +32,18 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   const projectedReference = new Vector3();
   let pointerId;
   let fullDrag;
+  let pullBounds;
   let targetWidth;
   let targetHeight;
+
+  function availableDrag() {
+    const horizontalRoom = direction.x < 0 ? anchor.x - pullBounds.left : pullBounds.right - anchor.x;
+    const verticalRoom = direction.y < 0 ? anchor.y - pullBounds.top : pullBounds.bottom - anchor.y;
+    return Math.min(
+      Math.max(1, horizontalRoom - 3) / Math.max(Math.abs(direction.x), 0.001),
+      Math.max(1, verticalRoom - 3) / Math.max(Math.abs(direction.y), 0.001),
+    );
+  }
 
   function start(event) {
     if (event.button !== 0 || pointerId !== undefined || !isReady()) return;
@@ -41,6 +51,12 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
     if (height === 0) return;
 
     anchor.set(event.clientX, event.clientY);
+    pullBounds = {
+      left: Math.max(left, 0),
+      right: Math.min(right, window.innerWidth),
+      top: Math.max(top, 0),
+      bottom: Math.min(bottom, window.innerHeight),
+    };
     const preferredDrag = MathUtils.clamp(height * 0.42, 96, 264);
     // Preserve the longer gesture wherever it fits along the tree-to-launcher line.
     projectedOrigin.copy(origin).project(camera);
@@ -49,15 +65,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
       (projectedOrigin.x - projectedReference.x) * width,
       (projectedReference.y - projectedOrigin.y) * height,
     ).normalize();
-    const horizontalRoom = direction.x < 0
-      ? anchor.x - Math.max(left, 0) : Math.min(right, window.innerWidth) - anchor.x;
-    const verticalRoom = direction.y < 0
-      ? anchor.y - Math.max(top, 0) : Math.min(bottom, window.innerHeight) - anchor.y;
-    fullDrag = Math.min(
-      preferredDrag,
-      Math.max(1, horizontalRoom - 3) / Math.max(Math.abs(direction.x), 0.001),
-      Math.max(1, verticalRoom - 3) / Math.max(Math.abs(direction.y), 0.001),
-    );
+    fullDrag = Math.min(preferredDrag, availableDrag());
     towardCamera.subVectors(camera.position, origin).normalize();
     screenRight.setFromMatrixColumn(camera.matrixWorld, 0);
     screenUp.setFromMatrixColumn(camera.matrixWorld, 1);
@@ -71,8 +79,10 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
 
   function updatePull(event) {
     direction.set(event.clientX - anchor.x, event.clientY - anchor.y);
-    const draw = Math.min(direction.length() / fullDrag, 1);
+    const distance = direction.length();
     direction.normalize();
+    // A steeper pull can hit an edge before the reference diagonal does.
+    const draw = Math.min(distance / Math.min(fullDrag, availableDrag()), 1);
 
     // Moving along the camera ray adds depth without shifting the projected origin.
     screenPull.copy(screenRight).multiplyScalar(direction.x).addScaledVector(screenUp, -direction.y);
