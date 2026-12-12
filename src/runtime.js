@@ -241,6 +241,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
       awards.push({ point, points: sideTreeHitPoints * multiplier, multiplier });
     }
     const detachments = round.drainDetachments();
+    if (sideTreeImpacts.length && detachments.length) reactionTime = reactionDuration;
     for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point });
     for (const impact of secondaryImpacts) {
       if (!impact.playerCaused) continue;

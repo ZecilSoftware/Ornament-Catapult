@@ -361,13 +361,14 @@ export function createRoundPhysics() {
         shot.grounded = true;
         return;
       }
-      const sideTreeIndex = sideTreeIndices.get(body);
+      const sideTreeSupport = attachedShot?.support ?? body;
+      const sideTreeIndex = sideTreeIndices.get(sideTreeSupport);
       if (sideTreeIndex !== undefined) {
         pendingHits.set(shot, {
           body,
-          support: body,
+          support: sideTreeSupport,
           attachment: {
-            position: body.pointToLocalFrame(projectile.position),
+            position: replacedAttachment?.position ?? sideTreeSupport.pointToLocalFrame(projectile.position),
             quaternion: projectile.quaternion.clone(),
           },
           impact: {
@@ -582,12 +583,11 @@ export function createRoundPhysics() {
       projectile.type = Body.KINEMATIC;
       motionSource.delete(projectile);
       projectile.collisionFilterGroup = propGroup;
-      const canBeDislodged = impact.target === 'tree';
-      projectile.collisionFilterMask = canBeDislodged ? projectileGroup : 0;
+      projectile.collisionFilterMask = projectileGroup;
       projectile.velocity.setZero();
       projectile.angularVelocity.setZero();
       attachedShots.set(projectile, shot);
-      if (canBeDislodged) roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
+      roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
       shot.attachment = attachment;
       shot.support = support;
       shot.impact = impact;

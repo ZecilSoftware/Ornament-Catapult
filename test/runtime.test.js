@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { decorations, groundY, maxPull, presents, sideTrees, testVelocity, treeLayers, treeZ } from '../src/layout.js';
+import { decorations, groundY, maxPull, presents, projectileRadius, sideTrees, testVelocity, treeLayers, treeZ } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -2404,6 +2404,58 @@ test('side trees catch direct shots and announce a 10x main-tree ricochet', asyn
       assert.equal(result.resetScore, '000000');
       assert.equal(result.resetAttachments, 0);
     }
+  }, [renderProbe]);
+});
+
+test('a second side-tree shot replaces the attachment and the loose ornament falls after reload', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+    await openPlayfield(page, url);
+    await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      const fx = document.querySelector('#effects');
+      if (fx.getAttribute('aria-pressed') === 'true') fx.click();
+      window.advanceFrame();
+    });
+    const canvas = await page.locator('canvas').boundingBox();
+    const scale = Math.min(canvas.width, canvas.height) / 780;
+    const hitSideTree = async () => {
+      const grab = await page.evaluate(() => window.ornamentFrame.readyPoint);
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      await page.mouse.move(grab.x + 83 * scale, grab.y - 5 * scale);
+      await advanceCharge(page, 500);
+      await page.mouse.up();
+      return page.evaluate(() => {
+        const status = document.querySelector('#round-status');
+        for (let frame = 0; frame < 110 && status.textContent === 'In flight'; frame += 1) window.advanceFrame();
+        return { ...window.ornamentFrame, status: status.textContent };
+      });
+    };
+
+    const first = await hitSideTree();
+    assert.equal(first.attached?.parentName, 'side-tree-1');
+    const second = await hitSideTree();
+    assert.equal(second.status, 'Side tree hit');
+    assert.deepEqual(second.attached?.worldPosition, first.attached.worldPosition);
+    assert.equal(second.attachmentCount, 1);
+    assert.equal(second.looseFiredPositions.length, 1);
+
+    const settled = await page.evaluate(() => {
+      for (let frame = 0; frame < 150; frame += 1) window.advanceFrame();
+      return { ...window.ornamentFrame, score: document.querySelector('#chaos-score-value').textContent };
+    });
+    assert.equal(settled.attachmentCount, 1);
+    assert.equal(settled.looseFiredPositions.length, 1);
+    assert.ok(Math.abs(settled.looseFiredPositions[0][1] - groundY - projectileRadius) < 0.01);
+    assert.equal(settled.score, '015000');
   }, [renderProbe]);
 });
 
