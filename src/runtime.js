@@ -210,6 +210,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     const detachments = round.drainDetachments();
     for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point });
     for (const impact of secondaryImpacts) {
+      if (!impact.playerCaused) continue;
       const { source, sourceIndex, target, targetIndex, point } = impact;
       // Either body can report the same collision. Score the pair once per round.
       const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');

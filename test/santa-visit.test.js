@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { santaPath } from '../src/layout.js';
+import { decorations, presents, santaDecorations, santaPath, testVelocity } from '../src/layout.js';
 import { createRoundPhysics } from '../src/physics.js';
 import { createSantaVisit } from '../src/santa-visit.js';
 
@@ -174,4 +174,60 @@ test('Santa scores once across simultaneous shots and pauses the interrupted tas
   fire();
   round.step(0.08);
   assert.equal(round.drainSantaImpacts().length, 1);
+});
+
+test('Santa placement and hanging reactions stay unscored after an earlier player hit', () => {
+  const round = createRoundPhysics();
+  function step(frames) {
+    for (let frame = 0; frame < frames; frame += 1) round.step(1 / 60);
+  }
+
+  // Enable round scoring and let the player's earlier chain finish.
+  round.launch(testVelocity);
+  step(720);
+  assert.ok(round.firstTreeImpact);
+  assert.ok(round.drainDetachments().length > 0);
+  assert.ok(round.drainSecondaryImpacts().some(({ playerCaused }) => playerCaused));
+
+  // Arrange a neighboring box in a clear area and drop a delivery onto it off-center.
+  const [neighbor] = round.gifts;
+  neighbor.position.set(7, presents[0].height / 2, -7);
+  neighbor.quaternion.set(0, 0, 0, 1);
+  neighbor.velocity.setZero();
+  neighbor.angularVelocity.setZero();
+  neighbor.aabbNeedsUpdate = true;
+  step(30);
+  round.drainSecondaryImpacts();
+  round.extraGifts[0].position.set(7.36, 1.6, -6.99);
+  round.deliverSantaGift(0);
+  step(90);
+  const giftContacts = round.drainSecondaryImpacts();
+  assert.ok(giftContacts.some(({ source, target }) => source === 'present' && target === 'present'));
+  assert.ok(giftContacts.some(({ source, target }) => source === 'present' && target === 'ground'));
+  assert.deepEqual(giftContacts.filter(({ playerCaused }) => playerCaused), []);
+
+  round.hangSantaOrnaments([0]);
+  const [poorlyHung] = round.santaOrnaments;
+  poorlyHung.body.position.y += 1;
+  step(120);
+  const hangingContacts = round.drainSecondaryImpacts();
+  assert.equal(poorlyHung.hanger, null);
+  assert.ok(hangingContacts.some(({ source, sourceIndex }) =>
+    source === 'decoration' && sourceIndex < decorations.length));
+  assert.ok(hangingContacts.every(({ playerCaused }) => playerCaused === false));
+  assert.deepEqual(round.drainDetachments(), []);
+
+  // A new shot can claim its own reactions from the same batch of Santa ornaments.
+  round.hangSantaOrnaments([1]);
+  const { position } = santaDecorations[1];
+  const radius = Math.hypot(position.x, position.z);
+  const dx = position.x / radius;
+  const dz = position.z / radius;
+  const { x, y, z } = round.santaOrnaments[1].body.position;
+  const shot = round.launch({ x: -dx * 18, y: 0, z: -dz * 18 }, { x: x + dx * 0.8, y, z: z + dz * 0.8 });
+  step(90);
+  assert.equal(shot.impact?.target, 'tree');
+  assert.equal(round.santaOrnaments[1].hanger, null);
+  assert.ok(round.drainDetachments().length > 0);
+  assert.ok(round.drainSecondaryImpacts().some(({ playerCaused }) => playerCaused));
 });
