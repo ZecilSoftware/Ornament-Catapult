@@ -349,6 +349,7 @@ button {
 }
 
 #effects[aria-pressed="true"],
+#title-sound[aria-pressed="true"],
 #sound[aria-pressed="true"] {
   border-color: #ffe08a;
   color: #ffe08a;

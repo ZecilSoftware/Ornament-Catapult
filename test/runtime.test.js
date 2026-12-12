@@ -75,6 +75,76 @@ test('the title remains usable without WebGL and Play reports the requirement', 
   });
 });
 
+test('music waits for a gesture, loops across Play and Reset, and follows Sound', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      const AudioContext = window.AudioContext;
+      window.music = { contexts: 0, starts: 0, stops: 0 };
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.music.contexts += 1;
+        }
+        createBufferSource() {
+          const source = super.createBufferSource();
+          const start = source.start.bind(source);
+          const stop = source.stop.bind(source);
+          source.start = (...args) => {
+            if (source.loop) {
+              window.music.starts += 1;
+              window.music.duration = source.buffer.duration;
+              window.music.hasSamples = source.buffer.getChannelData(0).some((sample) => sample !== 0);
+            }
+            start(...args);
+          };
+          source.stop = (...args) => {
+            if (source.loop) window.music.stops += 1;
+            stop(...args);
+          };
+          return source;
+        }
+      };
+    });
+    const snapshot = () => page.evaluate(() => window.music);
+    const play = page.getByRole('button', { name: 'Play', exact: true });
+    const sound = page.getByRole('button', { name: 'Sound', exact: true });
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    const title = page.getByRole('heading', { name: 'Ornament Catapult' });
+
+    await page.goto(url);
+    await title.evaluate((heading) => heading.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerType: 'mouse',
+    })));
+    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
+    await sound.tap();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    await play.click();
+    await menu.click();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
+
+    await page.reload();
+    await title.tap();
+    await page.waitForFunction(() => window.music.starts === 1);
+    assert.equal(await play.isVisible(), true);
+    const playing = await snapshot();
+    assert.equal(playing.hasSamples, true);
+    assert.ok(playing.duration > 17 && playing.duration < 18);
+    await play.click();
+    await menu.click();
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    assert.deepEqual(await snapshot(), playing);
+
+    await menu.click();
+    await sound.click();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { ...playing, stops: 1 });
+    await sound.click();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await snapshot(), { ...playing, starts: 2, stops: 1 });
+  });
+});
+
 async function installChargeClock(page) {
   await page.addInitScript(() => {
     // Control hold time without changing RAF or the physics clock.
@@ -102,11 +172,11 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
         const start = node.start.bind(node);
         const stop = node.stop.bind(node);
         node.start = (time) => {
-          window.audioCalls.push(cue);
+          if (!node.loop) window.audioCalls.push(cue);
           start(time);
         };
         node.stop = (...args) => {
-          if (args.length === 0) window.audioCalls.push('cut');
+          if (!node.loop && args.length === 0) window.audioCalls.push('cut');
           stop(...args);
         };
         return node;
@@ -127,7 +197,9 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
 
     for (const phone of [false, true]) {
       await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1000, height: 800 });
-      await openPlayfield(page, url);
+      await page.goto(url);
+      // Leave audio locked so the first mouse or touch shot exercises unlock and launch together.
+      await page.locator('#play').evaluate((button) => button.click());
       const grab = await page.evaluate(async () => {
         const fx = document.querySelector('#effects');
         if (fx.getAttribute('aria-pressed') === 'true') fx.click();
@@ -190,7 +262,10 @@ test('the game still launches when Web Audio is unavailable', async () => {
       window.AudioContext = undefined;
       window.webkitAudioContext = undefined;
     });
-    await openPlayfield(page, url);
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByRole('button', { name: 'Game menu' }).click();
     assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Test launch' }).click();
