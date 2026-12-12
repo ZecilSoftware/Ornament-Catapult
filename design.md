@@ -1,5 +1,7 @@
 # Ornament Catapult design
 
+The proposed campaign defines 30 timed challenges, medal pars, and progression rules in [the level plan](levels.md).
+
 ## Repository baseline
 
 Before ZEC-336, the default branch tracked only `LICENSE`. There was no browser entry point, gameplay code, or build tooling.
