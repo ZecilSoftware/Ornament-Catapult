@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { decorations, frostyShape, groundY, launchForward, launchOrigin, maxPull, presents, projectileRadius, sideTrees, testVelocity, treeLayers, treeZ } from '../src/layout.js';
 
-async function withBrowserPage(run, plugins = []) {
+async function withBrowserPage(run, plugins = [], { fixedAmmo = true } = {}) {
   const ammoFixture = {
     name: 'test-ammo-random',
     transform(source, id) {
@@ -13,7 +13,10 @@ async function withBrowserPage(run, plugins = []) {
       return source.replace('ammoRandom = Math.random', 'ammoRandom = window.ornamentAmmoRandom ?? (() => 0.5)');
     },
   };
-  const server = await createServer({ plugins: [ammoFixture, ...plugins], server: { host: '127.0.0.1', port: 0 } });
+  const server = await createServer({
+    plugins: fixedAmmo ? [ammoFixture, ...plugins] : plugins,
+    server: { host: '127.0.0.1', port: 0 },
+  });
   try {
     await server.listen();
     const browser = await chromium.launch({
@@ -3386,4 +3389,90 @@ test('Frosty escapes 50% faster and reacts to fired ammo through repeat rescues'
     assert.equal(cleared.hats.rescuerHat, null);
     assert.equal(cleared.hats.replacement, null);
   }, [renderProbe]);
+});
+
+test('a real-time pointer shot just below Frosty’s brim knocks off his hat', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 640, height: 480 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPlayfield(page, url);
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    await menu.click();
+    const fx = page.getByRole('button', { name: 'Enhanced effects' });
+    if (await fx.isVisible() && await fx.getAttribute('aria-pressed') === 'true') await fx.click();
+    await menu.press('Escape');
+    await page.evaluate(async () => {
+      const { Scene } = await import('/ornament-render-probe.js');
+      const probe = Scene.prototype.onBeforeRender;
+      Scene.prototype.onBeforeRender = function (renderer, scene, camera) {
+        probe.call(this, renderer, scene, camera);
+        const previous = window.frostyAimSample;
+        const position = window.frostyFrame.position;
+        const now = performance.now();
+        const dt = Math.min(0.08, (now - previous?.now) / 1000);
+        const velocity = position && previous?.position && dt > 0 ?
+          position.map((axis, index) => (axis - previous.position[index]) / dt) : null;
+        const reindeer = scene.getObjectByName('reindeer');
+        window.frostyAimSample = { position, velocity, now, reindeerX: reindeer.visible ? reindeer.position.x : Infinity };
+      };
+    });
+
+    const pointer = await page.context().newCDPSession(page);
+
+    async function fireAtHead() {
+      await page.waitForFunction(() => {
+        const frame = window.frostyAimSample;
+        return Math.abs(frame?.position?.[0]) < 4 && Math.abs(frame.reindeerX) > 6;
+      }, null, { timeout: 65_000 });
+      const grab = await page.evaluate(() => window.ornamentFrame.readyPoint);
+      await page.mouse.move(grab.x, grab.y);
+      const earlierShots = await page.evaluate(() => window.ornamentShots.length);
+      await page.mouse.down();
+      const draw = page.getByRole('meter', { name: 'Draw' });
+      await draw.waitFor();
+      const drawAtRelease = await page.waitForFunction(() => {
+        const charge = document.querySelector('meter').value / 100;
+        if (charge < 0.87) return;
+        const { velocity } = window.frostyAimSample;
+        if (!velocity?.[0]) return;
+        const { width, height } = document.querySelector('canvas').getBoundingClientRect();
+        return { hat: window.frostyFrame.hat, velocity, width, height, charge };
+      });
+      const aim = await drawAtRelease.jsonValue();
+      const origin = [launchOrigin.x - launchForward.x * aim.charge * maxPull,
+        launchOrigin.z - launchForward.z * aim.charge * maxPull];
+      const flightTime = Math.hypot(aim.hat[0] - origin[0], aim.hat[2] - origin[1]) / (90 * aim.charge);
+      const dx = aim.hat[0] + aim.velocity[0] * (flightTime + 0.03) - origin[0];
+      const dz = aim.hat[2] + aim.velocity[2] * (flightTime + 0.03) - origin[1];
+      const yaw = Math.atan2(dx * -launchForward.z + dz * launchForward.x,
+        dx * launchForward.x + dz * launchForward.z);
+      const pitch = Math.atan2(aim.hat[1] - 0.44 - launchOrigin.y + 0.5 * 9.81 * flightTime ** 2, Math.hypot(dx, dz));
+      const pixelsPerRadian = 1.5 * Math.min(aim.width, aim.height) / Math.PI;
+      await pointer.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: grab.x + yaw * pixelsPerRadian,
+        y: grab.y - pitch * pixelsPerRadian,
+        button: 'left',
+        clickCount: 1,
+      });
+
+      const result = await page.waitForFunction((earlierShots) => {
+        const status = document.querySelector('#round-status').textContent;
+        if (window.ornamentShots.length > earlierShots && status !== 'In flight') return {
+          status, shot: window.ornamentShots.at(-1), frosty: window.frostyFrame,
+        };
+      }, earlierShots);
+      return { aim, impact: await result.jsonValue() };
+    }
+
+    let result = await fireAtHead();
+    if (!result.impact.status.startsWith('Frosty')) {
+      // A live shot can be intercepted by another moving target before reaching Frosty.
+      await menu.click();
+      await page.getByRole('button', { name: 'Reset' }).click();
+      result = await fireAtHead();
+    }
+    assert.match(result.impact.status, /^Frosty lost his hat/, JSON.stringify(result));
+    await page.waitForFunction(() => window.frostyFrame.hat?.[1] < 0.7);
+  }, [renderProbe], { fixedAmmo: false });
 });

@@ -198,7 +198,7 @@ A hit knocks the reindeer's gold scarf bells into the snow, where they tumble an
 
 ## ZEC-375 Frosty crossings
 
-Frosty walks across the launch lane from either side after a 13–21 second wait. His top hat sits brim-down against his head, with the crown above it. A regular hit earns 10,000 points and makes him dance from side to side. A hit to the hat also earns 10,000 points. The hat tumbles onto the snow and leaves him standing still.
+Frosty walks across the launch lane from either side after a 13–21 second wait. His top hat sits brim-down against his head, with the crown above it. A body hit earns 10,000 points and makes him dance from side to side. A hit to his head or hat knocks the hat onto the snow for the same 10,000 points and leaves him standing still. The head counts so shots just below the brim can dislodge it.
 
 About 4.5 seconds after a hat loss, a snowman in a scarf and his own top hat enters at a walk. He fetches the hat and puts it back on the owner's head. After his hat is restored, Frosty heads for the far edge at 1.5 times his normal walking speed. He remains hittable until he leaves. Knocking off his hat again strands him and puts him back in line for a rescue. Each knockoff earns another 10,000 points, and a repeat freeze earns a new 50,000-point bonus that is reversed on its own thaw. A rescued helper heads back out of the clearing.
 

@@ -273,6 +273,7 @@ export function createRoundPhysics() {
     const snowman = {
       index: snowmen.length,
       body,
+      head: body.shapes.at(-1),
       wornHat,
       looseHat,
       move(position, hatPosition, hatOrientation) {
@@ -415,17 +416,20 @@ export function createRoundPhysics() {
       const snowman = snowmanTargets.get(body);
       if (snowman) {
         if (shot.frostyImpact || !body.collisionFilterMask) return;
-        const hatHit = body === snowman.wornHat;
+        const wornHatHit = body === snowman.wornHat;
         const pending = pendingSnowmanHits.get(shot);
-        // Each snowman accepts one shot per tick. Its hat outranks its body for that shot.
+        // Use the actual hat contact for the effect when both colliders report a hit.
         if (snowman.pendingShot && snowman.pendingShot !== shot) return;
-        if (pending && (pending.snowman !== snowman || pending.impact.hatHit || !hatHit)) return;
+        if (pending && (pending.snowman !== snowman || pending.wornHatHit || !wornHatHit)) return;
 
         const speed = contact.getImpactVelocityAlongNormal();
         if (speed >= minimumSecondarySpeed) {
           snowman.pendingShot = shot;
+          // Cannon can swap the shape order for sphere contacts.
+          const headHit = contact.si === snowman.head || contact.sj === snowman.head;
           pendingSnowmanHits.set(shot, {
             snowman,
+            wornHatHit,
             impact: {
               source: 'projectile',
               target: 'frosty',
@@ -433,7 +437,7 @@ export function createRoundPhysics() {
               point: contactPoint(body, contact),
               speed,
               tick,
-              hatHit,
+              hatHit: wornHatHit || headHit,
               freeze: freezeShot,
               velocity: projectile.velocity.clone(),
               ...ammoImpact,
