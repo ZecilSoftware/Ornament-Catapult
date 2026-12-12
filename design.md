@@ -1,5 +1,7 @@
 # Ornament Catapult design
 
+The proposed campaign defines 30 timed challenges with medal pars and bronze-or-better unlocks. Santa's deliveries, Frosty's hat rescues, reindeer bell recovery, and the Ice and Super Baubles develop from first encounters into multi-stage goals. [Campaign level plan](levels.md)
+
 ## Repository baseline
 
 Before ZEC-336, the default branch tracked only `LICENSE`. There was no browser entry point, gameplay code, or build tooling.
