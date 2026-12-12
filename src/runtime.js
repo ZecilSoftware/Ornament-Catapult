@@ -12,6 +12,7 @@ import { createSoundEffects } from './sound-effects.js';
 
 const launchVelocityMultiplier = 4.5;
 const testLaunchSpeed = 60;
+const superBaubleChance = 0.1;
 const firstTreeHitPoints = 10_000;
 const sideTreeHitPoints = firstTreeHitPoints / 2;
 const ricochetMultiplier = 10;
@@ -42,6 +43,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
 
 export function createRuntime({
   viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange = () => {}, sound = createSoundEffects(),
+  ammoRandom = Math.random,
 }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
@@ -69,7 +71,7 @@ export function createRuntime({
   const comboTimes = new Map();
   let round;
   let projectile;
-  let heavyShot = false;
+  let superBaubleLoaded = false;
   let visit;
   let crossing;
   let state;
@@ -159,18 +161,15 @@ export function createRuntime({
   function setState(nextState) {
     state = nextState;
     aim.setReady(state !== 'in-flight');
-    onRoundState(nextState);
-  }
-
-  function loadProjectile() {
-    projectile = loadOrnament(heavyShot);
-    projectile.position.copy(launchOrigin);
-    scene.add(projectile);
-    moveBands(launchOrigin);
+    onRoundState(nextState, nextState !== 'in-flight' && superBaubleLoaded);
   }
 
   function loadNext(state) {
-    loadProjectile();
+    superBaubleLoaded = state !== 'ready' && ammoRandom() < superBaubleChance;
+    projectile = loadOrnament(superBaubleLoaded);
+    projectile.position.copy(launchOrigin);
+    scene.add(projectile);
+    moveBands(launchOrigin);
     setState(state);
   }
 
@@ -232,6 +231,7 @@ export function createRuntime({
       if (round !== activeRound) return;
       sound.impact(impact);
       impactEffects.emit(impact, reduceMotion.matches, comboImpacts?.has(impact));
+      if (impact.superBauble) impactEffects.flourishSuperBauble(impact.point, reduceMotion.matches);
       for (const handler of impactHandlers) {
         if (round !== activeRound) return;
         handler(impact);
@@ -335,10 +335,11 @@ export function createRuntime({
     if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
 
     aim.clear();
-    const shot = round.launch(scaledVelocity, position, heavyShot);
+    const shot = round.launch(scaledVelocity, position, superBaubleLoaded);
     projectile.position.copy(shot.body.position);
     activeShots.set(shot, { model: projectile, age: 0 });
     sound.launch();
+    if (superBaubleLoaded) impactEffects.flourishSuperBauble(position, reduceMotion.matches, 0.45);
     setState('in-flight');
     return true;
   }
@@ -387,6 +388,7 @@ export function createRuntime({
       const sideTreeImpacts = [];
       if (treeImpact) reactionTime = reactionDuration;
       let groundImpactSpeed = 0;
+      const superBaubleLandings = [];
       let result;
       for (const [shot, flight] of activeShots) {
         const { model } = flight;
@@ -394,6 +396,7 @@ export function createRuntime({
         if (shot.grounded && !flight.grounded) {
           flight.grounded = true;
           groundImpactSpeed = Math.max(groundImpactSpeed, shot.groundImpactSpeed);
+          if (shot.superBaubleLanding) superBaubleLandings.push(shot.superBaubleLanding);
         }
         if (shot.impact) {
           if (shot.attachment) {
@@ -471,6 +474,7 @@ export function createRuntime({
       dispatchImpacts(activeRound, impacts, comboImpacts);
       if (round === activeRound && groundImpactSpeed > 0) {
         sound.impact({ source: 'projectile', target: 'ground', speed: groundImpactSpeed });
+        for (const point of superBaubleLandings) impactEffects.flourishSuperBauble(point, reduceMotion.matches);
       }
     } else if (elapsed > 0) round.step(elapsed, { simulate: false });
 
@@ -511,15 +515,6 @@ export function createRuntime({
     unlockSound: sound.unlock,
     get enhancedEffects() { return Boolean(bloom); },
     setEnhancedEffects,
-    get heavyShot() { return heavyShot; },
-    setHeavyShot(enabled) {
-      if (disposed || state === 'in-flight' || heavyShot === enabled) return false;
-      aim.clear();
-      heavyShot = enabled;
-      projectile.removeFromParent();
-      loadProjectile();
-      return true;
-    },
     launch({ velocity }) {
       return launch({ velocity });
     },

@@ -24,7 +24,7 @@ Chromium Headless Shell 159.0.8154.6 used software WebGL. The production preview
 
 ## Demo shot
 
-From zero, open the **Game menu** and select **Test launch**. The shot sticks to the upper tier after about 0.27 simulated seconds. The first burst and five released baubles take the score to **35,000**. Watch the baubles fall and spark on the snow. The secondary contacts and sideways bauble travel earn **Combo +5,000** and bring the total to **45,000**. Open the **Game menu**, select **Reset**, then repeat the shot. Turn on **Gold** in the Game menu and repeat the preset after Reset to compare the stronger jolt with the same launch speed. Gold stays selected on Reset until you turn it off.
+From zero, open the **Game menu** and select **Test launch**. The shot sticks to the upper tier after about 0.27 simulated seconds. The first burst and five released baubles take the score to **35,000**. Watch the baubles fall and spark on the snow. The secondary contacts and sideways bauble travel earn **Combo +5,000** and bring the total to **45,000**. Open the **Game menu**, select **Reset**, then repeat the shot. A **Super Bauble!** can appear on any automatic reload. Fire it to compare the heavier hit at the same launch speed. Reset always starts another standard shot. To exercise the controlled reload sequence, run `node --test --test-name-pattern="Super Bauble" test/runtime.test.js`.
 
 Reviewed the root `design.md` and `architecture.md` against the implemented one-scene loop, controls, impacts, scoring, and reset. The observed behavior matched both documents.
 

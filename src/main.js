@@ -8,11 +8,11 @@ const titleScreen = document.querySelector('#title-screen');
 const playButton = document.querySelector('#play');
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
+const superBaubleNotice = document.querySelector('#super-bauble');
 const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
-const goldShotButton = document.querySelector('#gold-shot');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
@@ -26,6 +26,7 @@ const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
   hit: 'Tree hit',
+  'present-hit': 'Present hit',
   'present-hit': 'Present hit',
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
@@ -126,12 +127,6 @@ function bindGameControls() {
     updateEffectsButton();
   }, options);
   launchButton.addEventListener('click', launch, options);
-  goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
-  goldShotButton.addEventListener('click', () => {
-    if (runtime.setHeavyShot(!runtime.heavyShot)) {
-      goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
-    }
-  }, options);
   resetButton.addEventListener('click', () => {
     runtime.reset();
     dismissMenu();
@@ -147,10 +142,11 @@ function startGame(event) {
     scoreTarget: score,
     scoreNotice: missPenalty,
     sound,
-    onRoundState(state) {
-      status.textContent = roundLabels[state];
+    onRoundState(state, superBaubleLoaded) {
+      superBaubleNotice.hidden = !superBaubleLoaded;
+      const announcement = superBaubleLoaded ? ' Super Bauble loaded. Heavier hit.' : '';
+      status.textContent = roundLabels[state] + announcement;
       launchButton.disabled = state === 'in-flight';
-      goldShotButton.disabled = state === 'in-flight';
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {
         missPenalty.hidden = false;

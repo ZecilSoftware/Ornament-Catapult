@@ -239,7 +239,7 @@ export function createLauncherOrnaments() {
   const goldShell = ball(1, 0xffbc35);
   goldShell.material.metalness = 0.45;
   const goldRim = piece(new THREE.TorusGeometry(0.98, 0.065, 8, 28), 0xffe399);
-  const heavyGold = ornament('Heavy gold bauble', 1, goldShell, goldRim);
+  const heavyGold = ornament('Super Bauble', 1, goldShell, goldRim);
 
   const templates = new THREE.Group();
   templates.visible = false;
