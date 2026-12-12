@@ -23,7 +23,7 @@ function separateLabel(x, y, halfWidth, halfHeight, minY, maxY, placed, protecte
   return available.find((row) => neighbors.every((other) => clears(row, other))) ?? available[0] ?? preferredY;
 }
 
-export function createScoreFlights(viewport, scoreTarget, { scoreNotice, superBaubleNotice, drawReadout }) {
+export function createScoreFlights(viewport, scoreTarget, { scoreNotice, ammoNotice, drawReadout }) {
   const layer = document.createElement('div');
   layer.className = 'score-flights';
   layer.setAttribute('aria-hidden', 'true');
@@ -92,7 +92,7 @@ export function createScoreFlights(viewport, scoreTarget, { scoreNotice, superBa
       const hudLeft = Math.min(target.left, notice?.left ?? target.left) - left;
       const hudRight = Math.max(target.right, notice?.right ?? target.right) - left;
       const hudBottom = Math.max(target.bottom, notice?.bottom ?? target.bottom) - top;
-      const protectedAreas = [superBaubleNotice, compact.matches ? drawReadout : null]
+      const protectedAreas = [ammoNotice, compact.matches ? drawReadout : null]
         .filter((element) => element && !element.hidden)
         .map((element) => {
           const bounds = element.getBoundingClientRect();
