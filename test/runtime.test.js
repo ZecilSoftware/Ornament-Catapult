@@ -3160,7 +3160,7 @@ test('a real mouse drag sticks to the visible left, right, and far grove trees',
   }, [renderProbe]);
 });
 
-test('a replacement rescuer restores upright hats and reverses each freeze bonus once', async () => {
+test('rescued Frosty escapes 50% faster and can rejoin the rescue chain', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
@@ -3190,7 +3190,7 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
     });
 
     async function takeShot(targetY, expectedStatus) {
-      const { target, grab, size } = await page.evaluate(() => {
+      const { target, grab, size, walkSpeed } = await page.evaluate(() => {
         let previous;
         for (let i = 0; i < 360; i += 1) {
           window.advanceFrame(75);
@@ -3198,7 +3198,8 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
           if (previous && position && position[0] >= -1.8 && position[0] < -1.4) {
             const { width, height } = document.querySelector('canvas').getBoundingClientRect();
             const target = position.map((value, axis) => value + (value - previous[axis]) * 0.165 / 0.075);
-            return { target, grab: window.ornamentFrame.readyPoint, size: Math.min(width, height) };
+            const walkSpeed = Math.hypot(...position.map((value, axis) => value - previous[axis])) / 0.075;
+            return { target, grab: window.ornamentFrame.readyPoint, size: Math.min(width, height), walkSpeed };
           }
           previous = position;
         }
@@ -3227,6 +3228,7 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
       });
       assert.equal(contact.state, expectedStatus, JSON.stringify({ target, grab, yaw, pitch, contact }));
       assert.equal(contact.mass, 0.5);
+      return walkSpeed;
     }
 
     const sample = (frames) => page.evaluate((count) => {
@@ -3237,6 +3239,22 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
         ammo: window.ornamentFrame.models[0].name };
     }, frames);
 
+    async function hitWornHat(owner, expectedStatus) {
+      await menu.click();
+      await page.getByRole('button', { name: 'Test launch' }).click();
+      const result = await page.evaluate((hatOwner) => {
+        const [x, y, z] = hatOwner === 'Frosty' ? window.frostyFrame.hat : window.snowmanHats.rescuerHat;
+        const shot = window.ornamentShots.at(-1);
+        // Use a controlled flight from the loaded ammo to target the moving hat at close range.
+        shot.redirect({ x, y: y + 0.13, z: z + 1.2 }, { x: 0, y: 0, z: -45 });
+        const status = document.querySelector('#round-status');
+        for (let i = 0; i < 20 && status.textContent === 'In flight'; i += 1) window.advanceFrame();
+        shot.redirect({ x: -26, y: 1, z: 0 }, { x: -5, y: 0, z: 0 });
+        return status.textContent;
+      }, owner);
+      assert.equal(result, expectedStatus);
+    }
+
     async function interruptRescuer(expectedStatus) {
       await page.evaluate(() => {
         // Wait until the first rescuer has lifted Frosty's hat clear of the snow.
@@ -3246,19 +3264,7 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
         }
         throw new Error('The first rescuer did not pick up Frosty’s hat');
       });
-      await menu.click();
-      await page.getByRole('button', { name: 'Test launch' }).click();
-      const result = await page.evaluate(() => {
-        const [x, y, z] = window.snowmanHats.rescuerHat;
-        const shot = window.ornamentShots.at(-1);
-        // Use a controlled flight from the loaded ammo to target the moving hat at close range.
-        shot.redirect({ x, y: y + 0.13, z: z + 1.2 }, { x: 0, y: 0, z: -45 });
-        const status = document.querySelector('#round-status');
-        for (let i = 0; i < 20 && status.textContent === 'In flight'; i += 1) window.advanceFrame();
-        shot.redirect({ x: -26, y: 1, z: 0 }, { x: -5, y: 0, z: 0 });
-        return status.textContent;
-      });
-      assert.equal(result, expectedStatus);
+      await hitWornHat('rescuer', expectedStatus);
     }
 
     const observeCallout = (phrase) => page.evaluate((message) => {
@@ -3281,7 +3287,7 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
 
     await menu.click();
     await reset.click();
-    await takeShot(frostyShape.hat.y + 0.13, 'Frosty lost his hat');
+    const walkSpeed = await takeShot(frostyShape.hat.y + 0.13, 'Frosty lost his hat');
     const dropped = await sample(110);
     assert.ok(dropped.frosty.hat[1] < 0.6);
     assert.equal(dropped.score, '010000');
@@ -3297,9 +3303,23 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
     const rescued = await observeCallout('Frosty rescued');
     assert.ok(rescued.frosty.hat[1] >= 2.2 && rescued.hats.frostyUp > 0.99 && rescued.hats.brimBelowCrown);
     assert.ok(rescued.hats.replacement);
+    const escaping = await sample(8);
+    const escapeSpeed = Math.hypot(...escaping.frosty.position.map((value, axis) =>
+      value - rescued.frosty.position[axis])) / (8 / 60);
+    assert.ok(Math.abs(escapeSpeed / walkSpeed - 1.5) < 1e-6, `Escape speed ratio was ${escapeSpeed / walkSpeed}`);
+    assert.ok(escaping.frosty.position[0] > rescued.frosty.position[0]);
+    await hitWornHat('Frosty', 'Frosty lost his hat');
+    const strandedAgain = await sample(60);
+    assert.ok(strandedAgain.frosty.hat[1] < 0.6);
+    assert.equal(strandedAgain.score, '030000');
+
     const helperRescued = await observeCallout('Rescuer rescued');
     assert.ok(helperRescued.hats.rescuerHat[1] >= 2.2 && helperRescued.hats.rescuerUp > 0.99);
-    assert.equal((await sample(100)).score, '020000');
+    const rescuedAgain = await observeCallout('Frosty rescued');
+    assert.ok(rescuedAgain.frosty.hat[1] >= 2.2);
+    const afterExit = await sample(360);
+    assert.equal(afterExit.score, '030000');
+    assert.equal(afterExit.frosty.position, null);
 
     await menu.click();
     await ice.click();
@@ -3314,9 +3334,13 @@ test('a replacement rescuer restores upright hats and reverses each freeze bonus
     assert.equal((await sample(90)).score, '100000');
     const reversal = await observeCallout('Frosty thawed');
     assert.match(reversal.text, /Frosty thawed −50,000/);
-    assert.equal((await sample(90)).score, '050000');
+    await sample(8);
+    await hitWornHat('Frosty', 'Frosty frozen');
+    assert.equal((await sample(90)).score, '100000');
     const helperReversal = await observeCallout('Rescuer thawed');
     assert.match(helperReversal.text, /Rescuer thawed −50,000/);
+    const repeatReversal = await observeCallout('Frosty thawed');
+    assert.match(repeatReversal.text, /Frosty thawed −50,000/);
     assert.equal((await sample(150)).score, '000000');
 
     await menu.click();

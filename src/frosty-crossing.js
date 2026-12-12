@@ -5,6 +5,8 @@ export const frostyHitPoints = 10_000;
 export const frostyFreezePoints = 50_000;
 
 const laneCenter = new Vector3(-2, 1.2, treeZ + 5.3);
+const crossingDuration = 8;
+const escapeSpeedMultiplier = 1.5;
 const danceDuration = 0.8;
 const rescueDelay = 4.5;
 const rescueWalkSpeed = 3.4;
@@ -210,7 +212,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         };
         target.frozen = false;
         target.model.setFrozen(false);
-        target.phase = target === frosty ? 'walking' : 'leaving';
+        target.phase = target === frosty ? 'escaping' : 'leaving';
         poseWorn(target, reducedMotion, { walking: false });
         stranded.shift();
         if (stranded.length) {
@@ -240,9 +242,11 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
           actor.model.hat.position.copy(looseHat.position);
           actor.model.hat.quaternion.copy(looseHat.quaternion);
         }
-      } else if (actor.phase === 'walking' || actor.phase === 'leaving') {
-        const point = actor.phase === 'walking' ? exit : entry;
-        const speed = actor.phase === 'walking' ? entry.distanceTo(exit) / 8 : rescueWalkSpeed;
+      } else if (actor.phase === 'walking' || actor.phase === 'escaping' || actor.phase === 'leaving') {
+        const leaving = actor.phase === 'leaving';
+        const point = leaving ? entry : exit;
+        const speed = leaving ? rescueWalkSpeed : entry.distanceTo(exit) / crossingDuration *
+          (actor.phase === 'escaping' ? escapeSpeedMultiplier : 1);
         if (actor.dance === 0 && walkToward(actor, point, dt * speed)) hide(actor);
         else poseWorn(actor, reducedMotion);
       }
