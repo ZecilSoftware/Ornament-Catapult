@@ -64,6 +64,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
   const landedToys = new Map();
   const activeShots = new Map();
   const scoredPairs = new Set();
+  const comboTimes = new Map();
   let round;
   let projectile;
   let heavyShot = false;
@@ -72,7 +73,6 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
   let score;
   let reactionTime;
   let detachedCount;
-  let comboTimes;
   let pendingCelebration;
   let bloom;
   let ambientOcclusion = false;
@@ -241,8 +241,23 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
   }
 
   function scoreReactionTick(tick, { detachments, secondaryImpacts, movedProps }, awards, comboImpacts) {
-    for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point, tick });
-    let contactPoint;
+    for (const [id, { detachment, contact, travel }] of comboTimes) {
+      if (tick - Math.max(detachment, contact, travel) > comboWindowTicks) comboTimes.delete(id);
+    }
+    const updatedReactions = new Map();
+    function recordComboEvent({ reactionId, point }, kind) {
+      if (reactionId === undefined) return;
+      if (!comboTimes.has(reactionId)) {
+        comboTimes.set(reactionId, { detachment: -Infinity, contact: -Infinity, travel: -Infinity });
+      }
+      comboTimes.get(reactionId)[kind] = tick;
+      updatedReactions.set(reactionId, point);
+    }
+
+    for (const detachment of detachments) {
+      awards.push({ points: detachedOrnamentPoints, point: detachment.point, tick });
+      recordComboEvent(detachment, 'detachment');
+    }
     for (const impact of secondaryImpacts) {
       if (!impact.playerCaused) continue;
       const { source, sourceIndex, target, targetIndex, point } = impact;
@@ -252,15 +267,15 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
       scoredPairs.add(pair);
       awards.push({ points: secondaryContactPoints, point, tick });
       comboImpacts.add(impact);
-      contactPoint = point;
+      recordComboEvent(impact, 'contact');
     }
-    if (detachments.length) comboTimes.detachment = tick;
-    if (contactPoint) comboTimes.contact = tick;
-    if (movedProps.length) comboTimes.travel = tick;
-    if (tick - Math.min(comboTimes.detachment, comboTimes.contact, comboTimes.travel) <= comboWindowTicks) {
-      const point = movedProps.at(-1) ?? contactPoint ?? detachments.at(-1);
-      awards.push({ points: comboBonusPoints, point, tick, combo: true });
-      comboTimes = { detachment: -Infinity, contact: -Infinity, travel: -Infinity };
+    for (const movement of movedProps) recordComboEvent(movement, 'travel');
+    for (const [id, point] of updatedReactions) {
+      const { detachment, contact, travel } = comboTimes.get(id);
+      if (tick - Math.min(detachment, contact, travel) <= comboWindowTicks) {
+        awards.push({ points: comboBonusPoints, point, tick, combo: true });
+        comboTimes.delete(id);
+      }
     }
   }
 
@@ -296,7 +311,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;
-    comboTimes = { detachment: -Infinity, contact: -Infinity, travel: -Infinity };
+    comboTimes.clear();
     pendingCelebration = undefined;
     syncProps();
     syncSanta();

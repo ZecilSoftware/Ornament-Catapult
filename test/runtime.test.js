@@ -985,7 +985,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
   }, [renderProbe]);
 });
 
-test('the standard combo survives two 283 ms frame replays with FX on', async () => {
+test('the standard combo survives a two-second stall after impact at a 283 ms FX-on cadence', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 800, height: 450 });
     await page.addInitScript(() => {
@@ -1000,19 +1000,41 @@ test('the standard combo survives two 283 ms frame replays with FX on', async ()
       const launch = document.querySelector('#launch');
       const reset = document.querySelector('#reset');
       const score = document.querySelector('#chaos-score-value');
+      const status = document.querySelector('#round-status');
+      const notice = document.querySelector('#miss-penalty');
       const effects = document.querySelector('#effects');
       const fxOn = effects.getAttribute('aria-pressed') === 'true';
       const rounds = [];
       const scoreTraces = [];
+      const overlapFrames = [];
+      const arrivalMismatches = [];
+      let stalls = 0;
+      const awards = () => [...document.querySelectorAll('.score-flights > span')];
       window.advanceSlowFrame();
       for (let replay = 0; replay < 2; replay += 1) {
         const initialScore = score.textContent;
         launch.click();
         const combos = new Set();
         const scoreTrace = [];
+        let stalled = false;
         for (let frame = 0; frame < 80; frame += 1) {
-          // The replay keeps a 283 ms median, with a stretch of slower frames during the reaction.
-          window.advanceSlowFrame(replay && frame >= 4 && frame < 14 ? 383 : 283);
+          const before = awards();
+          const beforeScore = Number(score.textContent);
+          const stall = replay === 1 && !stalled && status.textContent === 'Tree hit';
+          if (stall) {
+            stalls += 1;
+            stalled = true;
+          }
+          window.advanceSlowFrame(stall ? 2000 : 283);
+          const landed = before.filter((label) => !label.isConnected)
+            .reduce((sum, label) => sum + Number(label.textContent.split('+').at(-1).replaceAll(',', '')), 0);
+          if (Number(score.textContent) - beforeScore !== landed) arrivalMismatches.push({ replay, frame });
+          const digits = score.getBoundingClientRect();
+          if (notice.hidden && awards().some((label) => {
+            const bounds = label.getBoundingClientRect();
+            return bounds.left < digits.right && bounds.right > digits.left &&
+              bounds.top < digits.bottom && bounds.bottom > digits.top;
+          })) overlapFrames.push({ replay, frame });
           document.querySelectorAll('.combo-award').forEach((label) => combos.add(label));
           scoreTrace.push(score.textContent);
         }
@@ -1025,13 +1047,16 @@ test('the standard combo survives two 283 ms frame replays with FX on', async ()
         });
         reset.click();
       }
-      return { fxOn, rounds, scoreTraces };
+      return { fxOn, rounds, scoreTraces, stalls, overlapFrames, arrivalMismatches };
     });
     assert.equal(result.fxOn, true);
+    assert.equal(result.stalls, 1);
     assert.deepEqual(result.rounds, Array.from({ length: 2 }, () => ({
       initialScore: '000000', settledScore: '045000', combos: ['Combo +5,000'], pending: 0,
     })));
     assert.deepEqual(result.scoreTraces[0], result.scoreTraces[1]);
+    assert.deepEqual(result.overlapFrames, []);
+    assert.deepEqual(result.arrivalMismatches, []);
   });
 });
 
@@ -1745,9 +1770,9 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
       const hitState = state;
       const hitScore = score;
       // A high shot gives the falling decoration time to hit the snow during flight.
-      runtime.launch({ velocity: { x: 0, y: 8, z: 0 } });
+      runtime.launch({ velocity: { x: 0, y: 3, z: 0 } });
       const launchScore = score;
-      for (let step = 0; step < 30 && state === 'in-flight' && score === hitScore; step += 1) advance();
+      for (let step = 0; step < 30 && state === 'in-flight' && score < 41_000; step += 1) advance();
       const afterReaction = { state, score };
       runtime.dispose();
       return { hitState, hitScore, launchScore, afterReaction };
@@ -1757,8 +1782,79 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
     assert.equal(result.hitScore, 35_000);
     assert.equal(result.launchScore, result.hitScore);
     assert.equal(result.afterReaction.state, 'in-flight');
-    assert.ok(result.afterReaction.score > result.launchScore);
+    // The five snow contacts alone could only bring the score to 40,000.
+    assert.ok(result.afterReaction.score >= 41_000);
   });
+});
+
+test('a separate toy shot cannot complete the combo on a later tree hit', async () => {
+  await withBrowserPage(async (page, url) => {
+    const testUrl = new URL('runtime-test', url).href;
+    await page.route(testUrl, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><div id="viewport" style="width: 400px; height: 300px"></div>',
+    }));
+    await page.goto(testUrl);
+
+    const result = await page.evaluate(async () => {
+      const { createRuntime } = await import('/src/runtime.js');
+      const { groundY, presents } = await import('/src/layout.js');
+      await import('/ornament-render-probe.js');
+      Math.random = () => 0.45;
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      const advance = (steps = 1) => callback((frame += steps) * 1000 / 60);
+      let state;
+      let score;
+      const runtime = createRuntime({
+        viewport: document.querySelector('#viewport'),
+        onRoundState: (value) => { state = value; },
+        onScoreChange: (value) => { score = value; },
+      });
+      runtime.setEnhancedEffects(false);
+      const impacts = [];
+      runtime.onImpact((impact) => impacts.push(impact));
+      advance();
+      runtime.launchPreset();
+      for (let step = 0; step < 90; step += 1) advance(4);
+      const settledScore = score;
+
+      // Open a gift away from the tree and wait for its toy to land.
+      runtime.launchPreset();
+      const { x, z, height } = presents[0];
+      window.ornamentShots.at(-1).redirect(
+        { x, y: groundY + height / 2, z: z + 0.9 }, { x: 0, y: 0, z: -90 });
+      for (let step = 0; step < 35; step += 1) advance(4);
+      const [toyX, toyY, toyZ] = window.ornamentFrame.giftToys[0].position;
+
+      const beforeToy = impacts.length;
+      const launchedAtToy = runtime.launchPreset();
+      window.ornamentShots.at(-1).redirect(
+        { x: toyX + 0.6, y: toyY, z: toyZ - 0.6 }, { x: -28, y: 0, z: 28 });
+      for (let step = 0; step < 15; step += 1) advance(4);
+      if (state === 'in-flight') {
+        // End the separate shot in the snow without letting it hit the tree.
+        window.ornamentShots.at(-1).redirect({ x: 7, y: 0.31, z: -4 }, { x: 0, y: -5, z: 0 });
+        advance(4);
+      }
+      const [movedX, , movedZ] = window.ornamentFrame.giftToys[0].position;
+      const toyHitSnow = impacts.slice(beforeToy).some(({ source, target, playerCaused }) =>
+        source === 'toy' && target === 'ground' && playerCaused);
+      const scoreBeforeTree = score;
+      const launched = runtime.launchPreset();
+      for (let step = 0; step < 60 && state === 'in-flight'; step += 1) advance();
+      const laterTree = { launched, state, impactPoints: score - scoreBeforeTree };
+      runtime.dispose();
+      return { settledScore, launchedAtToy, toyHitSnow, travel: Math.hypot(movedX - toyX, movedZ - toyZ), laterTree };
+    });
+
+    assert.equal(result.settledScore, 45_000);
+    assert.equal(result.launchedAtToy, true);
+    assert.equal(result.toyHitSnow, true);
+    assert.ok(result.travel >= 0.65);
+    assert.deepEqual(result.laterTree, { launched: true, state: 'hit', impactPoints: 5_000 });
+  }, [renderProbe]);
 });
 
 test('snow and arena misses cost points once, show brief feedback, and reload', async () => {
