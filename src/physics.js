@@ -10,8 +10,10 @@ const fixedStep = 1 / 60;
 const maxSubsteps = 5;
 const maxCollisionSubsteps = 8;
 const hangerBreakForce = 8;
+const hangerLoadTolerance = 0.005;
 const maxDislodgedSpeed = 6;
 const minimumSecondarySpeed = 0.75;
+const minimumMotionTransfer = 0.05;
 const projectileLinearDamping = 0.01;
 const treeGroup = 1;
 const projectileGroup = 2;
@@ -211,6 +213,49 @@ export function createRoundPhysics() {
   let secondaryImpacts = [];
   let detachments = [];
   const reportedPairs = new Set();
+  const motionSource = new WeakMap();
+  const hangerLoadSource = new WeakMap();
+  const strainedHangers = new Map();
+  const contactCauses = new Map();
+  const motionTransfers = new Map();
+  const velocityAtContact = new Vec3();
+  const contactPosition = new Vec3();
+
+  function transferMotion(body, strength, source) {
+    if (body.type !== Body.DYNAMIC) return;
+    const current = motionTransfers.get(body);
+    if (!current || strength > current.strength || (strength === current.strength && source === 'player')) {
+      motionTransfers.set(body, { strength, source });
+    }
+  }
+
+  function contactApproach(body, offset, normal) {
+    body.position.vadd(offset, contactPosition);
+    body.getVelocityAtWorldPoint(contactPosition, velocityAtContact);
+    return velocityAtContact.dot(normal);
+  }
+
+  function trackContact(contact) {
+    const previous = contactCauses.get(contact);
+    if (previous) return previous;
+    const { bi, bj, ri, rj, ni } = contact;
+    const approachA = contactApproach(bi, ri, ni);
+    const approachB = -contactApproach(bj, rj, ni);
+    const speed = approachA + approachB;
+    let source;
+    if (speed >= minimumMotionTransfer) {
+      const aDrives = approachA >= approachB;
+      source = motionSource.get(aDrives ? bi : bj);
+      transferMotion(aDrives ? bj : bi, speed, source);
+    } else if (Math.abs(approachA) < minimumMotionTransfer && Math.abs(approachB) < minimumMotionTransfer) {
+      // The solver can separate an overlapping placement even at zero closing speed.
+      if (motionSource.get(bi) === 'santa') transferMotion(bj, 0, 'santa');
+      if (motionSource.get(bj) === 'santa') transferMotion(bi, 0, 'santa');
+    }
+    const cause = { speed, playerCaused: source === 'player' };
+    contactCauses.set(contact, cause);
+    return cause;
+  }
 
   function launch({ x, y, z }, position = launchOrigin) {
     const projectile = new Body({
@@ -230,7 +275,9 @@ export function createRoundPhysics() {
       santaImpact: null,
       attachment: null,
     };
+    motionSource.set(projectile, 'player');
     projectile.addEventListener('collide', ({ body, contact }) => {
+      trackContact(contact);
       if (shot.impact) {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
         return;
@@ -282,6 +329,7 @@ export function createRoundPhysics() {
         attachedShot.attachment = null;
         body.type = Body.DYNAMIC;
         dislodgedBodies.add(body);
+        motionSource.set(body, 'player');
         body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
         detachments.push(contactPoint(body, contact));
       }
@@ -326,7 +374,7 @@ export function createRoundPhysics() {
 
   function recordSecondary(source, { body: target, contact }) {
     // A contact can have several equations and both props can receive the same event.
-    const speed = contact.getImpactVelocityAlongNormal();
+    const { speed, playerCaused } = trackContact(contact);
     if (!firstTreeImpact || speed < minimumSecondarySpeed || !roles.has(target)) return;
     const key = source.id < target.id ? `${source.id}:${target.id}` : `${target.id}:${source.id}`;
     if (reportedPairs.has(key)) return;
@@ -341,12 +389,14 @@ export function createRoundPhysics() {
       point: contactPoint(target === ground ? ground : source, contact),
       speed,
       branchIndex: null,
+      playerCaused,
     });
   }
 
   for (const ornament of allOrnaments) {
     ornament.body.addEventListener('collide', (event) => {
       if (!ornament.hanger) recordSecondary(ornament.body, event);
+      else trackContact(event.contact);
     });
   }
   for (const gift of [...gifts, ...extraGifts]) {
@@ -378,6 +428,23 @@ export function createRoundPhysics() {
   const branchUp = new Vec3();
   const restoringTorque = new Vec3();
 
+  const tierAnchor = new Vec3();
+  const ornamentAnchor = new Vec3();
+
+  function rememberStrainedHangers() {
+    strainedHangers.clear();
+    for (const { body, hanger } of allOrnaments) {
+      if (!hanger || !body.world || !hangerLoadSource.has(hanger)) continue;
+      const tier = hanger.bodyA;
+      tier.pointToWorldFrame(hanger.pivotA, tierAnchor);
+      body.pointToWorldFrame(hanger.pivotB, ornamentAnchor);
+      // Keep the source of an anchor separation already present before new impulses arrive.
+      if (tierAnchor.distanceSquared(ornamentAnchor) > hangerLoadTolerance ** 2) {
+        strainedHangers.set(hanger, hangerLoadSource.get(hanger));
+      }
+    }
+  }
+
   function simulateStep(dt) {
     for (const branch of branches) {
       branch.quaternion.vmult(up, branchUp);
@@ -389,7 +456,19 @@ export function createRoundPhysics() {
       );
     }
 
+    rememberStrainedHangers();
+    contactCauses.clear();
+    motionTransfers.clear();
     world.step(dt);
+    // A hit to a still-hanging ornament transfers motion through its constraint.
+    for (const { body, hanger, branch } of allOrnaments) {
+      const transfer = motionTransfers.get(body);
+      if (hanger && transfer) transferMotion(branches[branch], transfer.strength, transfer.source);
+    }
+    // Apply transfers together so simultaneous contacts read the same pre-step provenance.
+    for (const [body, { source }] of motionTransfers) {
+      motionSource.set(body, source);
+    }
     for (const [body, burst] of pendingGiftBursts) {
       world.removeBody(body);
       roles.delete(body);
@@ -408,11 +487,22 @@ export function createRoundPhysics() {
     for (const ornament of allOrnaments) {
       const { hanger } = ornament;
       if (!hanger || !ornament.body.world) continue;
+      const { body, branch } = ornament;
+      const directHit = directHits.get(body);
+      const localTransfer = motionTransfers.get(body);
+      const newLoadSource = localTransfer ? localTransfer.source : motionSource.get(branches[branch]);
+      const loadSource = strainedHangers.get(hanger) ?? newLoadSource;
       const tension = Math.hypot(hanger.equationX.multiplier, hanger.equationY.multiplier, hanger.equationZ.multiplier);
-      if (tension < hangerBreakForce && !directHits.has(ornament.body)) continue;
+      if (tension < hangerBreakForce && !directHit) {
+        if (loadSource) hangerLoadSource.set(hanger, loadSource);
+        else hangerLoadSource.delete(hanger);
+        continue;
+      }
       world.removeConstraint(hanger);
       ornament.hanger = null;
-      detachments.push(directHits.get(ornament.body) ?? ornament.body.position.clone());
+      const breakSource = directHit ? 'player' : loadSource;
+      motionSource.set(body, breakSource);
+      if (breakSource === 'player') detachments.push(directHit ?? body.position.clone());
     }
 
     for (const [shot, { body, impact, attachment }] of pendingHits) {
@@ -420,9 +510,12 @@ export function createRoundPhysics() {
         // The rigid trunk passes a short, off-center jolt to the lowest tier.
         const offset = new Vec3(impact.point.x, 0.65, impact.point.z - treeZ);
         branches[0].applyImpulse(new Vec3(-offset.x, 0, -offset.z).scale(impact.speed * 0.4), offset);
+        // This impulse can load a hanger in the next solve, after this step's breaks.
+        motionSource.set(branches[0], 'player');
       }
       const projectile = shot.body;
       projectile.type = Body.KINEMATIC;
+      motionSource.delete(projectile);
       projectile.collisionFilterGroup = propGroup;
       projectile.collisionFilterMask = projectileGroup;
       projectile.velocity.setZero();
@@ -445,6 +538,7 @@ export function createRoundPhysics() {
   }
 
   function placeGift(body) {
+    motionSource.set(body, 'santa');
     body.velocity.setZero();
     body.angularVelocity.setZero();
     body.aabbNeedsUpdate = true;
@@ -487,8 +581,11 @@ export function createRoundPhysics() {
         const ornament = santaOrnaments[index];
         const { body, branch } = ornament;
         ornament.hanger ??= makeHanger(body, santaDecorations[index]);
+        hangerLoadSource.set(ornament.hanger, 'santa');
         const { position } = santaDecorations[index];
         const tier = branches[branch];
+        motionSource.set(body, 'santa');
+        motionSource.set(tier, 'santa');
         tier.pointToWorldFrame(new Vec3(position.x, position.y - treeLayers[branch].bottom, position.z),
           body.position);
         body.quaternion.copy(tier.quaternion);
