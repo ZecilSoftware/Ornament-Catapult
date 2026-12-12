@@ -1,8 +1,14 @@
-import { Vector3 } from 'three';
+import { Body } from 'cannon-es';
+import { Quaternion, Vector3 } from 'three';
 import { groundY, treeZ } from './layout.js';
 
 const laughDuration = 0.85;
 const flinchDuration = 0.38;
+const dipDuration = 0.32;
+const raiseDuration = 0.42;
+// Horizontal distance from the root to the mouth at the bottom of the dip.
+const pickupReach = 1.22;
+const pickupRange = 2.8;
 const walk = { duration: 7.4, footfall: 0.29, stride: 0.46, phases: [0, 0.5, 0.75, 0.25] };
 const run = { duration: 3.3, footfall: 0.14, stride: 0.81, phases: [0, 0.18, 0.5, 0.68] };
 
@@ -13,6 +19,13 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
   const finish = new Vector3();
   const exit = new Vector3();
   const position = new Vector3();
+  const pickupStop = new Vector3();
+  const identity = new Quaternion();
+  const groundBells = new Map();
+  let bellTarget;
+  let carriedBells;
+  let liftPosition;
+  let liftOrientation;
   let wait = 9 + random() * 7;
   let phase = 'waiting';
   let direction;
@@ -26,13 +39,13 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
   function pose() {
     model.root.position.set(position.x, groundY, position.z);
     model.root.rotation.y = yaw;
-    if (phase === 'crossing') round.moveReindeer(position.x, position.z, yaw);
+    if (phase === 'crossing' || phase === 'fetching') round.moveReindeer(position.x, position.z, yaw);
   }
 
   function projectPath() {
     screen.copy(center).project(camera);
-    finish.set(0.69 * direction, screen.y, screen.z).unproject(camera);
-    exit.set(1.19 * direction, screen.y, screen.z).unproject(camera);
+    finish.set(0.69 * direction, screen.y, screen.z).unproject(camera).setY(groundY);
+    exit.set(1.19 * direction, screen.y, screen.z).unproject(camera).setY(groundY);
   }
 
   function face(point) {
@@ -45,7 +58,7 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
     direction = random() < 0.5 ? 1 : -1;
     gait = random() < 0.5 ? walk : run;
     projectPath();
-    position.set(-1.18 * direction, screen.y, screen.z).unproject(camera);
+    position.set(-1.18 * direction, screen.y, screen.z).unproject(camera).setY(groundY);
     const length = position.distanceTo(finish);
     speed = length / gait.duration;
     exitSpeed = length / run.duration;
@@ -54,6 +67,7 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
     age = 0;
     cueTime = gait.footfall * 0.65;
     pose();
+    model.bells.visible = true;
     model.root.visible = true;
   }
 
@@ -70,6 +84,48 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
     position.lerp(point, distance > 0 ? Math.min(1, dt * speed / distance) : 1);
     pose();
     return distance <= dt * speed;
+  }
+
+  function lookForBells() {
+    let nearest = pickupRange;
+    for (const [mesh, body] of groundBells) {
+      if (body.sleepState !== Body.SLEEPING) continue;
+      const dx = body.position.x - position.x;
+      const dz = body.position.z - position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance >= nearest || dx * Math.cos(yaw) - dz * Math.sin(yaw) <= pickupReach) continue;
+      screen.copy(mesh.position).project(camera);
+      if (Math.abs(screen.x) > 0.96 || Math.abs(screen.y) > 0.92) continue;
+      nearest = distance;
+      bellTarget = mesh;
+    }
+    if (!bellTarget) return;
+
+    face(bellTarget.position);
+    pickupStop.copy(bellTarget.position).setY(groundY);
+    pickupStop.x -= Math.cos(yaw) * pickupReach;
+    pickupStop.z += Math.sin(yaw) * pickupReach;
+    phase = 'fetching';
+  }
+
+  function updatePickup(reducedMotion) {
+    const lift = Math.min(1, Math.max(0, (age - dipDuration) / raiseDuration));
+    const dip = Math.min(1, age / dipDuration) * (1 - lift);
+    model.animate('pickup', age, null, reducedMotion, dip);
+    if (age < dipDuration) return;
+
+    if (!carriedBells) {
+      carriedBells = bellTarget;
+      round.removeReindeerBells(groundBells.get(bellTarget));
+      groundBells.delete(bellTarget);
+      bellTarget = undefined;
+      model.carryMount.attach(carriedBells);
+      liftPosition = carriedBells.position.clone();
+      liftOrientation = carriedBells.quaternion.clone();
+    }
+    carriedBells.position.copy(liftPosition).multiplyScalar(1 - lift);
+    carriedBells.quaternion.copy(liftOrientation).slerp(identity, lift);
+    if (lift === 1) leave();
   }
 
   return {
@@ -89,11 +145,29 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
     },
     clear() {
       round.removeReindeer();
+      for (const [mesh, body] of groundBells) {
+        mesh.removeFromParent();
+        round.removeReindeerBells(body);
+      }
+      groundBells.clear();
+      bellTarget = undefined;
+      carriedBells?.removeFromParent();
+      carriedBells = undefined;
+      model.bells.visible = true;
       model.root.visible = false;
     },
+    syncBells() {
+      for (const [mesh, body] of groundBells) {
+        mesh.position.copy(body.position);
+        mesh.quaternion.copy(body.quaternion);
+      }
+    },
     hit() {
-      if (phase !== 'crossing') return;
+      if (phase !== 'crossing' && phase !== 'fetching') return;
       round.removeReindeer();
+      bellTarget = undefined;
+      const mesh = model.dropBells();
+      groundBells.set(mesh, round.dropReindeerBells(mesh.position, mesh.quaternion));
       phase = 'hit';
       age = 0;
     },
@@ -104,6 +178,8 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
           if (wait <= 0) begin();
           break;
         case 'crossing':
+          lookForBells();
+          if (phase === 'fetching') break;
           if (moveToward(finish, dt, speed)) {
             round.removeReindeer();
             phase = 'laugh';
@@ -111,6 +187,17 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
             playCue('laugh');
           }
           break;
+        case 'fetching':
+          if (moveToward(pickupStop, dt, speed)) {
+            round.removeReindeer();
+            phase = 'pickup';
+            age = 0;
+          }
+          break;
+        case 'pickup':
+          age += dt;
+          updatePickup(reducedMotion);
+          return;
         case 'laugh':
           if (age >= laughDuration) leave();
           break;
@@ -121,13 +208,17 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
           if (moveToward(exit, dt, exitSpeed)) {
             phase = 'waiting';
             wait = 9 + random() * 7;
+            carriedBells?.removeFromParent();
+            carriedBells = undefined;
             model.root.visible = false;
           }
           break;
       }
 
       if (phase === 'waiting') return;
-      const movingGait = phase === 'crossing' ? gait : phase === 'leaving' ? run : null;
+      let movingGait = null;
+      if (phase === 'crossing' || phase === 'fetching') movingGait = gait;
+      if (phase === 'leaving') movingGait = run;
       age += dt;
       if (movingGait && age >= cueTime) {
         playCue(movingGait === run ? 'gallop' : 'hoof');

@@ -26,7 +26,7 @@ const groundGroup = 8;
 const santaGroup = 16;
 const reindeerGroup = 32;
 const frostyGroup = 64;
-const looseHatGroup = 128;
+const costumeGroup = 128;
 const maxGlancingApproach = 0.55;
 const minimumRicochetSpeed = 16;
 const ricochetRetention = 0.8;
@@ -248,6 +248,7 @@ export function createRoundPhysics() {
   reindeer.addShape(new Box(new Vec3(0.81, 0.41, 0.43)), new Vec3(0, 1.27, 0));
   reindeer.addShape(new Sphere(0.32), new Vec3(0.94, 2.06, 0));
   let reindeerImpact;
+  const reindeerBells = new Set();
   const snowmen = [];
   const snowmanTargets = new Map();
   const pendingSnowmanHits = new Map();
@@ -264,7 +265,7 @@ export function createRoundPhysics() {
     const looseHat = new Body({
       mass: 0.22,
       shape: hatShape(),
-      collisionFilterGroup: looseHatGroup,
+      collisionFilterGroup: costumeGroup,
       collisionFilterMask: groundGroup,
       linearDamping: 0.36,
       angularDamping: 0.42,
@@ -823,6 +824,26 @@ export function createRoundPhysics() {
       reindeerImpact = undefined;
       return impact;
     },
+    dropReindeerBells(position, orientation) {
+      const body = new Body({
+        mass: 0.15,
+        shape: new Sphere(0.23),
+        collisionFilterGroup: costumeGroup,
+        collisionFilterMask: groundGroup,
+        linearDamping: 0.7,
+        angularDamping: 0.82,
+        position: new Vec3(position.x, position.y, position.z),
+        angularVelocity: new Vec3(3, 0.7, -2),
+      });
+      body.quaternion.copy(orientation);
+      world.addBody(body);
+      reindeerBells.add(body);
+      return body;
+    },
+    removeReindeerBells(body) {
+      world.removeBody(body);
+      reindeerBells.delete(body);
+    },
     addSnowman,
     drainSnowmanImpacts() {
       const impacts = snowmanImpacts;
@@ -887,6 +908,9 @@ export function createRoundPhysics() {
       return firstTreeImpact;
     },
     get hasMovingProps() {
+      for (const body of reindeerBells) {
+        if (body.sleepState !== Body.SLEEPING) return true;
+      }
       if (snowmen.some(({ looseHat }) => looseHat.world && looseHat.sleepState !== Body.SLEEPING)) return true;
       return [...toys, ...extraGifts].some((body) => body.world && body.sleepState !== Body.SLEEPING);
     },

@@ -201,6 +201,12 @@ Cannon registers a kinematic body with simple torso and head shapes during the h
 
 The trusted **Play** action unlocks the shared Web Audio context so hoofsteps can play before the first shot. Hoof crunches combine a cached filtered noise buffer with a short low tone. The laugh repitches the existing voiced sample over three syllables, and a pitched grunt with a falling tone supplies the pain yell. All three use the existing tracked voices and Sound toggle.
 
+## ZEC-377 reindeer bell recovery
+
+The crossing controller clones the visible scarf bells at their world pose after a confirmed hit. The clone shares the reindeer model's geometry and materials. Cannon advances a ground-only body for each loose set, and the runtime syncs the meshes after stepping. Unsettled bells keep physics running after the projectile is gone and have no scoring or aim collider.
+
+Each crossing looks ahead for the nearest settled set within reach and in view. The reindeer stays hittable while approaching it. At the pickup stop it removes its hit collider, bows toward the bells, and transfers the loose mesh from its removed physics body to the animated mouth mount. The carried mesh leaves with the reindeer and is then removed. Reset and disposal clear loose bodies and meshes and detach any carried set.
+
 ## ZEC-345 chain reaction bonus
 
 Physics assigns a reaction ID on a shot’s first main-tree contact. The ID follows that shot through a ricochet and travels with the existing motion attribution through contacts, hanger loads, and released ornaments. Contacts from player shots before a tree hit retain player attribution for base scoring and carry no reaction ID. Physics measures horizontal travel on loose ornaments, intact gifts, and landed toys starting at a reaction-tagged contact or detachment. It spends the body’s round-wide travel credit once that tagged movement reaches 0.65 units. The pending measurement ends if the body sleeps, leaves the world, is reset by Santa, or gains a different source of motion.

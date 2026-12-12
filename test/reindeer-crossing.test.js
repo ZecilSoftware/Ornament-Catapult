@@ -150,3 +150,73 @@ test('an ornament strike claims one hit and ends the crossing without a laugh', 
     playfield.dispose();
   }
 });
+
+test('a later reindeer collects a grounded bell set and carries it out of view', () => {
+  const playfield = createScene();
+  const { camera, reindeer: model, scene } = playfield;
+  playfield.resize(390 / 844);
+  camera.updateMatrixWorld();
+  const round = createRoundPhysics();
+  const rolls = [0, 0, 0, 0, 0.8, 0.8];
+  const crossing = createReindeerCrossing({
+    round, model, camera, random: () => rolls.shift() ?? 0, playCue() {},
+  });
+  const step = 1 / 60;
+  const looseBells = () => scene.getObjectByName('reindeer-loose-bells');
+
+  function advanceUntil(reached, seconds, message) {
+    for (let tick = 0; tick < seconds / step && !reached(); tick += 1) {
+      crossing.update(step, true);
+      if (round.hasMovingProps) {
+        round.step(step);
+        crossing.syncBells();
+      }
+    }
+    assert.ok(reached(), message);
+  }
+
+  try {
+    const flank = new Vector3(0, 0, 1);
+    const position = new Vector3();
+    const flankOffset = new Vector3(0, 1.27, 0);
+    const inView = () => model.root.visible &&
+      Math.abs(position.copy(model.root.position).add(flankOffset).project(camera).x) < 0.2;
+    advanceUntil(inView, 15, 'the first reindeer crosses into view');
+    flank.applyQuaternion(model.root.quaternion);
+    const start = model.root.position.clone().add(new Vector3(0, 1.27, 0)).addScaledVector(flank, 2.1);
+    const shot = round.launch(flank.multiplyScalar(-60), start);
+    round.step(0.05);
+    assert.equal(round.takeReindeerImpact()?.target, 'reindeer');
+    crossing.hit();
+    round.removeShot(shot);
+
+    const bells = looseBells();
+    assert.ok(bells.position.y > 1);
+    assert.equal(model.bells.visible, false);
+    assert.equal(round.hasMovingProps, true, 'the bells keep physics awake after the shot is removed');
+    advanceUntil(() => !round.hasMovingProps, 5, 'the bells settle');
+    assert.ok(bells.position.y > 0 && bells.position.y < 0.3);
+    assert.equal(bells.parent, scene);
+    advanceUntil(() => !model.root.visible, 4, 'the struck reindeer leaves');
+    assert.equal(looseBells(), bells);
+
+    advanceUntil(() => bells.parent === model.carryMount, 15, 'a crossing from the other side picks up the same bells');
+    assert.equal(model.bells.visible, true, 'the helper still wears its own bells');
+    advanceUntil(() => bells.position.lengthSq() === 0, 1, 'the bells finish lifting into the mouth');
+    assert.equal(model.root.visible, true);
+    assert.equal(round.hasMovingProps, false);
+    advanceUntil(() => !model.root.visible, 4, 'the helper exits');
+    assert.equal(bells.parent, null);
+    assert.equal(looseBells(), undefined);
+
+    advanceUntil(() => model.root.visible, 10, 'the following reindeer enters');
+    crossing.hit();
+    assert.ok(looseBells());
+    crossing.clear();
+    assert.equal(looseBells(), undefined);
+    assert.equal(round.hasMovingProps, false);
+  } finally {
+    crossing.clear();
+    playfield.dispose();
+  }
+});
