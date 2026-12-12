@@ -721,6 +721,8 @@ const renderProbe = {
           ) : false,
           rescuerUp: hatUp(helperHat),
           rescuerHat: positionOf(helperHat),
+          rescuer: positionOf(rescuer),
+          replacementHat: positionOf(scene.getObjectByName('frosty-rescuer-2-top-hat')),
           replacement: positionOf(scene.getObjectByName('frosty-rescuer-2')),
         };
         window.ornamentFrame = {
@@ -3502,4 +3504,140 @@ test('a real-time pointer shot just below Frosty’s brim knocks off his hat', a
     assert.match(result.impact.status, /^Frosty lost his hat/, JSON.stringify(result));
     await page.waitForFunction(() => window.frostyFrame.hat?.[1] < 0.7);
   }, [renderProbe], { fixedAmmo: false });
+});
+
+test('pointer shots can freeze a hatless snowman and strand rescuers during approach and carry', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      let next;
+      let clock = 0;
+      Math.random = () => 0;
+      window.requestAnimationFrame = (callback) => { next = callback; };
+      window.advanceFrame = () => next(clock += 1000 / 60);
+      window.ornamentAmmoRandom = () => window.ammoRoll ?? 0.5;
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPlayfield(page, url);
+    await page.evaluate(async () => {
+      const { Scene } = await import('/ornament-render-probe.js');
+      const probe = Scene.prototype.onBeforeRender;
+      Scene.prototype.onBeforeRender = function (...args) {
+        probe.apply(this, args);
+        // Keep the simulation and pointer path intact while advancing the test clock.
+        args[2].layers.disableAll();
+      };
+      const fx = document.querySelector('#effects');
+      if (fx.getAttribute('aria-pressed') === 'true') fx.click();
+      window.advanceFrame();
+    });
+
+    async function fireAt(actor, targetY, { afterX, carrying = false, reload = 0.5 } = {}) {
+      const aim = await page.evaluate(({ actor, afterX, carrying, reload }) => {
+        window.ammoRoll = reload;
+        let previous;
+        for (let frame = 0; frame < 1_500; frame += 1) {
+          window.advanceFrame();
+          const position = actor === 'frosty' ? window.frostyFrame.position : window.snowmanHats[actor];
+          const carriedHat = window.frostyFrame.hat;
+          if (previous && position && (afterX === undefined || position[0] >= afterX) &&
+              (!carrying || (carriedHat[1] > 1.3 && carriedHat[1] < 1.6))) {
+            const { width, height } = document.querySelector('canvas').getBoundingClientRect();
+            return {
+              position, velocity: position.map((axis, index) => (axis - previous[index]) * 60),
+              grab: window.ornamentFrame.readyPoint, pixelsPerRadian: 1.5 * Math.min(width, height) / Math.PI,
+            };
+          }
+          previous = position;
+        }
+        throw new Error('The snowman did not reach the requested position');
+      }, { actor, afterX, carrying, reload });
+      const x = launchOrigin.x - launchForward.x * maxPull;
+      const z = launchOrigin.z - launchForward.z * maxPull;
+      const flightTime = Math.hypot(aim.position[0] - x, aim.position[2] - z) / 90;
+      const dx = aim.position[0] + aim.velocity[0] * flightTime - x;
+      const dz = aim.position[2] + aim.velocity[2] * flightTime - z;
+      const yaw = Math.atan2(-dx * launchForward.z + dz * launchForward.x,
+        dx * launchForward.x + dz * launchForward.z);
+      const pitch = Math.atan2(targetY - launchOrigin.y + 0.5 * 9.81 * flightTime ** 2, Math.hypot(dx, dz));
+      await page.mouse.move(aim.grab.x, aim.grab.y);
+      await page.mouse.down();
+      await advanceCharge(page, 1000);
+      await page.mouse.move(aim.grab.x + yaw * aim.pixelsPerRadian, aim.grab.y - pitch * aim.pixelsPerRadian);
+      await page.mouse.up();
+      return page.evaluate(() => {
+        const status = document.querySelector('#round-status');
+        for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) window.advanceFrame();
+        return {
+          status: status.textContent,
+          contacts: window.ornamentShots.at(-1).snowmanContacts,
+          awards: Array.from(document.querySelectorAll('.score-flights span'), (label) => label.textContent),
+          frosty: window.frostyFrame,
+          hats: window.snowmanHats,
+        };
+      });
+    }
+
+    const sample = (frames) => page.evaluate((frames) => {
+      for (let i = 0; i < frames; i += 1) window.advanceFrame();
+      return {
+        score: document.querySelector('#chaos-score-value').textContent,
+        frosty: window.frostyFrame, hats: window.snowmanHats,
+      };
+    }, frames);
+
+    const knockedOff = await fireAt('frosty', 2.44, { afterX: -1.8 });
+    assert.match(knockedOff.status, /^Frosty lost his hat/);
+    assert.ok(knockedOff.contacts.includes('hat'));
+    const stranded = await sample(55);
+    const normal = await fireAt('frosty', 1.18, { reload: 0.15 });
+    assert.match(normal.status, /^Frosty hit/, JSON.stringify(normal));
+    assert.deepEqual(normal.contacts, ['torso']);
+    assert.ok(Math.abs((await sample(6)).frosty.position[0] - stranded.frosty.position[0]) > 0.04);
+    assert.equal((await sample(50)).score, '020000');
+
+    const ice = await fireAt('frosty', 1.18, { reload: 0.15 });
+    assert.match(ice.status, /^Frosty frozen/);
+    assert.deepEqual(ice.contacts, ['torso']);
+    assert.equal((await sample(90)).score, '070000');
+    assert.equal((await sample(1)).frosty.frozen, true);
+    const repeatIce = await fireAt('frosty', 1.18);
+    assert.equal(repeatIce.status, 'Frosty frozen');
+    assert.deepEqual(repeatIce.contacts, ['torso']);
+    assert.equal((await sample(90)).score, '070000');
+
+    const torso = await fireAt('rescuer', 1.18, { afterX: -8 });
+    assert.equal(torso.status, 'Rescuer hit');
+    assert.deepEqual(torso.contacts, ['torso']);
+    assert.ok(Math.abs((await sample(4)).hats.rescuer[0] - torso.hats.rescuer[0]) > 0.04);
+
+    const approaching = await fireAt('rescuer', 1.75, { afterX: -6 });
+    assert.equal(approaching.status, 'Rescuer lost his hat');
+    assert.ok(approaching.contacts.includes('head') && !approaching.contacts.includes('hat'));
+    assert.ok(approaching.awards.includes('+10,000'));
+    assert.ok((await sample(55)).hats.rescuerHat[1] < 0.7);
+
+    const hatlessRescuer = await fireAt('rescuer', 1.75);
+    assert.equal(hatlessRescuer.status, 'Rescuer hit');
+    assert.ok(hatlessRescuer.contacts.includes('head') && !hatlessRescuer.contacts.includes('hat'));
+    assert.ok(hatlessRescuer.awards.includes('+10,000'));
+
+    const carrying = await fireAt('replacement', 2.45, { carrying: true });
+    assert.equal(carrying.status, 'Rescuer lost his hat');
+    assert.ok(carrying.contacts.includes('hat'));
+    assert.ok(carrying.awards.includes('+10,000'));
+    const queued = await sample(105);
+    assert.ok([queued.frosty.position, queued.hats.rescuer, queued.hats.replacement].every(Boolean));
+    assert.ok([queued.frosty.hat, queued.hats.rescuerHat, queued.hats.replacementHat].every((hat) => hat[1] < 0.7));
+    // The shots can rebound into other targets. Let all earlier score flights settle before the thaw.
+    const beforeThaw = Number((await sample(155)).score);
+    await page.evaluate(() => {
+      for (let frame = 0; frame < 1_500; frame += 1) {
+        window.advanceFrame();
+        if (document.querySelector('.score-flights').textContent.includes('Frosty thawed −50,000')) return;
+      }
+      throw new Error('The next rescuer did not thaw Frosty');
+    });
+    assert.equal(Number((await sample(100)).score), beforeThaw - 50_000);
+  }, [renderProbe]);
 });
