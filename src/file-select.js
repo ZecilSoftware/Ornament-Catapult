@@ -77,7 +77,7 @@ export function bindFileSelect({ onPlay, onBack, signal }) {
       return row;
     });
     slots.replaceChildren(...rows);
-    storageStatus.textContent = storage.hasSessionFiles ? 'Cookies are unavailable. Some changes will only last until you leave or reload.' : '';
+    storageStatus.textContent = storage.hasSessionFiles ? 'Some changes could not be saved to cookies and will only last until you leave or reload.' : '';
     rows[focusIndex].firstElementChild.focus();
   }
 
@@ -130,6 +130,6 @@ export function bindFileSelect({ onPlay, onBack, signal }) {
       eraseDialog.close();
       screen.hidden = true;
     },
-    saveScore: storage.saveScore,
+    saveCheckpoint: storage.saveCheckpoint,
   };
 }

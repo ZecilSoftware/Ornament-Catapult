@@ -14,9 +14,9 @@ Click, tap, or use the keyboard to activate **Play** and open the save-file scre
 
 The selector uses three numbered, beveled ivory rows over the winter artwork, with evergreen framing, red ornament medallions, and a gold focus outline. Each occupied row shows its player name and best score. Tab reaches file and erase actions. Up and Down move between the three file buttons.
 
-Choose **New game** to enter a player name of up to 18 characters. Start opens that file at `000000`. Choose a named file to resume its saved score with a fresh tree, gifts, and loaded ornament. Earned points and penalties save automatically. **Reset** restores the clearing and starts the file's current score at zero while keeping its best score. **Files** in the Game menu returns to the selector, and **Back** returns to the title.
+Choose **New game** to enter a player name of up to 18 characters. Start opens that file at `000000`. Choose a named file to resume the clearing, current score, and loaded ornament. Fallen decorations stay loose, stuck shots stay attached, and opened presents stay open with their toys in the clearing. Delivered props, loose bells, and stranded snowmen also carry over. Earned points, penalties, and scoring history save automatically, so reopening cannot earn the first-tree award again. A shot still flying ends when the file closes. Sparkles, flying score labels, and visitors' current animations restart. An airborne gift toy resumes at its landing spot, and a stranded snowman resumes waiting for help. **Reset** restores the clearing and starts the file's current score at zero while keeping its best score. **Files** in the Game menu returns to the selector, and **Back** returns to the title.
 
-**Erase** asks for confirmation before clearing that file's name and scores. The slot can then be reused. Files belong to the browser and installation path. When a cookie write fails, the selector warns that affected changes last only for the current page session.
+**Erase** asks for confirmation before clearing that file's name, scores, and round. The slot can then be reused. Files belong to the browser and installation path. When a cookie write fails, the selector warns that affected changes last only for the current page session.
 
 ## ZEC-336 scaffold
 

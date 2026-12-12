@@ -145,7 +145,7 @@ test('three save files keep independent cookie checkpoints and can be erased and
     await createFile(3, 'Noel');
     assert.equal(await score.textContent(), '000000');
     const cookies = await page.context().cookies();
-    assert.equal(cookies.filter(({ name }) => name.startsWith('ornament_save_v1_')).length, 3);
+    assert.equal(cookies.filter(({ name }) => /^ornament_save_v2_%2F_[123]$/.test(name)).length, 3);
 
     await page.reload();
     await button('Play').tap();
@@ -169,6 +169,65 @@ test('three save files keep independent cookie checkpoints and can be erased and
     await button('Play').tap();
     await createFile(1, 'New player');
     assert.equal(await score.textContent(), '000000');
+  });
+});
+
+test('root and nested installations create and erase independent cookie saves', async () => {
+  await withBrowserPage(async (page, url) => {
+    const nested = new URL('ornaments/', url).href;
+    const nestedIndex = new URL('index.html', nested).href;
+    for (const path of [nested, nestedIndex]) {
+      await page.route(path, async (route) => route.fulfill({ response: await route.fetch({ url }) }));
+    }
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : getContext.call(this, type, ...args);
+      };
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const select = async (path) => {
+      await page.goto(path);
+      await button('Play').click();
+    };
+    const create = async (name) => {
+      await button('Slot 1, New game').click();
+      await page.getByLabel('Player name').fill(name);
+      await button('Start game').click();
+      await button('Back to files').click();
+    };
+    const erase = async (name) => {
+      await button(`Erase slot 1, ${name}`).click();
+      await button('Erase file').click();
+      assert.equal(await button('Slot 1, New game').isVisible(), true);
+    };
+    await select(url);
+    await create('Root player');
+    // Use a high-entropy fixture to exercise multipart save cleanup in the browser.
+    await page.evaluate(async () => {
+      const { createSaveFiles } = await import('/src/save-files.js');
+      const storage = createSaveFiles(document);
+      const data = Array.from(crypto.getRandomValues(new Uint8Array(4800)));
+      storage.saveCheckpoint(0, storage.read(0).id, 0, { data });
+    });
+    const hasRootParts = async () => (await page.context().cookies())
+      .some(({ name }) => name.startsWith('ornament_save_v2_%2F_1.'));
+    assert.equal(await hasRootParts(), true);
+    await select(nested);
+    await create('Nested player');
+    await select(nestedIndex);
+    await erase('Nested player');
+    await select(url);
+    assert.equal(await button('Slot 1, Root player').isVisible(), true);
+    await select(nested);
+    await create('Nested again');
+    await select(url);
+    await erase('Root player');
+    assert.equal(await hasRootParts(), false);
+    await select(nestedIndex);
+    assert.equal(await button('Slot 1, Nested again').isVisible(), true);
+    await select(url);
+    assert.equal(await button('Slot 1, New game').isVisible(), true);
   });
 });
 
@@ -349,7 +408,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
       await page.context().clearCookies();
       await page.evaluate(() => {
         const file = { id: 'audio-test', name: 'Tester', score: 0, best: 0 };
-        document.cookie = 'ornament_save_v1_1=' + encodeURIComponent(JSON.stringify(file)) + '; Path=/';
+        document.cookie = 'ornament_save_v2_%2F_1=' + encodeURIComponent(JSON.stringify(file)) + '; Path=/';
         document.querySelector('#play').click();
         document.querySelector('.file-slot').click();
       });
@@ -1986,6 +2045,83 @@ test('a mouse-fired ornament bursts a gift and a later shot knocks its landed to
     const [knockedX, knockedY, knockedZ] = result.knocked.giftToys[0].position;
     assert.ok(Math.hypot(knockedX - landX, knockedY - landY, knockedZ - landZ) > 0.2);
     assert.deepEqual(result.reset, { giftVisible: true, giftToys: [], giftFragments: 0 });
+  }, [renderProbe]);
+});
+
+test('reopening a file restores the damaged clearing and spends the first-tree award only once', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let nextFrame;
+      let frame = 0;
+      window.requestAnimationFrame = (callback) => { nextFrame = callback; };
+      window.advanceFrame = () => nextFrame(frame++ * 1000 / 60);
+      Math.random = () => 0.5;
+    });
+    await openPlayfield(page, url);
+    await page.getByRole('button', { name: 'Game menu' }).click();
+    if (await page.getByRole('button', { name: 'Enhanced effects' }).isVisible()) {
+      await page.getByRole('button', { name: 'Enhanced effects' }).click();
+    }
+    const before = await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      const { createSaveFiles } = await import('/src/save-files.js');
+      const { groundY, presents } = await import('/src/layout.js');
+      window.advanceFrame();
+      document.querySelector('#launch').click();
+      const { x, z, height } = presents[0];
+      window.ornamentShots[0].redirect({ x, y: groundY + height / 2, z: z + 0.9 }, { x: 0, y: -20, z: -60 });
+      for (let step = 0; step < 24; step += 1) window.advanceFrame();
+      document.querySelector('#launch').click();
+      for (let step = 0; step < 115; step += 1) window.advanceFrame();
+      document.querySelector('#game-menu-toggle').click();
+      document.querySelector('#files').click();
+      const file = createSaveFiles(document).read(0);
+      const { attachmentCount, hangerVisible, giftVisible } = window.ornamentFrame;
+      return { file, attachmentCount, hangerVisible, giftVisible };
+    });
+    assert.equal(before.attachmentCount, 1);
+    assert.equal(before.hangerVisible, false);
+    assert.equal(before.giftVisible, false);
+    assert.equal(before.file.checkpoint.physics.firstHit, true);
+    assert.ok(before.file.score >= 35_000);
+    const toyCount = before.file.checkpoint.toys.length + before.file.checkpoint.pendingToys.length;
+    assert.ok(toyCount >= 1);
+    assert.ok(before.file.checkpoint.pairs.length > 0);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    const restored = await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      const fx = document.querySelector('#effects');
+      if (fx.getAttribute('aria-pressed') === 'true') fx.click();
+      window.advanceFrame();
+      const { attachmentCount, hangerVisible, giftVisible, giftToys } = window.ornamentFrame;
+      return {
+        attachmentCount, hangerVisible, giftVisible, toys: giftToys.length,
+        score: Number(document.querySelector('#chaos-score-value').textContent),
+      };
+    });
+    assert.deepEqual(restored, {
+      attachmentCount: 1, hangerVisible: false, giftVisible: false, toys: toyCount, score: before.file.score,
+    });
+
+    const next = await page.evaluate(async () => {
+      const { createSaveFiles } = await import('/src/save-files.js');
+      document.querySelector('#launch').click();
+      const labels = new Set();
+      for (let step = 0; step < 35; step += 1) {
+        window.advanceFrame();
+        for (const label of document.querySelectorAll('.score-flights > span')) labels.add(label.textContent);
+      }
+      document.querySelector('#game-menu-toggle').click();
+      document.querySelector('#files').click();
+      return { labels: [...labels], file: createSaveFiles(document).read(0) };
+    });
+    assert.ok(next.labels.length);
+    assert.ok(!next.labels.includes('+10,000'));
+    assert.ok(before.file.checkpoint.pairs.every((pair) => next.file.checkpoint.pairs.includes(pair)));
+    assert.ok(next.file.checkpoint.physics.nextDecorationIndex > before.file.checkpoint.physics.nextDecorationIndex);
   }, [renderProbe]);
 });
 

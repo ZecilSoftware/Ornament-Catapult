@@ -2,6 +2,8 @@ import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
+import { applyPose } from './checkpoint-pose.js';
+import { validateRoundCheckpoint } from './round-checkpoint.js';
 import { createFrostyCrossing, frostyFreezePoints, frostyHitPoints } from './frosty-crossing.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics, fixedStep } from './physics.js';
@@ -45,7 +47,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
 
 export function createRuntime({
   viewport, onRoundState, scoreTarget, scoreNotice, ammoNotice, onScoreChange = () => {}, sound = createSoundEffects(),
-  initialScore = 0, onCheckpointChange = () => {}, disposeSound = true, ammoRandom = Math.random,
+  initialScore = 0, initialCheckpoint, onCheckpointChange, disposeSound = true, ammoRandom = Math.random,
 }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
@@ -79,6 +81,9 @@ export function createRuntime({
   let state;
   let score;
   let checkpointScore;
+  let scoreNeedsSaving = false;
+  let roundNeedsSaving = false;
+  let lastSavedTick = 0;
   let reactionTime;
   let detachedCount;
   let pendingCelebration;
@@ -173,10 +178,10 @@ export function createRuntime({
     onRoundState(nextState, nextState === 'in-flight' ? 'standard' : ammo);
   }
 
-  function loadNext(nextState) {
+  function loadNext(nextState, saved) {
     const roll = nextState === 'ready' ? 1 : ammoRandom();
-    ammo = roll < superBaubleCutoff ? 'super' : roll < iceBaubleCutoff ? 'ice' : 'standard';
-    projectile = loadOrnament(ammo === 'super', ammo === 'ice');
+    ammo = saved?.[0] ?? (roll < superBaubleCutoff ? 'super' : roll < iceBaubleCutoff ? 'ice' : 'standard');
+    projectile = loadOrnament(ammo === 'super', ammo === 'ice', saved?.[1]);
     projectile.position.copy(launchOrigin);
     scene.add(projectile);
     moveBands(launchOrigin);
@@ -265,7 +270,37 @@ export function createRuntime({
   function setCheckpointScore(value) {
     if (value === checkpointScore) return;
     checkpointScore = value;
-    onCheckpointChange(value);
+    scoreNeedsSaving = true;
+  }
+
+  function saveCheckpoint() {
+    if (!onCheckpointChange || disposed || (!roundNeedsSaving && !scoreNeedsSaving)) return;
+    const shots = [];
+    for (const [shot, model] of landedShots) {
+      const record = round.captureShot(shot);
+      if (record) shots.push([model.userData.ammo, model.userData.variant, record]);
+    }
+    const toys = Array.from(landedToys, ([body, model]) => [
+      model.userData.slot, model.userData.variant, round.captureToy(body),
+    ]);
+    onCheckpointChange(checkpointScore, {
+      version: 1,
+      physics: round.captureCheckpoint(),
+      shots, toys,
+      pendingToys: giftEffects.capturePendingToys(),
+      santa: visit.captureCheckpoint(),
+      bells: crossing.captureCheckpoint(),
+      frosty: frostyCrossing.captureCheckpoint(),
+      loaded: state === 'in-flight' ? null : [ammo, projectile.userData.variant],
+      pairs: [...scoredPairs],
+      combos: Array.from(comboTimes, ([id, times]) => [
+        id, ...['detachment', 'contact', 'travel'].map((kind) => Number.isFinite(times[kind]) ? times[kind] : null),
+      ]),
+      reaction: Math.max(0, Math.ceil(reactionTime * 60)),
+    });
+    lastSavedTick = round.tick;
+    roundNeedsSaving = false;
+    scoreNeedsSaving = false;
   }
 
   function scoreReactionTick(tick, { detachments, secondaryImpacts, movedProps }, awards, comboImpacts) {
@@ -321,7 +356,41 @@ export function createRuntime({
     }
   }
 
-  function resetRound(startingScore) {
+  function restoreCheckpoint(saved) {
+    round.restoreCheckpoint(saved.physics);
+    reactionTime = saved.reaction * fixedStep;
+    for (const pair of saved.pairs) scoredPairs.add(pair);
+    for (const [id, detachment, contact, travel] of saved.combos) {
+      comboTimes.set(id, { detachment: detachment ?? -Infinity, contact: contact ?? -Infinity, travel: travel ?? -Infinity });
+    }
+    for (const [type, variant, record] of saved.shots) {
+      const model = loadOrnament(type === 'super', type === 'ice', variant);
+      model.name = 'fired-projectile';
+      model.userData.ammo = type;
+      const shot = round.restoreShot(record, type === 'super', type === 'ice');
+      const part = shot.impact.target === 'side-tree'
+        ? sideTreeModels[shot.impact.targetIndex] : branches[shot.impact.branchIndex] ?? tree;
+      (shot.attachment ? part : scene).add(model);
+      model.position.copy(shot.attachment?.position ?? shot.body.position);
+      model.quaternion.copy(shot.attachment?.quaternion ?? shot.body.quaternion);
+      landedShots.set(shot, model);
+    }
+    for (const [slot, variant, record] of saved.toys) {
+      const toy = giftEffects.addToy(slot, variant);
+      const body = round.restoreToy(slot, record, toy.userData.halfExtents);
+      landedToys.set(body, toy);
+    }
+    for (const [slot, variant, pose] of saved.pendingToys) {
+      const toy = giftEffects.addToy(slot, variant);
+      applyPose(pose, toy.position, toy.quaternion);
+      landToy(slot, toy);
+    }
+    gifts.forEach((model, index) => { model.visible = Boolean(round.gifts[index].world); });
+    crossing.restoreCheckpoint(saved.bells);
+    if (saved.frosty) frostyCrossing.restoreCheckpoint(saved.frosty);
+  }
+
+  function resetRound(startingScore, saved) {
     if (disposed) return;
     sound.reset();
     aim.clear();
@@ -337,7 +406,7 @@ export function createRuntime({
     crossing?.clear();
     frostyCrossing?.clear();
     round = createRoundPhysics();
-    visit = createSantaVisit(round, Math.random, sound.santa);
+    visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa);
     crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
     frostyCrossing = createFrostyCrossing({ round, models: frosty, camera });
     scoredPairs.clear();
@@ -345,11 +414,13 @@ export function createRuntime({
     detachedCount = 0;
     comboTimes.clear();
     pendingCelebration = undefined;
+    if (saved) restoreCheckpoint(saved);
     syncProps();
     syncSanta();
     setScore(startingScore);
     setCheckpointScore(startingScore);
-    loadNext('ready');
+    loadNext('ready', saved?.loaded);
+    lastSavedTick = round.tick;
   }
 
   function launch({ velocity, position = launchOrigin }, multiplier) {
@@ -363,7 +434,9 @@ export function createRuntime({
     aim.clear();
     const shot = round.launch(scaledVelocity, position, ammo === 'super', ammo === 'ice');
     projectile.position.copy(shot.body.position);
+    projectile.userData.ammo = ammo;
     activeShots.set(shot, { model: projectile, age: 0 });
+    roundNeedsSaving = true;
     sound.launch();
     if (ammo === 'super') impactEffects.flourishSuperBauble(position, reduceMotion.matches, 0.45);
     setState('in-flight');
@@ -376,12 +449,14 @@ export function createRuntime({
     impactEffects.update(elapsed, reduceMotion.matches);
     giftEffects.update(elapsed, landToy);
     const visitWasActive = visit.active;
+    if (crossing.hasLooseBells || frostyCrossing.hasStrandedSnowmen) roundNeedsSaving = true;
     visit.update(elapsed);
     crossing.update(elapsed, reduceMotion.matches);
     const frostyRescue = frostyCrossing.update(elapsed, reduceMotion.matches);
     const simulate = activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive;
     const frameRound = round;
     if (elapsed > 0 && simulate) {
+      roundNeedsSaving = true;
       const activeRound = round;
       const hadTreeHit = activeRound.hasTreeHit;
       const previousTick = activeRound.tick;
@@ -523,7 +598,11 @@ export function createRuntime({
     } else if (elapsed > 0) round.step(elapsed, { simulate: false });
 
     if (disposed) return;
-    if (frostyRescue && round === frameRound) addAwards([{ ...frostyRescue, tick: round.tick }]);
+    if (frostyRescue && round === frameRound) {
+      roundNeedsSaving = true;
+      addAwards([{ ...frostyRescue, tick: round.tick }]);
+    }
+    if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
     aim.update();
     aimSight.setReducedMotion(reduceMotion.matches);
@@ -549,7 +628,8 @@ export function createRuntime({
   observer.observe(viewport);
   resize();
   setEnhancedEffects(true);
-  resetRound(initialScore);
+  resetRound(initialScore, validateRoundCheckpoint(initialCheckpoint));
+  scoreNeedsSaving = false;
   frameId = requestAnimationFrame(frame);
 
   return {
@@ -571,7 +651,13 @@ export function createRuntime({
       impactHandlers.add(handler);
       return () => impactHandlers.delete(handler);
     },
-    reset() { resetRound(0); },
+    saveCheckpoint,
+    reset() {
+      if (disposed) return;
+      resetRound(0);
+      roundNeedsSaving = true;
+      saveCheckpoint();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -170,6 +170,7 @@ function showTitle() {
 }
 
 function showFiles() {
+  runtime?.saveCheckpoint();
   runtime?.dispose();
   runtime = undefined;
   hideMissPenalty();
@@ -196,8 +197,9 @@ function startGame(index, file, event) {
     sound,
     disposeSound: false,
     initialScore: file.score,
-    onCheckpointChange(value) {
-      files.saveScore(index, file.id, value);
+    initialCheckpoint: file.checkpoint,
+    onCheckpointChange(value, checkpoint) {
+      files.saveCheckpoint(index, file.id, value, checkpoint);
     },
     onRoundState(state, loadedAmmo) {
       const callout = ammoCallouts[loadedAmmo];
@@ -240,11 +242,16 @@ function startGame(index, file, event) {
 
 bindAudioControls();
 bindGameControls();
+window.addEventListener('pagehide', () => runtime?.saveCheckpoint(), options);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) runtime?.saveCheckpoint();
+}, options);
 playButton.addEventListener('click', showFiles, options);
 playButton.disabled = false;
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
+    runtime?.saveCheckpoint();
     bindings.abort();
     hideMissPenalty();
     runtime?.dispose();

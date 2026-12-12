@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { groundY, treeZ } from './layout.js';
+import { applyPose, packPose, packVector } from './checkpoint-pose.js';
 
 export const frostyHitPoints = 10_000;
 export const frostyFreezePoints = 50_000;
@@ -268,5 +269,40 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
     }
   }
 
-  return { clear, resize, hit, update };
+  return {
+    clear, resize, hit, update,
+    get hasStrandedSnowmen() { return stranded.length > 0; },
+    captureCheckpoint() {
+      if (!stranded.length) return null;
+      return {
+        direction,
+        arrival: rescue ? rescueDelay : Math.max(0, Math.ceil(arrival)),
+        stranded: stranded.map(({ model, frozen, position, physics }) => [
+          physics.index === 0 ? 0 : 1, frozen ? 1 : 0, packVector(position), model.root.rotation.y,
+          packPose(model.hat.position, model.hat.quaternion),
+        ]),
+      };
+    },
+    restoreCheckpoint(saved) {
+      direction = saved.direction;
+      arrival = saved.arrival;
+      resize();
+      for (const [helper, frozen, position, yaw, hatPose] of saved.stranded) {
+        const actor = helper ? makeActor() : frosty;
+        const { model, physics } = actor;
+        actor.position.set(...position);
+        actor.phase = 'stranded';
+        actor.frozen = Boolean(frozen);
+        model.root.position.copy(actor.position);
+        model.root.rotation.y = yaw;
+        model.root.visible = true;
+        model.hat.visible = true;
+        model.animate();
+        model.setFrozen(actor.frozen);
+        applyPose(hatPose, model.hat.position, model.hat.quaternion);
+        physics.dropHat(model.hat.position, model.hat.quaternion);
+        stranded.push(actor);
+      }
+    },
+  };
 }

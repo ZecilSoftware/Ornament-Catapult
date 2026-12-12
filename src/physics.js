@@ -5,6 +5,7 @@ import {
   decorations, evergreenLayers, frostyShape, groundY, launchOrigin, presents, projectileRadius, santaDecorations, santaPresents, sideTrees,
   sideTreeTrunk, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
+import { applyPose, packPose, packVector } from './checkpoint-pose.js';
 
 export const fixedStep = 1 / 60;
 const maxSubsteps = 5;
@@ -230,6 +231,7 @@ export function createRoundPhysics() {
   const directHits = new Map();
   const attachedShots = new Map();
   const dislodgedBodies = new Set();
+  const liftedProps = new Map();
   let nextDecorationIndex = ornaments.length;
   const santa = new Body({
     type: Body.KINEMATIC,
@@ -328,6 +330,39 @@ export function createRoundPhysics() {
   const motionTransfers = new Map();
   const velocityAtContact = new Vec3();
   const contactPosition = new Vec3();
+
+  function sourceId(source) {
+    if (source === 'santa') return -1;
+    return source?.player ? source.reactionId ?? 0 : null;
+  }
+
+  const restoredSources = new Map([[0, playerShotSource], [-1, 'santa']]);
+  function restoreSource(id) {
+    if (id === null) return undefined;
+    if (!restoredSources.has(id)) restoredSources.set(id, { player: true, reactionId: id });
+    return restoredSources.get(id);
+  }
+
+  function captureProp(body) {
+    const pose = packPose(body.position, body.quaternion);
+    const origin = travelOrigins.get(body);
+    const moving = body.sleepState !== Body.SLEEPING;
+    return [pose, moving ? [...packVector(body.velocity), ...packVector(body.angularVelocity)] : null,
+      sourceId(motionSource.get(body)), scoredTravel.has(body) ? 1 : 0, origin ? packVector(origin) : null];
+  }
+
+  function restoreProp(body, [pose, speed, source, spent, origin]) {
+    applyPose(pose, body.position, body.quaternion);
+    if (speed) {
+      body.wakeUp();
+      body.velocity.set(...speed.slice(0, 3));
+      body.angularVelocity.set(...speed.slice(3));
+    } else body.sleep();
+    body.aabbNeedsUpdate = true;
+    motionSource.set(body, restoreSource(source));
+    if (spent) scoredTravel.add(body);
+    if (origin) travelOrigins.set(body, new Vec3(...origin));
+  }
 
   function transferMotion(body, strength, source) {
     if (body.type !== Body.DYNAMIC) return;
@@ -759,17 +794,7 @@ export function createRoundPhysics() {
         projectile.velocity.copy(rebound);
         continue;
       }
-      projectile.type = Body.KINEMATIC;
-      motionSource.delete(projectile);
-      projectile.collisionFilterGroup = propGroup;
-      projectile.collisionFilterMask = projectileGroup;
-      projectile.velocity.setZero();
-      projectile.angularVelocity.setZero();
-      attachedShots.set(projectile, shot);
-      roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
-      shot.attachment = attachment;
-      shot.support = support;
-      shot.impact = impact;
+      attachShot(shot, attachment, support, impact, nextDecorationIndex++);
     }
     pendingHits.clear();
     directHits.clear();
@@ -781,7 +806,26 @@ export function createRoundPhysics() {
     }
   }
 
+  function attachShot(shot, attachment, support, impact, index) {
+    const { body } = shot;
+    body.type = Body.KINEMATIC;
+    motionSource.delete(body);
+    body.collisionFilterGroup = propGroup;
+    body.collisionFilterMask = projectileGroup;
+    body.velocity.setZero();
+    body.angularVelocity.setZero();
+    attachedShots.set(body, shot);
+    roles.set(body, { role: 'decoration', index });
+    shot.attachment = attachment;
+    shot.support = support;
+    shot.impact = impact;
+    support.pointToWorldFrame(attachment.position, body.position);
+    support.quaternion.mult(attachment.quaternion, body.quaternion);
+    body.aabbNeedsUpdate = true;
+  }
+
   function placeGift(body) {
+    liftedProps.delete(body);
     travelOrigins.delete(body);
     motionSource.set(body, 'santa');
     body.velocity.setZero();
@@ -791,8 +835,100 @@ export function createRoundPhysics() {
     body.wakeUp();
   }
 
+  function captureCheckpoint() {
+    return {
+      tick, firstHit: Boolean(firstTreeImpact), nextReactionId, nextDecorationIndex,
+      branches: branches.map(captureProp),
+      ornaments: allOrnaments.map(({ body, hanger }) => {
+        const role = roles.get(body);
+        const lifted = liftedProps.get(body);
+        if (!role || (!lifted && !body.world)) return null;
+        return [role.index, hanger ? [sourceId(hangerLoadSource.get(hanger))] : null, lifted ?? captureProp(body)];
+      }),
+      gifts: [...gifts, ...extraGifts].map((body) => liftedProps.get(body) ?? (body.world ? captureProp(body) : null)),
+    };
+  }
+
+  function restoreCheckpoint(saved) {
+    tick = saved.tick;
+    firstTreeImpact = saved.firstHit ? { tick } : undefined;
+    nextReactionId = saved.nextReactionId;
+    nextDecorationIndex = saved.nextDecorationIndex;
+    branches.forEach((body, index) => restoreProp(body, saved.branches[index]));
+    allOrnaments.forEach((ornament, index) => {
+      const { body } = ornament;
+      const record = saved.ornaments[index];
+      if (!record) return;
+      const [id, hanger, state] = record;
+      roles.set(body, { role: 'decoration', index: id });
+      ornamentsByBody.set(body, ornament);
+      if (!body.world) {
+        world.addBody(body);
+        if (!firstTreeImpact) reactionBodies.push(body);
+        if (hanger) world.addConstraint(ornament.hanger);
+      }
+      if (!hanger) {
+        world.removeConstraint(ornament.hanger);
+        ornament.hanger = null;
+      } else hangerLoadSource.set(ornament.hanger, restoreSource(hanger[0]));
+      restoreProp(body, state);
+    });
+    [...gifts, ...extraGifts].forEach((body, index) => {
+      const state = saved.gifts[index];
+      if (!state) {
+        if (body.world) world.removeBody(body);
+        roles.delete(body);
+        return;
+      }
+      roles.set(body, { role: 'present', index });
+      if (!body.world) world.addBody(body);
+      restoreProp(body, state);
+    });
+  }
+
+  function captureShot(shot) {
+    const { body, attachment, impact } = shot;
+    if (!body.world) return null;
+    const target = impact.target === 'side-tree' ? impact.targetIndex : -2 - (impact.branchIndex ?? -1);
+    const pose = attachment ? packPose(attachment.position, attachment.quaternion) : null;
+    return [roles.get(body).index, target, pose, captureProp(body)];
+  }
+
+  function restoreShot([index, target, local, state], heavy, freeze) {
+    const branchIndex = target <= -2 ? -2 - target : null;
+    const impact = { target: target >= 0 ? 'side-tree' : 'tree', targetIndex: target, branchIndex };
+    const shot = launch(new Vec3(), launchOrigin, heavy, freeze);
+    if (local) {
+      const attachment = { position: new Vec3(), quaternion: new Quaternion() };
+      applyPose(local, attachment.position, attachment.quaternion);
+      const support = sideTreeBodies[target] ?? branches[branchIndex] ?? tree;
+      attachShot(shot, attachment, support, impact, index);
+    } else {
+      shot.impact = impact;
+      shot.body.collisionFilterGroup = propGroup;
+      shot.body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
+      roles.set(shot.body, { role: 'decoration', index });
+      restoreProp(shot.body, state);
+    }
+    return shot;
+  }
+
   return {
     traceAim,
+    captureCheckpoint,
+    restoreCheckpoint,
+    captureShot,
+    restoreShot,
+    captureToy(body) {
+      return [roles.get(body).index, captureProp(body)];
+    },
+    restoreToy(slot, [index, state], halfExtents) {
+      const body = addLandedToy(slot, new Vec3(), new Quaternion(), halfExtents);
+      roles.set(body, { role: 'toy', index });
+      nextToyIndex = Math.max(nextToyIndex, index + 1);
+      restoreProp(body, state);
+      return body;
+    },
     branches,
     ornaments,
     gifts,
@@ -856,6 +992,7 @@ export function createRoundPhysics() {
       return impacts;
     },
     liftProp(body) {
+      if (body.world) liftedProps.set(body, captureProp(body));
       travelOrigins.delete(body);
       if (body.world) world.removeBody(body);
     },
@@ -869,6 +1006,7 @@ export function createRoundPhysics() {
       for (const index of indices) {
         const ornament = santaOrnaments[index];
         const { body, branch } = ornament;
+        liftedProps.delete(body);
         ornament.hanger ??= makeHanger(body, santaDecorations[index]);
         hangerLoadSource.set(ornament.hanger, 'santa');
         travelOrigins.delete(body);
