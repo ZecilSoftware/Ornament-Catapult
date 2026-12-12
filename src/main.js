@@ -8,12 +8,12 @@ const titleScreen = document.querySelector('#title-screen');
 const playButton = document.querySelector('#play');
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
-const superBaubleNotice = document.querySelector('#super-bauble');
+const ammoNotice = document.querySelector('#ammo-callout');
+const [ammoTitle, ammoDetail] = ammoNotice.children;
 const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
-const iceShotButton = document.querySelector('#ice-shot');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
@@ -40,7 +40,10 @@ const roundLabels = {
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
-let previousRoundState;
+const ammoCallouts = {
+  super: { name: 'Super Bauble', detail: 'Heavier hit', announcement: 'Super Bauble loaded. Heavier hit.' },
+  ice: { name: 'Ice Bauble', detail: 'Frozen Hit', announcement: 'Ice Bauble loaded. Frozen hit.' },
+};
 let runtime;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
@@ -152,11 +155,6 @@ function bindGameControls() {
     updateEffectsButton();
   }, options);
   launchButton.addEventListener('click', launch, options);
-  iceShotButton.addEventListener('click', () => {
-    if (runtime.setFreezeShot(!runtime.freezeShot)) {
-      iceShotButton.setAttribute('aria-pressed', String(runtime.freezeShot));
-    }
-  }, options);
   resetButton.addEventListener('click', () => {
     runtime.reset();
     dismissMenu();
@@ -172,21 +170,23 @@ function startGame(event) {
     viewport,
     scoreTarget: score,
     scoreNotice: missPenalty,
-    superBaubleNotice,
+    ammoNotice,
     sound,
-    onRoundState(state, superBaubleLoaded) {
-      superBaubleNotice.hidden = !superBaubleLoaded;
-      const announcement = superBaubleLoaded ? ' Super Bauble loaded. Heavier hit.' : '';
+    onRoundState(state, loadedAmmo) {
+      const callout = ammoCallouts[loadedAmmo];
+      ammoNotice.hidden = !callout;
+      ammoNotice.dataset.ammo = loadedAmmo;
+      if (callout) {
+        ammoTitle.textContent = `${callout.name}!`;
+        ammoDetail.textContent = callout.detail;
+      }
+      const announcement = callout ? ` ${callout.announcement}` : '';
       status.textContent = roundLabels[state] + announcement;
       launchButton.disabled = state === 'in-flight';
-      iceShotButton.disabled = state === 'in-flight';
-      if (state !== previousRoundState) {
-        previousRoundState = state;
-        if (state === 'ready' || state === 'missed') hideMissPenalty();
-        if (state === 'missed') {
-          missPenalty.hidden = false;
-          missPenaltyTimer = setTimeout(hideMissPenalty, 1200);
-        }
+      if (state === 'ready' || state === 'missed') hideMissPenalty();
+      if (state === 'missed') {
+        missPenalty.hidden = false;
+        missPenaltyTimer = setTimeout(hideMissPenalty, 1200);
       }
     },
     onScoreChange(value) {

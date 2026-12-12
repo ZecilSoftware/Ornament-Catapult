@@ -20,7 +20,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Music**, **Test launch**, and **Ice**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Music**, and **Test launch**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
@@ -52,15 +52,15 @@ Release on or off the playfield to fire from the charged position. A tap shorter
 
 The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. All 20 designs in this default pool use the same shot physics so a familiar pull behaves consistently.
 
-Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads a standard ornament or the selected Ice shot. The preset launch button also fires the currently loaded ornament.
+Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads a standard ornament. The preset launch button also fires the currently loaded ornament.
 
 Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** fires at 60 world units per second, equivalent to two-thirds draw.
 
-## Super Bauble
+## Special baubles
 
-With Ice off, each automatic reload has a one-in-ten chance to load the gold **Super Bauble**. Play starts with a standard ornament. Reset does the same when Ice is off. The Super Bauble uses the same aim and launch speed and gives the tree a stronger jolt.
+Each automatic reload has a 10% chance to draw a gold **Super Bauble**, a 10% chance to draw a blue **Ice Bauble**, and an 80% chance to draw a standard ornament. Play and Reset always load a standard ornament. The Super Bauble uses the same aim and launch speed and gives the tree a stronger jolt. The Ice Bauble freezes Frosty on contact.
 
-The **Super Bauble!** callout shows **Heavier hit** in smaller type. Its border and two sparkles glow once for 250 ms, and the message stays visible until the bauble fires or Reset clears it. The round status announces the shot result followed by “Super Bauble loaded. Heavier hit.” On narrow screens the callout sits near the bottom, clear of the menu, score, and Draw readout. At 280 × 200, the score remains on one line and flying awards stay clear of both the callout and the charge controls. A brief gold snap marks launch and a tight gold burst marks contact. Reduced motion keeps the static callout and ordinary contact feedback.
+Both special baubles use the same callout. **Super Bauble!** shows **Heavier hit** under a gold glow. **Ice Bauble!** shows **Frozen Hit** with pale blue frost marks. The border and marks glow once for 250 ms, and the message stays visible until the bauble fires or Reset clears it. The round status announces the result of the shot that just hit, then names the newly loaded special bauble. On narrow screens the callout sits near the bottom, clear of the menu, score, and Draw readout. At 280 × 200, the score remains on one line and flying awards stay clear of both the callout and the charge controls. A brief gold snap marks a Super Bauble launch and a tight gold burst marks its contact. Reduced motion keeps the static callout and ordinary contact feedback.
 
 ## Laser sight
 
@@ -68,7 +68,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. Automatic reloads can draw a Super Bauble when Ice is off. Play and Reset draw from the standard pool unless Ice is selected. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
+The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. Automatic reloads can draw a Super Bauble or an Ice Bauble. Play and Reset draw from the standard pool. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the Christmas tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -100,7 +100,7 @@ A combo earns another 5,000 when three events from the same tree reaction happen
 
 **Combo +5,000** appears near the event that completed the combo and is announced to screen readers. Each award puts a gold number near the contact, release, or travel point. The overlay separates crowded numbers vertically as they appear and fly toward the area below the score digits. Numbers disappear as they add their value to the total. Award flights use game time, and awards from the same simulation tick have slightly staggered arrivals. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament or preserves the Ice selection. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX, Sound and Music when supported, then Test launch and Ice when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX, Sound and Music when supported, then Test launch when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
@@ -200,6 +200,6 @@ About 4.5 seconds after a hat loss, a snowman in a scarf and his own top hat ent
 
 Rescuers can dance, lose their hats, or freeze under the same rules as Frosty. If the current rescuer loses his hat, he drops any hat he was carrying. Another helper arrives after the same delay and works through the stranded snowmen in the order they lost their hats. The rescued snowmen keep their own hats. Ordinary hat rescues show a callout and leave the hit points in the score.
 
-Choose **Ice** in the Game menu to load a blue bauble that freezes a snowman and knocks off his hat on contact. Each freeze earns 50,000 points. Returning that snowman's hat thaws him and deducts exactly his 50,000-point bonus. Each snowman has his own freeze and rescue award.
+A randomly loaded **Ice Bauble** freezes a snowman and knocks off his hat on contact. Each freeze earns 50,000 points. Returning that snowman's hat thaws him and deducts exactly his 50,000-point bonus. Each snowman has his own freeze and rescue award.
 
-Ice uses standard launch physics elsewhere in the clearing. Ice stays selected on reload and Reset. While it is selected, the launcher skips the Super Bauble roll. Turning Ice off loads a standard ornament. Reset clears any rescue in progress, removes its score awards, and starts a fresh crossing timer.
+Ice uses standard launch physics elsewhere in the clearing. Reset clears any rescue in progress, removes its score awards, and starts a fresh crossing timer.
