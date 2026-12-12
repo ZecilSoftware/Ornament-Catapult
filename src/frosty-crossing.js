@@ -2,22 +2,24 @@ import { Quaternion, Vector3 } from 'three';
 import { groundY, treeZ } from './layout.js';
 import { applyPose, packPose, packVector } from './checkpoint-pose.js';
 
-export const frostyHitPoints = 10_000;
-export const frostyFreezePoints = 50_000;
+const frostyHitPoints = 10_000;
+const frostyFreezePoints = 50_000;
 
 const laneCenter = new Vector3(-2, 1.2, treeZ + 5.3);
 const crossingDuration = 8;
 const escapeSpeedMultiplier = 1.5;
-const danceDuration = 0.8;
+const hitDanceDuration = 0.8;
+const celebrationDuration = 2.4;
 const rescueDelay = 4.5;
 const rescueWalkSpeed = 3.4;
 const liftDuration = 0.65;
 
-export function createFrostyCrossing({ round, models, camera, random = Math.random }) {
+export function createFrostyCrossing({ round, models, camera, playCue, random = Math.random }) {
   const actors = [];
   const stranded = [];
   const screen = new Vector3();
   const entry = new Vector3();
+  const finish = new Vector3();
   const exit = new Vector3();
   const pathDirection = new Vector3();
   const placement = new Vector3();
@@ -27,6 +29,8 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
   let arrival = 0;
   let rescue;
   let walkTime = 0;
+  let frostyWasHit = false;
+  let celebrationTime = 0;
 
   function makeActor() {
     const physics = round.addSnowman();
@@ -66,8 +70,13 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
     if (direction === undefined) return;
     screen.copy(laneCenter).project(camera);
     entry.set(-1.16 * direction, screen.y, screen.z).unproject(camera).setY(groundY);
+    finish.set(0.72 * direction, screen.y, screen.z).unproject(camera).setY(groundY);
     exit.set(1.16 * direction, screen.y, screen.z).unproject(camera).setY(groundY);
     pathDirection.subVectors(exit, entry).normalize();
+    if (frosty.phase === 'celebrating') {
+      frosty.position.copy(finish);
+      face(frosty, camera.position);
+    }
   }
 
   function face(actor, toward) {
@@ -79,26 +88,41 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
   function walkToward(actor, toward, distance) {
     face(actor, toward);
     const remaining = actor.position.distanceTo(toward);
-    actor.position.lerp(toward, remaining <= distance ? 1 : distance / remaining);
-    return remaining <= distance;
+    if (remaining <= distance) {
+      actor.position.copy(toward);
+      return true;
+    }
+    actor.position.lerp(toward, distance / remaining);
+    return false;
   }
 
-  function poseWorn(actor, reducedMotion, { walking = true, reach = 0 } = {}) {
+  function poseSnowman(actor, reducedMotion, { walking = true, reach = 0, celebration = 0 } = {}) {
     const { model, physics } = actor;
-    const dance = actor.dance > 0 ? Math.sin(actor.dance / danceDuration * Math.PI * 6) : 0;
+    const dance = actor.dance > 0 ? Math.sin(actor.dance / hitDanceDuration * Math.PI * 6) : 0;
     const stride = walking && actor.dance === 0 ? Math.sin(walkTime * 11) : 0;
     const scale = reducedMotion ? 0.35 : 1;
     model.root.position.copy(actor.position);
     model.root.position.x += dance * 0.32 * scale;
-    model.animate({ sway: (dance * 0.17 + stride * 0.06) * scale, bob: Math.abs(stride) * 0.075 * scale, reach });
-    model.readHatMount(model.hat.position, model.hat.quaternion);
+    model.animate({
+      sway: (dance * 0.17 + stride * 0.06 + celebration * 0.24) * scale,
+      bob: (Math.abs(stride) * 0.075 + Math.abs(celebration) * 0.17) * scale,
+      reach: reach - Math.abs(celebration) * 0.95 * scale,
+    });
     model.root.visible = true;
+    if (actor.phase === 'stranded') {
+      physics.move(model.root.position);
+      return;
+    }
+    model.readHatMount(model.hat.position, model.hat.quaternion);
     model.hat.visible = true;
-    physics.move(model.root.position, model.hat.position, model.hat.quaternion);
+    if (actor.phase !== 'celebrating' && actor.phase !== 'departing') {
+      physics.move(model.root.position, model.hat.position, model.hat.quaternion);
+    }
   }
 
   function begin() {
     direction = random() < 0.5 ? 1 : -1;
+    frostyWasHit = false;
     resize();
     frosty.phase = 'walking';
     frosty.position.copy(entry);
@@ -107,19 +131,24 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
 
   function hit(impact) {
     const actor = actors[impact.targetIndex];
-    if (!impact.freeze && !impact.hatHit) {
-      actor.dance = danceDuration;
-      return;
+    if (actor === frosty) frostyWasHit = true;
+    const { model, physics } = actor;
+    if (impact.freeze) {
+      if (actor.frozen) return 0;
+      actor.frozen = true;
+      actor.dance = 0;
+      model.setFrozen(true);
+      if (actor.phase === 'stranded') return frostyFreezePoints;
+    } else if (!impact.hatHit) {
+      actor.dance = hitDanceDuration;
+      return frostyHitPoints;
     }
 
-    const { model, physics } = actor;
     actor.position.copy(model.root.position);
     actor.phase = 'stranded';
     actor.dance = 0;
-    actor.frozen = impact.freeze;
     model.animate();
-    model.setFrozen(actor.frozen);
-    physics.remove();
+    physics.move(model.root.position);
     physics.dropHat(model.hat.position, model.hat.quaternion, impact.velocity);
     stranded.push(actor);
 
@@ -133,6 +162,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
       rescue = undefined;
     }
     if (!rescue) arrival = rescueDelay;
+    return impact.freeze ? frostyFreezePoints : frostyHitPoints;
   }
 
   function beginRescue(helper, target) {
@@ -167,7 +197,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
     const { helper, target, phase } = rescue;
     const { hat } = target.model;
     if (helper.dance > 0) {
-      poseWorn(helper, reducedMotion, { walking: false });
+      poseSnowman(helper, reducedMotion, { walking: false });
       return;
     }
     switch (phase) {
@@ -175,7 +205,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         placement.copy(hat.position).setY(groundY).addScaledVector(pathDirection, -0.7);
         const arrived = walkToward(helper, placement, dt * rescueWalkSpeed);
         face(helper, hat.position);
-        poseWorn(helper, reducedMotion);
+        poseSnowman(helper, reducedMotion);
         if (arrived) {
           target.physics.liftHat();
           startLift('picking-up');
@@ -183,7 +213,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         return;
       }
       case 'picking-up': {
-        poseWorn(helper, reducedMotion, { walking: false, reach: -1.15 + rescue.timer / liftDuration * 1.7 });
+        poseSnowman(helper, reducedMotion, { walking: false, reach: -1.15 + rescue.timer / liftDuration * 1.7 });
         placement.copy(helper.position).addScaledVector(pathDirection, 0.48).setY(1.35);
         orientation.copy(helper.model.root.quaternion);
         if (advanceLift(dt, hat)) rescue.phase = 'returning';
@@ -193,7 +223,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         placement.copy(target.position).addScaledVector(pathDirection, -1.1);
         const arrived = walkToward(helper, placement, dt * rescueWalkSpeed);
         face(helper, target.position);
-        poseWorn(helper, reducedMotion, { reach: -0.7 });
+        poseSnowman(helper, reducedMotion, { reach: -0.7 });
         placement.subVectors(target.position, helper.position).normalize();
         hat.position.copy(helper.position).addScaledVector(placement, 0.48).setY(1.35);
         hat.quaternion.copy(helper.model.root.quaternion);
@@ -201,7 +231,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         return;
       }
       case 'lifting': {
-        poseWorn(helper, reducedMotion, { walking: false, reach: -1.1 });
+        poseSnowman(helper, reducedMotion, { walking: false, reach: -1.1 });
         target.model.readHatMount(placement, orientation);
         if (!advanceLift(dt, hat)) return;
 
@@ -214,7 +244,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         target.frozen = false;
         target.model.setFrozen(false);
         target.phase = target === frosty ? 'escaping' : 'leaving';
-        poseWorn(target, reducedMotion, { walking: false });
+        poseSnowman(target, reducedMotion, { walking: false });
         stranded.shift();
         if (stranded.length) {
           beginRescue(helper, stranded[0]);
@@ -237,19 +267,37 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
     walkTime += dt;
     for (const actor of actors) {
       actor.dance = Math.max(0, actor.dance - dt);
-      if (actor.phase === 'stranded') {
+      if (actor.phase === 'walking' && !frostyWasHit && actor.position.equals(finish)) {
+        // Keep the colliders through the physics step on the frame he arrives.
+        actor.phase = 'celebrating';
+        actor.physics.remove();
+        celebrationTime = 0;
+        face(actor, camera.position);
+        poseSnowman(actor, reducedMotion, { walking: false });
+        playCue?.();
+      } else if (actor.phase === 'celebrating') {
+        celebrationTime += dt;
+        const progress = Math.min(1, celebrationTime / celebrationDuration);
+        const swing = Math.sin(progress * Math.PI * 6) * Math.sin(progress * Math.PI);
+        poseSnowman(actor, reducedMotion, { walking: false, celebration: swing });
+        if (progress === 1) actor.phase = 'departing';
+      } else if (actor.phase === 'stranded') {
+        poseSnowman(actor, reducedMotion, { walking: false });
         const { looseHat } = actor.physics;
         if (looseHat.world) {
           actor.model.hat.position.copy(looseHat.position);
           actor.model.hat.quaternion.copy(looseHat.quaternion);
         }
-      } else if (actor.phase === 'walking' || actor.phase === 'escaping' || actor.phase === 'leaving') {
+      } else if (actor.phase === 'walking' || actor.phase === 'departing' ||
+          actor.phase === 'escaping' || actor.phase === 'leaving') {
         const leaving = actor.phase === 'leaving';
-        const point = leaving ? entry : exit;
+        const approachingFinish = actor.phase === 'walking' && !frostyWasHit;
+        const point = leaving ? entry : approachingFinish ? finish : exit;
         const speed = leaving ? rescueWalkSpeed : entry.distanceTo(exit) / crossingDuration *
           (actor.phase === 'escaping' ? escapeSpeedMultiplier : 1);
-        if (actor.dance === 0 && walkToward(actor, point, dt * speed)) hide(actor);
-        else poseWorn(actor, reducedMotion);
+        const arrived = actor.dance === 0 && walkToward(actor, point, dt * speed);
+        if (arrived && !approachingFinish) hide(actor);
+        else poseSnowman(actor, reducedMotion);
       }
     }
 
@@ -261,7 +309,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         helper.position.copy(entry);
         beginRescue(helper, stranded[0]);
         face(helper, stranded[0].position);
-        poseWorn(helper, reducedMotion);
+        poseSnowman(helper, reducedMotion);
       }
     } else if (actors.every(({ phase }) => phase === 'hidden')) {
       direction = undefined;
@@ -300,6 +348,7 @@ export function createFrostyCrossing({ round, models, camera, random = Math.rand
         model.animate();
         model.setFrozen(actor.frozen);
         applyPose(hatPose, model.hat.position, model.hat.quaternion);
+        physics.move(model.root.position);
         physics.dropHat(model.hat.position, model.hat.quaternion);
         stranded.push(actor);
       }

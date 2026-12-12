@@ -256,6 +256,12 @@ export function createRoundPhysics() {
   const pendingSnowmanHits = new Map();
   let snowmanImpacts = [];
 
+  function moveSnowmanCollider(collider) {
+    collider.aabbNeedsUpdate = true;
+    collider.collisionFilterMask = projectileGroup;
+    if (!collider.world) world.addBody(collider);
+  }
+
   function addSnowman() {
     const body = new Body({ type: Body.KINEMATIC, collisionFilterGroup: frostyGroup });
     for (const { y, radius } of frostyShape.body) body.addShape(new Sphere(radius), new Vec3(0, y, 0));
@@ -280,12 +286,13 @@ export function createRoundPhysics() {
       looseHat,
       move(position, hatPosition, hatOrientation) {
         body.position.copy(position);
-        wornHat.position.copy(hatPosition);
-        if (hatOrientation) wornHat.quaternion.copy(hatOrientation);
-        for (const collider of [body, wornHat]) {
-          collider.aabbNeedsUpdate = true;
-          collider.collisionFilterMask = projectileGroup;
-          if (!collider.world) world.addBody(collider);
+        moveSnowmanCollider(body);
+        if (hatPosition) {
+          wornHat.position.copy(hatPosition);
+          if (hatOrientation) wornHat.quaternion.copy(hatOrientation);
+          moveSnowmanCollider(wornHat);
+        } else if (wornHat.world) {
+          world.removeBody(wornHat);
         }
       },
       remove() {
@@ -473,7 +480,7 @@ export function createRoundPhysics() {
               point: contactPoint(body, contact),
               speed,
               tick,
-              hatHit: wornHatHit || headHit,
+              hatHit: wornHatHit || (headHit && Boolean(snowman.wornHat.world)),
               freeze: freezeShot,
               velocity: projectile.velocity.clone(),
               ...ammoImpact,

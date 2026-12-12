@@ -3,11 +3,11 @@ import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
 import { applyPose } from './checkpoint-pose.js';
-import { validateRoundCheckpoint } from './round-checkpoint.js';
-import { createFrostyCrossing, frostyFreezePoints, frostyHitPoints } from './frosty-crossing.js';
+import { createFrostyCrossing } from './frosty-crossing.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics, fixedStep } from './physics.js';
 import { createReindeerCrossing } from './reindeer-crossing.js';
+import { validateRoundCheckpoint } from './round-checkpoint.js';
 import { createSantaVisit } from './santa-visit.js';
 import { createScene } from './scene.js';
 import { createScoreFlights } from './score-flights.js';
@@ -408,7 +408,7 @@ export function createRuntime({
     round = createRoundPhysics();
     visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa);
     crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
-    frostyCrossing = createFrostyCrossing({ round, models: frosty, camera });
+    frostyCrossing = createFrostyCrossing({ round, models: frosty, camera, playCue: sound.frosty });
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;
@@ -490,7 +490,14 @@ export function createRuntime({
         impacts.push(reindeerImpact);
       }
       const snowmanImpacts = round.drainSnowmanImpacts();
-      for (const impact of snowmanImpacts) frostyCrossing.hit(impact);
+      const snowmanAwards = [];
+      for (const impact of snowmanImpacts) {
+        const points = frostyCrossing.hit(impact);
+        if (!points) continue;
+        const { freeze, point, tick, targetIndex } = impact;
+        const name = targetIndex === 0 ? 'Frosty' : 'Rescuer';
+        snowmanAwards.push({ point, tick, points, callout: freeze ? `${name} frozen` : undefined });
+      }
       impacts.push(...snowmanImpacts);
       const sideTreeImpacts = [];
       if (treeImpact) reactionTime = reactionDuration;
@@ -581,12 +588,7 @@ export function createRuntime({
           const multiplier = ricochet ? ricochetMultiplier : 1;
           awards.push({ point, tick, points: sideTreeHitPoints * multiplier, multiplier });
         }
-        for (const { freeze, point, tick, targetIndex } of snowmanImpacts) {
-          const name = targetIndex === 0 ? 'Frosty' : 'Rescuer';
-          awards.push({ point, tick, points: freeze ? frostyFreezePoints : frostyHitPoints,
-            callout: freeze ? `${name} frozen` : undefined });
-        }
-        awards.push(...reactionAwards);
+        awards.push(...snowmanAwards, ...reactionAwards);
         addAwards(awards);
       }
       impacts.push(...sideTreeImpacts, ...santaImpacts, ...secondaryImpacts);
