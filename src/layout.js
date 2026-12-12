@@ -54,19 +54,33 @@ function foliageRadiusInBand(minY, maxY) {
 }
 
 export const groundY = 0;
+// Grove Z coordinates are relative to the Christmas tree.
 export const sideTrees = [
-  { x: -5.3, z: treeZ - 2.3, height: 3.8 },
-  { x: 5.2, z: treeZ - 2.7, height: 4.3 },
-];
+  [-5.3, -2.3, 3.8], [5.2, -2.7, 4.3],
+  [-11, -10, 4.8], [-8.4, -8.9, 3.4], [-7.3, -9.9, 5.6], [-4.9, -11.7, 3.8],
+  [-2.4, -12.5, 3.5], [0.3, -12.8, 5.0], [3.3, -11.1, 3.6], [4.9, -8.7, 4.9],
+  [7.4, -9.8, 6.1], [9.5, -6.9, 4.4], [12.4, -9.4, 6.4], [13.7, -5.2, 4.9],
+  [-8.3, -3.8, 2.5], [7.4, -2.8, 3.2], [9.7, -2.1, 3.9],
+  [15, -4.4, 4.1], [17, -8.5, 5.7], [17.2, -2.1, 4.9], [20.3, -5.3, 5.6],
+  // Far-side rows behind the launch lane.
+  [18.0, 7.0, 4.7], [19.0, 9.7, 6.1], [20.4, 12.6, 5.6], [19.1, 15.3, 6.7],
+  [10.8, 7.1, 3.0], [13.5, 9.3, 4.3], [10.5, 12.0, 3.1], [12.8, 13.7, 4.6],
+  [7.8, 12.5, 2.5], [8.9, 14.0, 3.2], [11.7, 16.3, 3.7],
+].map(([x, z, height]) => ({ x, z: treeZ + z, height }));
 
-export const sideTreeTrunk = { radius: 0.15, height: 0.66 };
+export function sideTreeTrunk(height) {
+  return { radius: height * 0.038, height: height * 0.17 };
+}
 
-export function evergreenTier(height, tier) {
-  return {
-    radius: height * (0.24 - tier * 0.045),
-    y: height * (0.36 + tier * 0.21),
-    depth: height * 0.51,
-  };
+export function evergreenLayers(treeHeight) {
+  return Array.from({ length: 3 }, (_, tier) => {
+    const radius = treeHeight * (0.24 - tier * 0.045);
+    const y = treeHeight * (0.36 + tier * 0.21);
+    return [
+      { radius, y, height: treeHeight * 0.51, snow: false },
+      { radius: radius * 0.89, y: y + treeHeight * 0.058, height: treeHeight * 0.47, snow: true },
+    ];
+  }).flat();
 }
 
 export const treeStar = {

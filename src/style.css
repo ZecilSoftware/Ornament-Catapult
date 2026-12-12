@@ -246,6 +246,7 @@ main {
 @media (max-width: 32rem) and (max-height: 25rem) {
   #game-menu-panel {
     grid-auto-flow: column;
+    grid-auto-columns: 2.75rem;
     width: max-content;
     gap: 0.1875rem;
     padding: 0.1875rem;
@@ -253,7 +254,7 @@ main {
 
   #game-menu-panel > button {
     min-width: 2.75rem;
-    padding-inline: 0.125rem;
+    padding-inline: 0;
     font-size: 0.75rem;
   }
 

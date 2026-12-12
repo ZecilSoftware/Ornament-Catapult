@@ -554,6 +554,7 @@ const renderProbe = {
           aimSight,
           aimEndpoint: endpoint?.visible ? {
             center: toScreen(endpoint.position.clone()),
+            worldPosition: endpoint.position.toArray(),
             size: endpoint.material.size,
             onTop: !endpoint.material.depthTest && endpoint.material.transparent &&
               endpoint.renderOrder > sight.renderOrder,
@@ -2483,6 +2484,70 @@ test('side trees catch direct shots and announce a 10x main-tree ricochet', asyn
       if (ricochet) assert.ok(result.score >= 60_000);
       else assert.equal(result.score, 5_000);
       assert.equal(result.resetScore, '000000');
+      assert.equal(result.resetAttachments, 0);
+    }
+  }, [renderProbe]);
+});
+
+test('a real mouse drag sticks to the visible left, right, and far grove trees', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = (steps = 1) => callback((frame += steps) * 1000 / 60);
+    });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openPlayfield(page, url);
+    await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      const fx = document.querySelector('#effects');
+      if (fx.getAttribute('aria-pressed') === 'true') fx.click();
+      window.advanceFrame();
+    });
+
+    const shots = [
+      { x: -8.3, z: treeZ - 3.8, dx: -134, dy: 8 },
+      { x: 7.4, z: treeZ - 2.8, dx: 91, dy: -1 },
+      { x: 17, z: treeZ - 8.5, dx: 146, dy: -37, far: true },
+    ];
+    for (const { x, z, dx, dy, far } of shots) {
+      const index = sideTrees.findIndex((tree) => tree.x === x && tree.z === z);
+      const grab = await page.evaluate(() => window.ornamentFrame.readyPoint);
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      await page.mouse.move(grab.x + dx, grab.y + dy);
+      await advanceCharge(page, 600);
+      const aim = await page.evaluate(() => {
+        window.advanceFrame();
+        return window.ornamentFrame.aimEndpoint?.worldPosition;
+      });
+      assert.ok(aim, 'The laser shows the first contact while charging.');
+      assert.ok(aim[1] > 0 && Math.hypot(aim[0] - x, aim[2] - z) < sideTrees[index].height * 0.24,
+        `The sight stops on the foliage of tree ${index} at ${aim}.`);
+      await page.mouse.up();
+
+      const result = await page.evaluate(() => {
+        const score = document.querySelector('#chaos-score-value');
+        const status = document.querySelector('#round-status');
+        for (let step = 0; step < 100 && score.textContent === '000000'; step += 4) window.advanceFrame(4);
+        const attached = window.ornamentFrame.attached;
+        const hit = { score: score.textContent, status: status.textContent, attached };
+        window.advanceFrame(4);
+        hit.stillAttached = window.ornamentFrame.attached;
+        document.querySelector('#reset').click();
+        window.advanceFrame();
+        hit.resetAttachments = window.ornamentFrame.attachmentCount;
+        return hit;
+      });
+
+      assert.equal(result.status, 'Side tree hit');
+      assert.equal(result.attached?.parentName, `side-tree-${index}`);
+      if (far) assert.ok(Math.hypot(...result.attached.worldPosition) > 25);
+      assert.deepEqual(result.stillAttached, result.attached);
+      assert.equal(result.score, '005000');
       assert.equal(result.resetAttachments, 0);
     }
   }, [renderProbe]);

@@ -4,7 +4,7 @@ import { createGiftEffects } from './gift-effects.js';
 import { buildSanta } from './santa-model.js';
 import { createImpactEffects } from './impact-effects.js';
 import {
-  canopyProfile, canopyScallop, decorations as decorationLayout, evergreenTier, groundY, launchOrigin, presents,
+  canopyProfile, canopyScallop, decorations as decorationLayout, evergreenLayers, groundY, launchOrigin, presents,
   projectileRadius, santaDecorations, santaPresents, sideTrees, sideTreeTrunk, slingshot as slingshotLayout,
   slingshotHeightScale, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
@@ -308,35 +308,17 @@ function buildClearing(scene, texture, sphere) {
   const pine = standard(0x42677e, { flatShading: true });
   const frost = standard(0xb8cfdf, { flatShading: true });
   const cone = new THREE.ConeGeometry(1, 1, 8);
-  const grove = [
-    [-11, -10, 4.8], [-8.4, -8.9, 3.4], [-7.3, -9.9, 5.6], [-4.9, -11.7, 3.8],
-    [-2.4, -12.5, 3.5], [0.3, -12.8, 5.0], [3.3, -11.1, 3.6], [4.9, -8.7, 4.9],
-    [7.4, -9.8, 6.1], [9.5, -6.9, 4.4], [12.4, -9.4, 6.4], [13.7, -5.2, 4.9],
-    [-8.3, -3.8, 2.5], [7.4, -2.8, 3.2], [9.7, -2.1, 3.9],
-    [15, -4.4, 4.1], [17, -8.5, 5.7], [17.2, -2.1, 4.9], [20.3, -5.3, 5.6],
-    // Far-side rows behind the launch lane. Grove Z coordinates are relative to treeZ.
-    [18.0, 7.0, 4.7], [19.0, 9.7, 6.1], [20.4, 12.6, 5.6], [19.1, 15.3, 6.7],
-    [10.8, 7.1, 3.0], [13.5, 9.3, 4.3], [10.5, 12.0, 3.1], [12.8, 13.7, 4.6],
-    [7.8, 12.5, 2.5], [8.9, 14.0, 3.2], [11.7, 16.3, 3.7],
-  ];
-  function buildEvergreen({ x, z, height }) {
-    const tree = group(scene, { x, y: groundY, z });
-    for (let tier = 0; tier < 3; tier += 1) {
-      const { radius, y, depth } = evergreenTier(height, tier);
-      mesh(tree, cone, pine, 0, y, 0).scale.set(radius, depth, radius);
-      mesh(tree, cone, frost, 0, y + height * 0.058, 0)
-        .scale.set(radius * 0.89, height * 0.47, radius * 0.89);
-    }
-    return tree;
-  }
-
-  for (const [x, z, height] of grove) buildEvergreen({ x, z: treeZ + z, height });
   const bark = standard(0x635954);
-  const stem = new THREE.CylinderGeometry(sideTreeTrunk.radius, sideTreeTrunk.radius, sideTreeTrunk.height, 8);
-  const sideTreeModels = sideTrees.map((layout, index) => {
-    const tree = buildEvergreen(layout);
+  const stem = new THREE.CylinderGeometry(1, 1, 1, 8);
+  const sideTreeModels = sideTrees.map(({ x, z, height }, index) => {
+    const tree = group(scene, { x, y: groundY, z });
     tree.name = `side-tree-${index}`;
-    mesh(tree, stem, bark, 0, sideTreeTrunk.height / 2, 0);
+    const trunk = sideTreeTrunk(height);
+    mesh(tree, stem, bark, 0, trunk.height / 2, 0).scale.set(trunk.radius, trunk.height, trunk.radius);
+    for (const layer of evergreenLayers(height)) {
+      mesh(tree, cone, layer.snow ? frost : pine, 0, layer.y, 0)
+        .scale.set(layer.radius, layer.height, layer.radius);
+    }
     return tree;
   });
   return { ground, sideTreeModels };
