@@ -12,7 +12,7 @@ npm test
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
-Open `http://127.0.0.1:4173/` for the production preview.
+Open `http://127.0.0.1:4173/` for the production preview and choose **Play** on the title screen.
 
 ## Browser smoke
 
