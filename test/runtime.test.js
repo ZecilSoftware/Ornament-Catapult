@@ -573,16 +573,29 @@ const renderProbe = {
   },
   load(id) {
     if (id === '/ornament-projectile-probe.js') return `
-      import { Box, Cylinder, Plane, Sphere, World } from 'cannon-es';
-      import { groundY, presents, treeZ } from '/src/layout.js';
+      import { Body, Box, Cylinder, Plane, Sphere, World } from 'cannon-es';
+      import { frostyShape, groundY, presents, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
       const collisionTargets = new WeakMap();
+      const snowmanHeads = new WeakMap();
+      const wornHats = new WeakSet();
+      const { halfWidth, halfHeight } = frostyShape.hat;
       const addBody = World.prototype.addBody;
       World.prototype.addBody = function (body) {
         const result = addBody.call(this, body);
         const shape = body.shapes[0];
         const { x, y, z } = body.position;
+        if (body.type === Body.KINEMATIC) {
+          if (shape instanceof Box && shape.halfExtents.x === halfWidth &&
+              shape.halfExtents.y === halfHeight && shape.halfExtents.z === halfWidth) {
+            wornHats.add(body);
+          } else if (body.shapes.length === frostyShape.body.length && body.shapes.every((part, index) =>
+            part instanceof Sphere && part.radius === frostyShape.body[index].radius &&
+            body.shapeOffsets[index].y === frostyShape.body[index].y)) {
+            snowmanHeads.set(body, body.shapes.at(-1));
+          }
+        }
         // Identify layout bodies while they are still at their starting positions.
         if (shape instanceof Box) {
           const index = presents.findIndex((gift) => x === gift.x && z === gift.z && y === groundY + gift.height / 2);
@@ -602,6 +615,7 @@ const renderProbe = {
             collisionListeners: this.bodies.map((entry) => entry._listeners?.collide?.length ?? 0),
             grounded: false,
             firstCollision: null,
+            snowmanContacts: [],
             get verticalSpeed() { return body.velocity.y; },
             get active() { return body.world !== null; },
             redirect(position, velocity) {
@@ -610,7 +624,10 @@ const renderProbe = {
               body.aabbNeedsUpdate = true;
             },
           };
-          body.addEventListener('collide', ({ body: target }) => {
+          body.addEventListener('collide', ({ body: target, contact }) => {
+            const head = snowmanHeads.get(target);
+            if (wornHats.has(target)) shot.snowmanContacts.push('hat');
+            else if (head) shot.snowmanContacts.push(contact.si === head || contact.sj === head ? 'head' : 'torso');
             if (target.shapes[0] instanceof Plane) {
               shot.grounded = true;
               shot.firstCollision ??= { target: 'snow' };
@@ -3446,7 +3463,7 @@ test('a real-time pointer shot just below Frosty’s brim knocks off his hat', a
       const dz = aim.hat[2] + aim.velocity[2] * (flightTime + 0.03) - origin[1];
       const yaw = Math.atan2(dx * -launchForward.z + dz * launchForward.x,
         dx * launchForward.x + dz * launchForward.z);
-      const pitch = Math.atan2(aim.hat[1] - 0.44 - launchOrigin.y + 0.5 * 9.81 * flightTime ** 2, Math.hypot(dx, dz));
+      const pitch = Math.atan2(aim.hat[1] - 0.54 - launchOrigin.y + 0.5 * 9.81 * flightTime ** 2, Math.hypot(dx, dz));
       const pixelsPerRadian = 1.5 * Math.min(aim.width, aim.height) / Math.PI;
       await pointer.send('Input.dispatchMouseEvent', {
         type: 'mouseReleased',
@@ -3465,13 +3482,23 @@ test('a real-time pointer shot just below Frosty’s brim knocks off his hat', a
       return { aim, impact: await result.jsonValue() };
     }
 
-    let result = await fireAtHead();
-    if (!result.impact.status.startsWith('Frosty')) {
-      // A live shot can be intercepted by another moving target before reaching Frosty.
-      await menu.click();
-      await page.getByRole('button', { name: 'Reset' }).click();
-      result = await fireAtHead();
+    const attempts = [];
+    let result;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt) {
+        await menu.click();
+        await page.getByRole('button', { name: 'Reset' }).click();
+      }
+      const shot = await fireAtHead();
+      attempts.push(shot);
+      const contacts = shot.impact.shot.snowmanContacts;
+      // Only a head hit with no direct hat contact exercises the new rule.
+      if (contacts.includes('head') && !contacts.includes('hat')) {
+        result = shot;
+        break;
+      }
     }
+    assert.ok(result, `No head contact without a hat contact: ${JSON.stringify(attempts)}`);
     assert.match(result.impact.status, /^Frosty lost his hat/, JSON.stringify(result));
     await page.waitForFunction(() => window.frostyFrame.hat?.[1] < 0.7);
   }, [renderProbe], { fixedAmmo: false });

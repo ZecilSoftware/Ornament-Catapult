@@ -416,20 +416,21 @@ export function createRoundPhysics() {
       const snowman = snowmanTargets.get(body);
       if (snowman) {
         if (shot.frostyImpact || !body.collisionFilterMask) return;
-        const wornHatHit = body === snowman.wornHat;
-        const pending = pendingSnowmanHits.get(shot);
-        // Use the actual hat contact for the effect when both colliders report a hit.
         if (snowman.pendingShot && snowman.pendingShot !== shot) return;
-        if (pending && (pending.snowman !== snowman || pending.wornHatHit || !wornHatHit)) return;
+        const wornHatHit = body === snowman.wornHat;
+        // Cannon can swap the shape order for sphere contacts.
+        const headHit = contact.si === snowman.head || contact.sj === snowman.head;
+        // For one projectile and snowman, prefer hat, then head, then torso.
+        const priority = wornHatHit ? 2 : headHit ? 1 : 0;
+        const pending = pendingSnowmanHits.get(shot);
+        if (pending && (pending.snowman !== snowman || pending.priority >= priority)) return;
 
         const speed = contact.getImpactVelocityAlongNormal();
         if (speed >= minimumSecondarySpeed) {
           snowman.pendingShot = shot;
-          // Cannon can swap the shape order for sphere contacts.
-          const headHit = contact.si === snowman.head || contact.sj === snowman.head;
           pendingSnowmanHits.set(shot, {
             snowman,
-            wornHatHit,
+            priority,
             impact: {
               source: 'projectile',
               target: 'frosty',
