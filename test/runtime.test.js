@@ -187,6 +187,79 @@ test('rapid secondary contacts share a cooldown without swallowing the main impa
   });
 });
 
+test('mute and reset cancel the scheduled Santa knockdown voices', async () => {
+  await withBrowserPage(async (page, url) => {
+    const testUrl = new URL('sound-test', url).href;
+    await page.route(testUrl, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><button>Enable audio</button>',
+    }));
+    await page.goto(testUrl);
+    await page.evaluate(async () => {
+      const AudioContext = window.AudioContext;
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.audioContext = this;
+        }
+      };
+      const { createSoundEffects } = await import('/src/sound-effects.js');
+      window.sound = createSoundEffects();
+      document.querySelector('button').addEventListener('click', window.sound.unlock);
+    });
+    await page.getByRole('button').click();
+    await page.waitForFunction(() => window.audioContext?.state === 'running');
+
+    const trials = await page.evaluate(() => {
+      const audio = window.audioContext;
+      const sound = window.sound;
+      const sources = [];
+      for (const method of ['createBufferSource', 'createOscillator']) {
+        const create = audio[method].bind(audio);
+        audio[method] = () => {
+          const node = create();
+          const record = { method, cancelled: false };
+          const start = node.start.bind(node);
+          const stop = node.stop.bind(node);
+          node.start = (time) => {
+            record.start = time;
+            start(time);
+          };
+          node.stop = (...args) => {
+            if (args.length === 0) record.cancelled = true;
+            stop(...args);
+          };
+          sources.push(record);
+          return node;
+        };
+      }
+
+      const hit = { source: 'projectile', target: 'santa', speed: 22 };
+      sound.impact(hit);
+      sound.setEnabled(false);
+      const muted = sources.splice(0);
+      sound.impact(hit);
+      const whileMuted = sources.splice(0);
+      sound.setEnabled(true);
+      sound.impact(hit);
+      sound.reset();
+      const reset = sources.splice(0);
+      sound.dispose();
+      return { muted, whileMuted, reset };
+    });
+
+    assert.deepEqual(trials.whileMuted, []);
+    for (const voices of [trials.muted, trials.reset]) {
+      assert.deepEqual(voices.map(({ method }) => method), [
+        'createBufferSource', 'createOscillator', 'createOscillator',
+      ]);
+      assert.ok(voices[1].start - voices[0].start >= 0.28);
+      assert.ok(voices[2].start > voices[1].start);
+      assert.ok(voices.every(({ cancelled }) => cancelled));
+    }
+  });
+});
+
 test('disposing from an impact subscriber leaves zero pending animation frames', async () => {
   await withBrowserPage(async (page, url) => {
     const testUrl = new URL('runtime-test', url).href;
@@ -2054,12 +2127,15 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
             pitch = value;
             setPitch(value, time);
           };
-          const labels = { 1460: 'arrival', 120: 'present', 420: 'toss', 1047: 'hang' };
+          const labels = { 1460: 'arrival', 120: 'present', 420: 'toss', 1047: 'hang', 112: 'thud', 81: 'tumble' };
           return this.track(oscillator, () => labels[pitch]);
         }
         createBufferSource() {
           const source = super.createBufferSource();
-          return this.track(source, () => source.buffer.duration > 0.2 ? 'ho' : undefined);
+          return this.track(source, () => {
+            if (source.buffer.duration > 0.2) return 'ho';
+            if (source.buffer.duration > 0.18) return 'oof';
+          });
         }
       };
     });
@@ -2139,6 +2215,7 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.equal(hit.score, 15_000);
     assert.equal(hit.impacts.filter((target) => target === 'santa').length, 1);
     assert.ok(!hit.impacts.includes('tree'));
+    assert.deepEqual((await cues()).slice(7), ['oof', 'thud', 'tumble']);
 
     await advance(22);
     const pose = await page.evaluate(() => ({
@@ -2154,7 +2231,7 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.equal(departed.santaVisible, false);
     assert.equal(departed.santaGiftCount, 3);
     assert.equal(departed.santaOrnamentCount, 9);
-    assert.deepEqual((await cues()).slice(7), ['hang']);
+    assert.deepEqual((await cues()).slice(7), ['oof', 'thud', 'tumble', 'hang']);
 
     assert.equal(await page.evaluate(() => window.launchSnowMiss()), true);
     const miss = await advance(12);
