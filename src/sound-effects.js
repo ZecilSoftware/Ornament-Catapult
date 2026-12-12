@@ -60,7 +60,7 @@ export function createSoundEffects() {
     play(oscillator, duration, volume, delay);
   }
 
-  function playSnap() {
+  function playCrunch(volume, rate = 1) {
     const duration = 0.075;
     if (!snapBuffer) {
       snapBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
@@ -73,7 +73,12 @@ export function createSoundEffects() {
     }
     const source = context.createBufferSource();
     source.buffer = snapBuffer;
-    play(source, duration, 0.42);
+    source.playbackRate.value = rate;
+    play(source, duration / rate, volume);
+  }
+
+  function playSnap() {
+    playCrunch(0.42);
     tone('triangle', 260, 72, 0.07, 0.12);
   }
 
@@ -96,6 +101,10 @@ export function createSoundEffects() {
     if (!enabled || context?.state !== 'running' || !Number.isFinite(speed)) return;
     if (target === 'santa') {
       if (source === 'projectile') playKnockdown();
+      return;
+    }
+    if (target === 'reindeer' && source === 'projectile') {
+      reindeer('yell');
       return;
     }
     const primary = source === 'projectile' && (target === 'tree' || target === 'present');
@@ -210,6 +219,31 @@ export function createSoundEffects() {
     }
   }
 
+  function reindeer(cue) {
+    if (!enabled || context?.state !== 'running') return;
+
+    if (cue === 'hoof' || cue === 'gallop') {
+      const running = cue === 'gallop';
+      playCrunch(running ? 0.19 : 0.15, running ? 1.55 : 1.15);
+      tone('triangle', running ? 137 : 108, 62, 0.064, running ? 0.09 : 0.066);
+    } else if (cue === 'laugh') {
+      hoBuffer ??= hoSyllable();
+      for (const [index, rate] of [1.72, 1.52, 1.34].entries()) {
+        const source = context.createBufferSource();
+        source.buffer = hoBuffer;
+        source.playbackRate.value = rate;
+        play(source, hoBuffer.duration / rate, 0.30 - index * 0.04, index * 0.16);
+      }
+    } else if (cue === 'yell') {
+      oofBuffer ??= oofSyllable();
+      const source = context.createBufferSource();
+      source.buffer = oofBuffer;
+      source.playbackRate.value = 1.64;
+      play(source, oofBuffer.duration / 1.64, 0.41);
+      tone('triangle', 586, 250, 0.16, 0.055);
+    }
+  }
+
   function reset() {
     generation += 1;
     for (const stop of voices) stop();
@@ -228,6 +262,7 @@ export function createSoundEffects() {
     launch,
     impact,
     santa,
+    reindeer,
     reset,
     dispose() {
       disposed = true;

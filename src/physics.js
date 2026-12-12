@@ -20,6 +20,7 @@ const projectileGroup = 2;
 const propGroup = 4;
 const groundGroup = 8;
 const santaGroup = 16;
+const reindeerGroup = 32;
 const maxGlancingApproach = 0.55;
 const minimumRicochetSpeed = 16;
 const ricochetRetention = 0.8;
@@ -160,7 +161,7 @@ export function createRoundPhysics() {
   const previewHit = new RaycastResult();
   const rayOptions = {
     collisionFilterGroup: projectileGroup,
-    collisionFilterMask: treeGroup | propGroup | santaGroup,
+    collisionFilterMask: treeGroup | propGroup | santaGroup | reindeerGroup,
     skipBackfaces: true,
   };
 
@@ -231,6 +232,14 @@ export function createRoundPhysics() {
   santa.addShape(new Sphere(0.38), new Vec3(0, 1.72, 0));
   let santaHittable = true;
   let santaImpacts = [];
+  const reindeer = new Body({
+    type: Body.KINEMATIC,
+    collisionFilterGroup: reindeerGroup,
+    collisionFilterMask: projectileGroup,
+  });
+  reindeer.addShape(new Box(new Vec3(0.81, 0.41, 0.43)), new Vec3(0, 1.27, 0));
+  reindeer.addShape(new Sphere(0.32), new Vec3(0.94, 2.06, 0));
+  let reindeerImpact;
   let secondaryImpacts = [];
   let detachments = [];
   const reportedPairs = new Set();
@@ -285,7 +294,7 @@ export function createRoundPhysics() {
       linearDamping: projectileLinearDamping,
       shape: new Sphere(projectileRadius),
       collisionFilterGroup: projectileGroup,
-      collisionFilterMask: treeGroup | propGroup | groundGroup | santaGroup,
+      collisionFilterMask: treeGroup | propGroup | groundGroup | santaGroup | reindeerGroup,
     });
     const shot = {
       body: projectile,
@@ -295,6 +304,7 @@ export function createRoundPhysics() {
       impact: null,
       ricocheted: false,
       santaImpact: null,
+      reindeerHit: false,
       attachment: null,
     };
     motionSource.set(projectile, 'player');
@@ -302,6 +312,17 @@ export function createRoundPhysics() {
       trackContact(contact);
       if (shot.impact) {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
+        return;
+      }
+      if (body === reindeer) {
+        const speed = contact.getImpactVelocityAlongNormal();
+        if (!reindeerImpact && !shot.reindeerHit && speed >= minimumSecondarySpeed) {
+          reindeer.collisionFilterMask = 0;
+          shot.reindeerHit = true;
+          reindeerImpact = {
+            source: 'projectile', target: 'reindeer', point: contactPoint(reindeer, contact), speed,
+          };
+        }
         return;
       }
       if (body === santa) {
@@ -631,6 +652,23 @@ export function createRoundPhysics() {
     setSantaHittable(hittable) {
       santaHittable = hittable;
       santa.collisionFilterMask = hittable ? projectileGroup : 0;
+    },
+    moveReindeer(x, z, yaw) {
+      reindeer.position.set(x, groundY, z);
+      reindeer.quaternion.setFromEuler(0, yaw, 0);
+      reindeer.aabbNeedsUpdate = true;
+      if (!reindeer.world) {
+        reindeer.collisionFilterMask = projectileGroup;
+        world.addBody(reindeer);
+      }
+    },
+    removeReindeer() {
+      if (reindeer.world) world.removeBody(reindeer);
+    },
+    takeReindeerImpact() {
+      const impact = reindeerImpact;
+      reindeerImpact = undefined;
+      return impact;
     },
     liftProp(body) {
       if (body.world) world.removeBody(body);

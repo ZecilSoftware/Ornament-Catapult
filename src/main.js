@@ -24,6 +24,7 @@ const roundLabels = {
   'present-hit': 'Present hit',
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
+  'reindeer-hit': 'Reindeer hit',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
@@ -106,7 +107,7 @@ function bindGameControls() {
   }, options);
 }
 
-function startGame() {
+function startGame(event) {
   titleScreen.hidden = true;
   viewport.hidden = false;
   runtime = createRuntime({
@@ -129,6 +130,7 @@ function startGame() {
   });
 
   if (runtime) {
+    runtime.unlockSound(event);
     bindGameControls();
     viewport.focus();
     return;

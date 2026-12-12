@@ -137,7 +137,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
         return { x: Math.round(x), y: Math.round(y) };
       });
       const calls = () => page.evaluate(() => window.audioCalls);
-      assert.deepEqual(await calls(), []);
+      assert.deepEqual(await calls(), ['context']);
 
       const touch = await touchInput(page);
       if (phone) {
@@ -147,7 +147,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
         await page.mouse.down();
       }
       await advanceCharge(page, 1000);
-      assert.deepEqual(await calls(), phone ? [] : ['context']);
+      assert.deepEqual(await calls(), ['context']);
       if (phone) await touch('touchEnd');
       else await page.mouse.up();
       await page.waitForFunction(() => window.audioCalls.includes('snap'), undefined, { polling: 10 });
