@@ -2370,16 +2370,18 @@ test('flying awards clear both rare ammo callouts at 1280 × 720', async () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() => {
       Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
-      window.ornamentAmmoRandom = () => Number(new URLSearchParams(location.search).get('ammoRoll'));
+      window.ornamentAmmoRandom = () => window.ammoRoll;
       let callback;
       let frame = -1;
       window.requestAnimationFrame = (next) => { callback = next; };
       window.advanceFrame = () => callback(++frame * 1000 / 60);
     });
+    await openPlayfield(page, url);
     for (const [roll, ammo] of [[0.099, 'super'], [0.1, 'ice']]) {
-      await openPlayfield(page, new URL('?ammoRoll=' + roll, url).href);
-      const result = await page.evaluate(async () => {
+      const result = await page.evaluate(async (reloadRoll) => {
         await document.fonts.load('14px "Press Start 2P"');
+        window.ammoRoll = reloadRoll;
+        document.querySelector('#reset').click();
         const callout = document.querySelector('#ammo-callout');
         const score = document.querySelector('#chaos-score-value');
         const labels = () => [...document.querySelectorAll('.score-flights > span')];
@@ -2406,7 +2408,7 @@ test('flying awards clear both rare ammo callouts at 1280 × 720', async () => {
           })) overlapFrames.push(frame);
         }
         return { detachmentFrames, overlapFrames, arrivalMismatches, score: score.textContent, pending: labels().length, ammo: callout.dataset.ammo };
-      });
+      }, roll);
       assert.equal(result.ammo, ammo);
       assert.ok(result.detachmentFrames > 0);
       assert.deepEqual(result.overlapFrames, []);
