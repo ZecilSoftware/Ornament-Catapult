@@ -29,8 +29,8 @@ self.addEventListener('fetch', (event) => {
   if (!isLaunch && !assets.has(request.url)) return;
 
   event.respondWith((async () => {
-    const cache = await caches.open(cacheName);
     // Precached files are the same response for all same-origin clients, including module requests.
-    return await cache.match(isLaunch ? shell : request.url, { ignoreVary: true }) ?? fetch(request);
+    const cached = await caches.match(isLaunch ? shell : request.url, { cacheName, ignoreVary: true });
+    return cached ?? fetch(request);
   })());
 });
