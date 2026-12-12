@@ -22,16 +22,19 @@
 }
 
 .attempt-goals {
+  box-sizing: border-box;
   min-width: 0;
-  max-width: min(50%, 25rem);
-  padding: 0.55rem 0.8rem;
-  font-size: 0.85rem;
+  width: 29rem;
+  max-width: 50%;
+  padding: 0.95rem 1.15rem;
+  font-size: clamp(0.95rem, 1.4vw, 1.125rem);
+  line-height: 1.35;
 }
 
 .attempt-goals h2 {
-  margin: 0 0 0.3rem;
+  margin: 0 0 0.55rem;
   color: #f5cf83;
-  font: 700 1rem Georgia, serif;
+  font: 700 clamp(1.1rem, 1.7vw, 1.45rem) Georgia, serif;
 }
 
 .goal-checklist {
@@ -41,6 +44,8 @@
   padding: 0;
   list-style: none;
 }
+
+.attempt-goals .goal-checklist { gap: 0.6rem; }
 
 .goal-checklist li {
   display: grid;
@@ -253,13 +258,19 @@
     background: linear-gradient(90deg, #e7c5984d, transparent 8%, #fff9e74d);
   }
 
-  .attempt-goals,
+  .attempt-goals { padding: 0.65rem 0.75rem; }
   .attempt-timer { padding: 0.35rem 0.5rem; }
 }
 
 @media (max-height: 25rem) {
-  .attempt-goals { font-size: 0.72rem; }
-  .attempt-goals h2 { font-size: 0.82rem; }
+  .attempt-goals {
+    padding: 0.45rem 0.55rem;
+    font-size: 0.85rem;
+    line-height: 1.25;
+  }
+
+  .attempt-goals h2 { margin-bottom: 0.35rem; font-size: 0.95rem; }
+  .attempt-goals .goal-checklist { gap: 0.45rem; }
   .attempt-timer { padding-block: 0.25rem; }
   #attempt-clock { font-size: 1.25rem; }
 
@@ -277,7 +288,6 @@
 
 @media (max-width: 22rem) and (max-height: 25rem) {
   .attempt-goals {
-    box-sizing: border-box;
     max-width: calc(50% - 0.95rem);
   }
 
@@ -288,4 +298,48 @@
   }
 
   #attempt-clock { font-size: 1.05rem; }
+}
+
+@media (max-width: 32rem) and (max-height: 25rem) {
+  #viewport:has(#campaign-hud:not([hidden])) .game-menu {
+    margin-top: 0.2rem;
+  }
+
+  #viewport:has(#campaign-hud:not([hidden])) #game-menu-panel {
+    top: 100%;
+  }
+}
+
+@media (max-height: 25rem) {
+  #viewport:has(#campaign-hud:not([hidden])) .draw-readout {
+    position: absolute;
+    grid-area: auto;
+    top: 0.2rem;
+    left: 3.8rem;
+    box-sizing: border-box;
+    width: 5.6rem;
+    margin: 0;
+    padding-inline: 0.5rem;
+  }
+
+  #viewport:has(#campaign-hud:not([hidden])) .draw-readout > span {
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  #viewport:has(#campaign-hud:not([hidden])) .draw-readout > meter {
+    width: 100%;
+  }
+
+  #viewport:has(#campaign-hud:not([hidden])) .draw-readout > small {
+    font-size: 0.7rem;
+    line-height: 1.05;
+  }
+}
+
+@media (width > 32rem) and (max-height: 25rem) {
+  #viewport:has(#campaign-hud:not([hidden])) #game-menu-panel {
+    grid-auto-flow: column;
+    width: max-content;
+  }
 }

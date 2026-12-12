@@ -4175,6 +4175,18 @@ test('the campaign keeps playing after the medal window and offers a clean retry
       const timer = document.querySelector('.attempt-timer').getBoundingClientRect();
       return goals.right < grab.left && grab.right < timer.left;
     }, undefined, { polling: 20 });
+    const goals = page.locator('.attempt-goals');
+    await button('Game menu').tap();
+    const openMenu = await page.locator('#game-menu-panel').boundingBox();
+    assert.ok(openMenu.y + openMenu.height < (await goals.boundingBox()).y);
+    await button('Game menu').tap();
+
+    await field.press('ArrowLeft');
+    const draw = await page.locator('.draw-readout').boundingBox();
+    const compactScore = await page.locator('#chaos-score-value').boundingBox();
+    assert.ok(draw.y + draw.height < (await goals.boundingBox()).y);
+    assert.ok(draw.x + draw.width < compactScore.x);
+    await field.press('Escape');
     await page.setViewportSize({ width: 320, height: 640 });
 
     await page.locator('#effects').evaluate((button) => {
