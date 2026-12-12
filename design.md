@@ -207,3 +207,9 @@ Rescuers can dance, lose their hats, or freeze under the same rules as Frosty. I
 A randomly loaded **Ice Bauble** freezes a snowman and knocks off his hat on contact. Ice can freeze an already-hatless snowman while he waits. Each new freeze earns 50,000 points. More Ice hits on the same frozen snowman leave that bonus at 50,000. Returning that snowman's hat thaws him and deducts exactly his own freeze bonus.
 
 Ice uses standard launch physics elsewhere in the clearing. Reset clears any rescue in progress, removes its score awards, and starts a fresh crossing timer.
+
+## ZEC-380 Frosty’s clean crossing
+
+When Frosty reaches the far side without a hit, he stops inside the playfield, turns toward the player, and does a 2.4-second dance to a short holiday bell melody. He then walks off screen. Shots pass through him from the start of the dance until he leaves.
+
+A body hit still gives the brief hit reaction. Any hit during the crossing, including a hat loss or freeze followed by a rescue, makes Frosty head straight for the exit once he can move again. Reduced motion softens the dance, and the Game menu’s **Sound** toggle controls the bell cue independently of the background **Music** setting. **Reset** ends the dance and cuts off the cue.

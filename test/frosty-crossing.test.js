@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Vector3 } from 'three';
+import { createFrostyCrossing } from '../src/frosty-crossing.js';
+import { createRoundPhysics } from '../src/physics.js';
+import { createScene } from '../src/scene.js';
+
+const step = 1 / 60;
+
+function setup(t, aspect, direction, reducedMotion = false) {
+  const playfield = createScene();
+  t.after(() => playfield.dispose());
+  const { camera, frosty: models } = playfield;
+  const round = createRoundPhysics();
+  const addSnowman = round.addSnowman;
+  let frostyPhysics;
+  round.addSnowman = () => {
+    const snowman = addSnowman();
+    frostyPhysics ??= snowman;
+    return snowman;
+  };
+  const rolls = [0, direction > 0 ? 0 : 0.75];
+  const cues = [];
+  const crossing = createFrostyCrossing({
+    round, models, camera, random: () => rolls.shift() ?? 0, playCue: () => cues.push('celebration'),
+  });
+  t.after(() => crossing.clear());
+  function resize(nextAspect) {
+    playfield.resize(nextAspect);
+    camera.updateMatrixWorld();
+    crossing.resize();
+  }
+  resize(aspect);
+  const model = models.get(0);
+  const projectedX = () => model.root.position.clone().add(new Vector3(0, 1.2, 0)).project(camera).x;
+  function advance(frames) {
+    for (let frame = 0; frame < frames; frame += 1) {
+      crossing.update(step, reducedMotion);
+      round.step(step, { simulate: Boolean(frostyPhysics.looseHat.world) });
+    }
+  }
+  crossing.update(13 - step / 2, reducedMotion);
+  assert.equal(model.root.visible, false);
+  advance(1);
+  return { crossing, model, models, frostyPhysics, cues, advance, projectedX, resize };
+}
+
+test('Frosty stops on either side, dances once, and leaves with his hat', async (t) => {
+  for (const [aspect, direction, reducedMotion] of [[16 / 9, 1, false], [390 / 844, -1, true]]) {
+    await t.test(`aspect ${aspect}, direction ${direction}`, (t) => {
+      const { model, frostyPhysics, cues, advance, projectedX, resize } = setup(t, aspect, direction, reducedMotion);
+      assert.ok(projectedX() * direction < -1);
+      assert.ok(frostyPhysics.body.world);
+      advance(380);
+      assert.deepEqual(cues, []);
+      advance(15);
+      assert.deepEqual(cues, ['celebration']);
+      assert.ok(Math.abs(projectedX() - direction * 0.72) < 0.001);
+      assert.equal(frostyPhysics.body.world, null);
+      assert.equal(frostyPhysics.wornHat.world, null);
+
+      resize(1 / aspect);
+      advance(1);
+      assert.ok(Math.abs(projectedX() - direction * 0.72) < 0.001);
+      const stop = model.root.position.clone();
+      const hatPose = model.hat.quaternion.clone();
+      advance(20);
+      assert.deepEqual(model.root.position, stop);
+      assert.ok(model.hat.quaternion.angleTo(hatPose) > 0.02);
+      assert.ok(model.hat.visible);
+      advance(270);
+      assert.equal(model.root.visible, false);
+      assert.equal(model.hat.visible, false);
+      assert.deepEqual(cues, ['celebration']);
+    });
+  }
+});
+
+test('body, hat, and freeze hits at the finish all prevent the victory dance', async (t) => {
+  for (const [name, hatHit, freeze] of [['body', false, false], ['hat', true, false], ['freeze', false, true]]) {
+    await t.test(name, (t) => {
+      const { crossing, model, models, frostyPhysics, cues, advance, projectedX } = setup(t, 16 / 9, 1);
+      for (let frame = 0; frame < 395 && projectedX() < 0.71999; frame += 1) advance(1);
+      assert.ok(Math.abs(projectedX() - 0.72) < 0.001);
+      assert.ok(frostyPhysics.body.world);
+      assert.deepEqual(cues, []);
+
+      // Runtime consumes contacts after the crossing has advanced for the frame.
+      crossing.hit({ targetIndex: 0, hatHit, freeze, velocity: new Vector3(1, 0, 0) });
+      for (let frame = 0; frame < 1800 && (model.root.visible || models.get(1).root.visible); frame += 1) {
+        advance(1);
+      }
+      assert.equal(model.root.visible, false);
+      assert.deepEqual(cues, []);
+
+      // Past hits belong to that crossing only.
+      advance(1200);
+      assert.deepEqual(cues, ['celebration']);
+    });
+  }
+});
