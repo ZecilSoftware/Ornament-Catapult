@@ -881,6 +881,22 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
 });
 
 test('the preset scores its chain reaction and replays two complete rounds without duplicate bodies or listeners', async () => {
+  const lateReindeerCrossing = {
+    name: 'test-late-reindeer-crossing',
+    resolveId(id) {
+      if (id === './reindeer-crossing.js') return '\0test-late-reindeer-crossing';
+    },
+    load(id) {
+      if (id !== '\0test-late-reindeer-crossing') return;
+      // Use the late end of the crossing's delay range so the replay ends before it starts.
+      return `
+        import { createReindeerCrossing as createCrossing } from '/src/reindeer-crossing.js';
+        export function createReindeerCrossing(options) {
+          return createCrossing({ ...options, random: () => 0.99 });
+        }
+      `;
+    },
+  };
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       const addEventListener = EventTarget.prototype.addEventListener;
@@ -1107,7 +1123,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       assert.equal(launch.collisionListeners.filter((count) => count === 1).length,
         1 + decorations.length + presents.length);
     }
-  }, [renderProbe]);
+  }, [renderProbe, lateReindeerCrossing]);
 });
 
 test('the standard combo survives a two-second stall after impact at a 283 ms FX-on cadence', async () => {
