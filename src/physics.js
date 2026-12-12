@@ -337,6 +337,7 @@ export function createRoundPhysics() {
   }
 
   function launch({ x, y, z }, position = launchOrigin, heavyShot = false, freezeShot = false) {
+    const ammoImpact = heavyShot ? { superBauble: true } : {};
     const projectile = new Body({
       mass: heavyShot ? heavyShotMass : standardShotMass,
       allowSleep: false,
@@ -382,6 +383,7 @@ export function createRoundPhysics() {
               tick,
               hatHit,
               freeze: freezeShot,
+              ...ammoImpact,
               velocity: projectile.velocity.clone(),
             },
           };
@@ -395,6 +397,7 @@ export function createRoundPhysics() {
           shot.reindeerHit = true;
           reindeerImpact = {
             source: 'projectile', target: 'reindeer', point: contactPoint(reindeer, contact), speed,
+            ...ammoImpact,
           };
         }
         return;
@@ -410,6 +413,7 @@ export function createRoundPhysics() {
             speed,
             branchIndex: null,
             tick,
+            ...ammoImpact,
           };
           santaImpacts.push(shot.santaImpact);
         }
@@ -435,6 +439,7 @@ export function createRoundPhysics() {
               point: contactPoint(body, contact),
               speed,
               branchIndex: null,
+              ...ammoImpact,
             },
           });
         }
@@ -443,7 +448,10 @@ export function createRoundPhysics() {
       const replacedAttachment = attachedShot?.attachment;
       if (pendingHits.has(shot) && !attachedShot) return;
       if (body === ground) {
-        if (!shot.grounded) shot.groundImpactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
+        if (!shot.grounded) {
+          shot.groundImpactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
+          if (heavyShot) shot.superBaubleLanding = contactPoint(ground, contact);
+        }
         shot.grounded = true;
         return;
       }
@@ -466,6 +474,7 @@ export function createRoundPhysics() {
             speed: Math.abs(contact.getImpactVelocityAlongNormal()),
             branchIndex: null,
             ricochet: shot.ricocheted,
+            ...ammoImpact,
           },
         });
         return;
@@ -514,6 +523,7 @@ export function createRoundPhysics() {
           speed: Math.abs(contact.getImpactVelocityAlongNormal()),
           branchIndex: branchIndex ?? null,
           reactionId: reactionSource.reactionId,
+          ...ammoImpact,
         },
       });
     });

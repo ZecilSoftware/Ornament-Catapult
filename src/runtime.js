@@ -13,6 +13,7 @@ import { createSoundEffects } from './sound-effects.js';
 
 const launchVelocityMultiplier = 4.5;
 const testLaunchSpeed = 60;
+const superBaubleChance = 0.1;
 const firstTreeHitPoints = 10_000;
 const sideTreeHitPoints = firstTreeHitPoints / 2;
 const ricochetMultiplier = 10;
@@ -42,7 +43,8 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
 }
 
 export function createRuntime({
-  viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange = () => {}, sound = createSoundEffects(),
+  viewport, onRoundState, scoreTarget, scoreNotice, superBaubleNotice, onScoreChange = () => {}, sound = createSoundEffects(),
+  ammoRandom = Math.random,
 }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
@@ -61,7 +63,6 @@ export function createRuntime({
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarsePointer = window.matchMedia('(any-pointer: coarse)');
-  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice);
   const impactHandlers = new Set();
   const landedShots = new Map();
   const landedToys = new Map();
@@ -108,6 +109,9 @@ export function createRuntime({
       else aimSight.clearArc();
     },
     launch,
+  });
+  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, {
+    scoreNotice, superBaubleNotice, drawReadout: aim.drawReadout,
   });
 
   function resize() {
@@ -164,11 +168,11 @@ export function createRuntime({
   function setState(nextState) {
     state = nextState;
     aim.setReady(state !== 'in-flight');
-    onRoundState(nextState);
+    onRoundState(nextState, nextState !== 'in-flight' && ammo === 'super');
   }
 
   function loadProjectile() {
-    projectile = loadOrnament(ammo === 'gold', ammo === 'ice');
+    projectile = loadOrnament(ammo === 'super', ammo === 'ice');
     projectile.position.copy(launchOrigin);
     scene.add(projectile);
     moveBands(launchOrigin);
@@ -180,10 +184,12 @@ export function createRuntime({
     ammo = nextAmmo;
     projectile.removeFromParent();
     loadProjectile();
+    setState(state);
     return true;
   }
 
   function loadNext(state) {
+    if (ammo !== 'ice') ammo = state !== 'ready' && ammoRandom() < superBaubleChance ? 'super' : 'standard';
     loadProjectile();
     setState(state);
   }
@@ -246,6 +252,7 @@ export function createRuntime({
       if (round !== activeRound) return;
       sound.impact(impact);
       impactEffects.emit(impact, reduceMotion.matches, comboImpacts?.has(impact));
+      if (impact.superBauble) impactEffects.flourishSuperBauble(impact.point, reduceMotion.matches);
       for (const handler of impactHandlers) {
         if (round !== activeRound) return;
         handler(impact);
@@ -356,10 +363,11 @@ export function createRuntime({
     if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
 
     aim.clear();
-    const shot = round.launch(scaledVelocity, position, ammo === 'gold', ammo === 'ice');
+    const shot = round.launch(scaledVelocity, position, ammo === 'super', ammo === 'ice');
     projectile.position.copy(shot.body.position);
     activeShots.set(shot, { model: projectile, age: 0 });
     sound.launch();
+    if (ammo === 'super') impactEffects.flourishSuperBauble(position, reduceMotion.matches, 0.45);
     setState('in-flight');
     return true;
   }
@@ -415,6 +423,7 @@ export function createRuntime({
       const sideTreeImpacts = [];
       if (treeImpact) reactionTime = reactionDuration;
       let groundImpactSpeed = 0;
+      const superBaubleLandings = [];
       let result;
       for (const [shot, flight] of activeShots) {
         const { model } = flight;
@@ -422,6 +431,7 @@ export function createRuntime({
         if (shot.grounded && !flight.grounded) {
           flight.grounded = true;
           groundImpactSpeed = Math.max(groundImpactSpeed, shot.groundImpactSpeed);
+          if (shot.superBaubleLanding) superBaubleLandings.push(shot.superBaubleLanding);
         }
         if (shot.impact) {
           if (shot.attachment) {
@@ -505,6 +515,7 @@ export function createRuntime({
       dispatchImpacts(activeRound, impacts, comboImpacts);
       if (round === activeRound && groundImpactSpeed > 0) {
         sound.impact({ source: 'projectile', target: 'ground', speed: groundImpactSpeed });
+        for (const point of superBaubleLandings) impactEffects.flourishSuperBauble(point, reduceMotion.matches);
       }
     } else if (elapsed > 0) round.step(elapsed, { simulate: false });
 
@@ -546,10 +557,6 @@ export function createRuntime({
     unlockSound: sound.unlock,
     get enhancedEffects() { return Boolean(bloom); },
     setEnhancedEffects,
-    get heavyShot() { return ammo === 'gold'; },
-    setHeavyShot(enabled) {
-      return enabled ? setAmmo('gold') : ammo === 'gold' && setAmmo('standard');
-    },
     get freezeShot() { return ammo === 'ice'; },
     setFreezeShot(enabled) {
       return enabled ? setAmmo('ice') : ammo === 'ice' && setAmmo('standard');

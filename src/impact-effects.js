@@ -12,6 +12,7 @@ const strongHitSpeed = 10;
 const shakeDuration = 0.23;
 const celebrationSparkSize = 1.82;
 const impactBloomIntensity = 2.15;
+const superBaubleBloomIntensity = 1.7;
 const comboWindow = 2;
 const comboCap = 8;
 const maxComboBoost = 0.24;
@@ -24,9 +25,10 @@ const sparkSizes = [1, 0.25, 0.9, 0.6, 0.95, 0.75, 0.45, 0.85];
 
 export function createImpactEffects(scene, camera, texture) {
   const renderCamera = camera.clone();
-  const bursts = Array.from({ length: burstCount + 1 }, (_, burstIndex) => {
+  const bursts = Array.from({ length: burstCount + 3 }, (_, burstIndex) => {
     const isCelebration = burstIndex === burstCount;
-    const palette = isCelebration ? celebrationColors : sparkColors;
+    const isSuperBauble = burstIndex > burstCount;
+    const palette = isCelebration || isSuperBauble ? celebrationColors : sparkColors;
     const positions = new BufferAttribute(new Float32Array(maxSparks * 3), 3).setUsage(DynamicDrawUsage);
     const colors = new BufferAttribute(new Float32Array(maxSparks * 3), 3);
     const sizeScales = new Float32Array(maxSparks);
@@ -45,13 +47,13 @@ export function createImpactEffects(scene, camera, texture) {
     });
     const softening = addParticleSoftening(material, 'sparkSizeScale', 26, 52);
     const points = new Points(geometry, material);
-    points.name = isCelebration ? 'celebration-sparks' : 'impact-sparks';
+    points.name = isCelebration ? 'celebration-sparks' : (isSuperBauble ? 'super-bauble-sparks' : 'impact-sparks');
     points.visible = false;
     points.frustumCulled = false;
     scene.add(points);
     return {
       points, softening, positions, velocities: new Float32Array(maxSparks * 3),
-      age: 0, duration: 0, landing: false, comboBoost: 0,
+      age: 0, duration: 0, landing: false, comboBoost: 0, isSuperBauble,
     };
   });
   const pulseMaterial = new SpriteMaterial({
@@ -72,9 +74,12 @@ export function createImpactEffects(scene, camera, texture) {
   let pulseAge = 0;
 
   const celebration = bursts[burstCount];
+  const superBaubleBursts = bursts.slice(burstCount + 1);
+  let nextSuperBaubleBurst = 0;
 
   function clearAccents() {
     celebration.points.visible = false;
+    for (const { points } of superBaubleBursts) points.visible = false;
     giftPulse.visible = false;
     comboAwards = 0;
     comboTime = 0;
@@ -102,12 +107,13 @@ export function createImpactEffects(scene, camera, texture) {
     points.visible = true;
 
     const initialTravel = 0.06 * travelScale;
+    const spreadScale = burst.isSuperBauble ? 0.5 : 1;
     for (let index = 0; index < count; index += 1) {
       const offset = index * 3;
       const angle = index * goldenAngle + nextBurst * 0.7;
-      const spread = (0.85 + (index % 7) * 0.28) * (0.65 + strength) * horizontalSpreadScale;
+      const spread = (0.85 + (index % 7) * 0.28) * (0.65 + strength) * horizontalSpreadScale * spreadScale;
       velocities[offset] = Math.cos(angle) * spread;
-      velocities[offset + 1] = (0.45 + (index % 5) * 0.52) * (0.65 + strength) + (accent ? 2.4 : 0);
+      velocities[offset + 1] = (0.45 + (index % 5) * 0.52) * (0.65 + strength) * spreadScale + (accent ? 2.4 : 0);
       velocities[offset + 2] = Math.sin(angle) * spread;
       positions.setXYZ(index, velocities[offset] * initialTravel, velocities[offset + 1] * initialTravel,
         velocities[offset + 2] * initialTravel);
@@ -132,6 +138,13 @@ export function createImpactEffects(scene, camera, texture) {
     celebrate(point) {
       startBurst(celebration, point, 1, { accent: true });
     },
+    flourishSuperBauble(point, reducedMotion, strength = 0.7) {
+      if (reducedMotion) return;
+      const burst = superBaubleBursts[nextSuperBaubleBurst];
+      nextSuperBaubleBurst = (nextSuperBaubleBurst + 1) % superBaubleBursts.length;
+      startBurst(burst, point, strength);
+      burst.points.material.color.setScalar(bloomEnabled ? superBaubleBloomIntensity : 1);
+    },
     addComboAwards(count) {
       if (count === 0) return;
       comboAwards = Math.min(comboCap, comboAwards + count);
@@ -150,7 +163,9 @@ export function createImpactEffects(scene, camera, texture) {
       bloomEnabled = enabled;
       if (!enabled) clearAccents();
       for (const burst of bursts) {
-        const intensity = burst === celebration ? 2.75 : impactBloomIntensity;
+        let intensity = impactBloomIntensity;
+        if (burst === celebration) intensity = 2.75;
+        else if (burst.isSuperBauble) intensity = superBaubleBloomIntensity;
         burst.points.material.color.setScalar(enabled ? intensity : 1);
       }
     },
@@ -215,6 +230,7 @@ export function createImpactEffects(scene, camera, texture) {
     clear() {
       clearAccents();
       nextBurst = 0;
+      nextSuperBaubleBurst = 0;
       shakeTime = 0;
       for (const { points } of bursts) points.visible = false;
     },
