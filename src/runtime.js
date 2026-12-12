@@ -13,7 +13,8 @@ import { createSoundEffects } from './sound-effects.js';
 
 const launchVelocityMultiplier = 4.5;
 const testLaunchSpeed = 60;
-const superBaubleChance = 0.1;
+const superBaubleCutoff = 0.1;
+const iceBaubleCutoff = 0.2;
 const firstTreeHitPoints = 10_000;
 const sideTreeHitPoints = firstTreeHitPoints / 2;
 const ricochetMultiplier = 10;
@@ -43,7 +44,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
 }
 
 export function createRuntime({
-  viewport, onRoundState, scoreTarget, scoreNotice, superBaubleNotice, onScoreChange = () => {}, sound = createSoundEffects(),
+  viewport, onRoundState, scoreTarget, scoreNotice, ammoNotice, onScoreChange = () => {}, sound = createSoundEffects(),
   ammoRandom = Math.random,
 }) {
   const canvas = document.createElement('canvas');
@@ -111,7 +112,7 @@ export function createRuntime({
     launch,
   });
   const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, {
-    scoreNotice, superBaubleNotice, drawReadout: aim.drawReadout,
+    scoreNotice, ammoNotice, drawReadout: aim.drawReadout,
   });
 
   function resize() {
@@ -168,30 +169,17 @@ export function createRuntime({
   function setState(nextState) {
     state = nextState;
     aim.setReady(state !== 'in-flight');
-    onRoundState(nextState, nextState !== 'in-flight' && ammo === 'super');
+    onRoundState(nextState, nextState === 'in-flight' ? 'standard' : ammo);
   }
 
-  function loadProjectile() {
+  function loadNext(nextState) {
+    const roll = nextState === 'ready' ? 1 : ammoRandom();
+    ammo = roll < superBaubleCutoff ? 'super' : roll < iceBaubleCutoff ? 'ice' : 'standard';
     projectile = loadOrnament(ammo === 'super', ammo === 'ice');
     projectile.position.copy(launchOrigin);
     scene.add(projectile);
     moveBands(launchOrigin);
-  }
-
-  function setAmmo(nextAmmo) {
-    if (disposed || state === 'in-flight' || ammo === nextAmmo) return false;
-    aim.clear();
-    ammo = nextAmmo;
-    projectile.removeFromParent();
-    loadProjectile();
-    setState(state);
-    return true;
-  }
-
-  function loadNext(state) {
-    if (ammo !== 'ice') ammo = state !== 'ready' && ammoRandom() < superBaubleChance ? 'super' : 'standard';
-    loadProjectile();
-    setState(state);
+    setState(nextState);
   }
 
   function syncProps() {
@@ -558,10 +546,6 @@ export function createRuntime({
     unlockSound: sound.unlock,
     get enhancedEffects() { return Boolean(bloom); },
     setEnhancedEffects,
-    get freezeShot() { return ammo === 'ice'; },
-    setFreezeShot(enabled) {
-      return enabled ? setAmmo('ice') : ammo === 'ice' && setAmmo('standard');
-    },
     launch({ velocity }) {
       return launch({ velocity });
     },

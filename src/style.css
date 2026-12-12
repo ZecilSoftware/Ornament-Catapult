@@ -217,7 +217,10 @@ main {
   pointer-events: none;
 }
 
-#super-bauble {
+#ammo-callout {
+  --ammo-accent: #ffe08a;
+  --ammo-glow: #ffb85c90;
+  --ammo-mark: '✦';
   position: absolute;
   z-index: 1;
   top: clamp(4.75rem, 14%, 7rem);
@@ -227,7 +230,7 @@ main {
   box-sizing: border-box;
   margin: 0;
   padding: 0.65rem 1rem;
-  border: 1px solid #ffe08a;
+  border: 1px solid var(--ammo-accent);
   border-radius: 0.65rem;
   background: #112421f5;
   color: #fff5df;
@@ -236,65 +239,71 @@ main {
   pointer-events: none;
 }
 
-#super-bauble strong {
+#ammo-callout[data-ammo="ice"] {
+  --ammo-accent: #a9eaff;
+  --ammo-glow: #81ddff90;
+  --ammo-mark: '❄';
+}
+
+#ammo-callout strong {
   display: block;
   color: #fff5df;
   font: clamp(9px, 1.6vw, 14px)/1.5 'Press Start 2P', monospace;
-  text-shadow: 0 0 0.35rem #ffb85c80;
+  text-shadow: 0 0 0.35rem var(--ammo-glow);
 }
 
-#super-bauble strong::before,
-#super-bauble strong::after {
-  content: '✦';
+#ammo-callout strong::before,
+#ammo-callout strong::after {
+  content: var(--ammo-mark);
   margin-inline: 0.45em;
-  color: #ffe08a;
+  color: var(--ammo-accent);
   font-family: system-ui, sans-serif;
 }
 
-#super-bauble span {
+#ammo-callout span {
   display: block;
   margin-top: 0.22rem;
   font-size: 0.75rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #super-bauble:not([hidden]) {
-    animation: super-bauble-reveal 250ms ease-out;
+  #ammo-callout:not([hidden]) {
+    animation: ammo-reveal 250ms ease-out;
   }
 
-  #super-bauble:not([hidden]) strong::before,
-  #super-bauble:not([hidden]) strong::after {
-    animation: super-bauble-sparkle 250ms ease-out;
+  #ammo-callout:not([hidden]) strong::before,
+  #ammo-callout:not([hidden]) strong::after {
+    animation: ammo-sparkle 250ms ease-out;
   }
 }
 
-@keyframes super-bauble-reveal {
-  25% { box-shadow: 0 0 0.9rem #ffb85c90; }
+@keyframes ammo-reveal {
+  25% { box-shadow: 0 0 0.9rem var(--ammo-glow); }
 }
 
-@keyframes super-bauble-sparkle {
+@keyframes ammo-sparkle {
   25% { text-shadow: 0 0 0.55rem #fff5df; }
 }
 
 @media (max-width: 32rem) {
-  #super-bauble {
+  #ammo-callout {
     top: auto;
     bottom: 0.65rem;
   }
 }
 
 @media (max-width: 32rem) and (max-height: 25rem) {
-  #super-bauble {
+  #ammo-callout {
     bottom: 0.35rem;
     padding: 0.3rem 0.4rem;
   }
 
-  #super-bauble strong,
-  #super-bauble span {
+  #ammo-callout strong,
+  #ammo-callout span {
     display: inline;
   }
 
-  #super-bauble span {
+  #ammo-callout span {
     margin: 0 0 0 0.3rem;
   }
 }
@@ -461,11 +470,6 @@ button {
 :is(#effects, #title-music, #sound, #music)[aria-pressed="true"] {
   border-color: #ffe08a;
   color: #ffe08a;
-}
-
-#ice-shot[aria-pressed="true"] {
-  border-color: #b8f0ff;
-  color: #b8f0ff;
 }
 
 .score-flights > .frosty-award {
