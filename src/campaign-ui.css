@@ -226,9 +226,9 @@
 .result-actions {
   position: sticky;
   bottom: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 0.5rem;
   padding: 0.75rem clamp(0.9rem, 3vw, 1.5rem);
   border-top: 1px solid #cba77b;
@@ -236,6 +236,8 @@
 }
 
 .result-actions button {
+  justify-self: start;
+  max-width: 100%;
   min-height: 44px;
   padding: 0.45rem 0.9rem;
   border: 1px solid #785037;
@@ -247,7 +249,11 @@
   cursor: pointer;
 }
 
-#attempt-map { background: #833139; color: #fff6e1; }
+#attempt-map {
+  justify-self: end;
+  background: #833139;
+  color: #fff6e1;
+}
 .result-actions button:hover { filter: brightness(1.12); }
 .result-actions button:focus-visible { outline: 3px solid #a16b14; outline-offset: 2px; }
 
@@ -284,6 +290,7 @@
   #attempt-heading { font-size: 1.35rem; }
   #attempt-summary { margin-top: 0.15rem; }
   .result-actions { padding-block: 0.3rem; }
+  .result-actions button { padding-inline: 0.45rem; font-size: 0.9rem; }
 }
 
 @media (max-width: 22rem) and (max-height: 25rem) {
@@ -337,9 +344,15 @@
   }
 }
 
-@media (width > 32rem) and (max-height: 25rem) {
-  #viewport:has(#campaign-hud:not([hidden])) #game-menu-panel {
-    grid-auto-flow: column;
+@media (25rem < height <= 34rem), (width > 32rem) and (max-height: 25rem) {
+  #viewport:has(#campaign-hud:not([hidden])) #game-menu-panel:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
     width: max-content;
+    max-width: calc(100vw - 3rem);
+  }
+
+  #viewport:has(#campaign-hud:not([hidden])) #game-menu-panel > button {
+    padding-inline: 0.55rem;
   }
 }

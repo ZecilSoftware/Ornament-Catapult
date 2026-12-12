@@ -291,4 +291,4 @@ The attempt controller publishes a count and target for each goal. It accumulate
 
 The campaign UI uses the current snapshot for its checklist, switches the countdown to a closed medal window at zero, and uses the exact finish tick to calculate the difference from each medal cutoff. The slot save returns previous and updated records when it writes an improvement, which lets the results show only newly set records. The result modal offers Continue on a medalled result and Back to Map on late or abandoned results. Retry Level runs the common reset path.
 
-The campaign checklist and timer share a bottom row with separate width limits. On short playfields, Draw sits beside the Game menu trigger and the menu actions open in one row above the checklist. Compact campaign styles apply only while the campaign HUD is visible.
+The campaign checklist and timer share a bottom row with separate width limits. On short playfields, Draw sits beside the Game menu trigger. Campaign menu actions use a horizontal layout above the checklist through 34rem of viewport height. Compact campaign styles apply only while the campaign HUD is visible.
