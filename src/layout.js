@@ -54,6 +54,10 @@ function foliageRadiusInBand(minY, maxY) {
 }
 
 export const groundY = 0;
+export const frostyShape = {
+  body: [{ y: 0.51, radius: 0.51 }, { y: 1.18, radius: 0.42 }, { y: 1.77, radius: 0.36 }],
+  hat: { y: 2.29, halfWidth: 0.39, halfHeight: 0.22 },
+};
 // Grove Z coordinates are relative to the Christmas tree.
 export const sideTrees = [
   [-5.3, -2.3, 3.8], [5.2, -2.7, 4.3],
