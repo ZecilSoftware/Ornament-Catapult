@@ -853,7 +853,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       // Keep random character visits outside this fixture's body-count checkpoints.
-      Math.random = () => 0.5;
+      const random = Math.random;
+      Math.random = () => 0.5 + random() / 2;
       const addEventListener = EventTarget.prototype.addEventListener;
       window.controlBindings = [];
       EventTarget.prototype.addEventListener = function (type, listener, options) {
