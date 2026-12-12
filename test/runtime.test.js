@@ -883,6 +883,7 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
 test('the preset scores its chain reaction and replays two complete rounds without duplicate bodies or listeners', async () => {
   const lateReindeerCrossing = {
     name: 'test-late-reindeer-crossing',
+    enforce: 'pre',
     resolveId(id) {
       if (id === './reindeer-crossing.js') return '\0test-late-reindeer-crossing';
     },
