@@ -13,6 +13,7 @@ const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
 const goldShotButton = document.querySelector('#gold-shot');
+const iceShotButton = document.querySelector('#ice-shot');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
@@ -30,6 +31,9 @@ const roundLabels = {
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
   'reindeer-hit': 'Reindeer hit',
+  'frosty-hit': 'Frosty hit',
+  'frosty-hat-off': 'Frosty lost his hat',
+  'frosty-frozen': 'Frosty frozen',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
@@ -126,11 +130,16 @@ function bindGameControls() {
     updateEffectsButton();
   }, options);
   launchButton.addEventListener('click', launch, options);
-  goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
+  function updateAmmoButtons() {
+    goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
+    iceShotButton.setAttribute('aria-pressed', String(runtime.freezeShot));
+  }
+  updateAmmoButtons();
   goldShotButton.addEventListener('click', () => {
-    if (runtime.setHeavyShot(!runtime.heavyShot)) {
-      goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
-    }
+    if (runtime.setHeavyShot(!runtime.heavyShot)) updateAmmoButtons();
+  }, options);
+  iceShotButton.addEventListener('click', () => {
+    if (runtime.setFreezeShot(!runtime.freezeShot)) updateAmmoButtons();
   }, options);
   resetButton.addEventListener('click', () => {
     runtime.reset();
@@ -151,6 +160,7 @@ function startGame(event) {
       status.textContent = roundLabels[state];
       launchButton.disabled = state === 'in-flight';
       goldShotButton.disabled = state === 'in-flight';
+      iceShotButton.disabled = state === 'in-flight';
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {
         missPenalty.hidden = false;

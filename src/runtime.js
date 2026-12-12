@@ -2,6 +2,7 @@ import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
+import { createFrostyCrossing, frostyFreezePoints, frostyHitPoints } from './frosty-crossing.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics, fixedStep } from './physics.js';
 import { createReindeerCrossing } from './reindeer-crossing.js';
@@ -54,7 +55,7 @@ export function createRuntime({
 
   const playfield = createScene();
   const { scene, camera, tree, branches, sideTreeModels, decorations, gifts, loadOrnament, moveBands } = playfield;
-  const { extraDecorations, extraGifts, giftEffects, impactEffects, santa, reindeer } = playfield;
+  const { extraDecorations, extraGifts, giftEffects, impactEffects, santa, reindeer, frosty } = playfield;
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -69,9 +70,10 @@ export function createRuntime({
   const comboTimes = new Map();
   let round;
   let projectile;
-  let heavyShot = false;
+  let ammo = 'standard';
   let visit;
   let crossing;
+  let frostyCrossing;
   let state;
   let score;
   let reactionTime;
@@ -119,7 +121,10 @@ export function createRuntime({
     const aspectChanged = camera.aspect !== width / height;
     playfield.resize(width / height);
     camera.updateMatrixWorld();
-    if (aspectChanged) crossing?.resize();
+    if (aspectChanged) {
+      crossing?.resize();
+      frostyCrossing?.resize();
+    }
     renderer.setSize(width, height, false);
     bloom?.resize(width, height);
     aim.resize(width, height);
@@ -163,10 +168,19 @@ export function createRuntime({
   }
 
   function loadProjectile() {
-    projectile = loadOrnament(heavyShot);
+    projectile = loadOrnament(ammo === 'gold', ammo === 'ice');
     projectile.position.copy(launchOrigin);
     scene.add(projectile);
     moveBands(launchOrigin);
+  }
+
+  function setAmmo(nextAmmo) {
+    if (disposed || state === 'in-flight' || ammo === nextAmmo) return false;
+    aim.clear();
+    ammo = nextAmmo;
+    projectile.removeFromParent();
+    loadProjectile();
+    return true;
   }
 
   function loadNext(state) {
@@ -245,6 +259,11 @@ export function createRuntime({
     onScoreChange(score);
   }
 
+  function addAwards(awards) {
+    if (scoreFlights) scoreFlights.add(awards);
+    else setScore(score + awards.reduce((total, { points }) => total + points, 0));
+  }
+
   function scoreReactionTick(tick, { detachments, secondaryImpacts, movedProps }, awards, comboImpacts) {
     for (const [id, { detachment, contact, travel }] of comboTimes) {
       if (tick - Math.max(detachment, contact, travel) > comboWindowTicks) comboTimes.delete(id);
@@ -312,9 +331,11 @@ export function createRuntime({
     landedToys.clear();
     activeShots.clear();
     crossing?.clear();
+    frostyCrossing?.clear();
     round = createRoundPhysics();
     visit = createSantaVisit(round, Math.random, sound.santa);
     crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
+    frostyCrossing = createFrostyCrossing({ round, models: frosty, camera });
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;
@@ -335,7 +356,7 @@ export function createRuntime({
     if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
 
     aim.clear();
-    const shot = round.launch(scaledVelocity, position, heavyShot);
+    const shot = round.launch(scaledVelocity, position, ammo === 'gold', ammo === 'ice');
     projectile.position.copy(shot.body.position);
     activeShots.set(shot, { model: projectile, age: 0 });
     sound.launch();
@@ -351,7 +372,9 @@ export function createRuntime({
     const visitWasActive = visit.active;
     visit.update(elapsed);
     crossing.update(elapsed, reduceMotion.matches);
+    const frostyRescue = frostyCrossing.update(elapsed, reduceMotion.matches);
     const simulate = activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive;
+    const frameRound = round;
     if (elapsed > 0 && simulate) {
       const activeRound = round;
       const hadTreeHit = activeRound.hasTreeHit;
@@ -383,6 +406,11 @@ export function createRuntime({
       if (reindeerImpact) {
         crossing.hit();
         impacts.push(reindeerImpact);
+      }
+      const frostyImpact = round.takeFrostyImpact();
+      if (frostyImpact) {
+        frostyCrossing.hit(frostyImpact);
+        impacts.push(frostyImpact);
       }
       const sideTreeImpacts = [];
       if (treeImpact) reactionTime = reactionDuration;
@@ -424,6 +452,8 @@ export function createRuntime({
         if (model !== projectile) continue;
         if (shot.santaImpact) result = 'santa-hit';
         else if (shot.reindeerHit) result = 'reindeer-hit';
+        else if (shot.frostyImpact) result = shot.frostyImpact.freeze ? 'frosty-frozen' :
+          shot.frostyImpact.hatHit ? 'frosty-hat-off' : 'frosty-hit';
         else if (shot.impact?.target === 'side-tree') result = 'side-hit';
         else if (shot.impact || shot.ricocheted) result = 'hit';
         else if (shot.grounded || expired) result = shot.hitPresent ? 'present-hit' : 'missed';
@@ -449,7 +479,7 @@ export function createRuntime({
         loadNext(result);
         if (result === 'missed' && round === activeRound) setScore(score - missPenaltyPoints);
       }
-      if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length || sideTreeImpacts.length || frameDetachments)) {
+      if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length || frostyImpact || sideTreeImpacts.length || frameDetachments)) {
         if (bloom && treeImpact && !reduceMotion.matches) {
           pendingCelebration = { point: treeImpact.point, detachedBefore: detachedCount };
         }
@@ -463,9 +493,13 @@ export function createRuntime({
           const multiplier = ricochet ? ricochetMultiplier : 1;
           awards.push({ point, tick, points: sideTreeHitPoints * multiplier, multiplier });
         }
+        if (frostyImpact) {
+          const { freeze, point, tick } = frostyImpact;
+          awards.push({ point, tick, points: freeze ? frostyFreezePoints : frostyHitPoints,
+            callout: freeze ? 'Frosty frozen' : undefined });
+        }
         awards.push(...reactionAwards);
-        if (scoreFlights) scoreFlights.add(awards);
-        else setScore(score + awards.reduce((total, { points }) => total + points, 0));
+        addAwards(awards);
       }
       impacts.push(...sideTreeImpacts, ...santaImpacts, ...secondaryImpacts);
       dispatchImpacts(activeRound, impacts, comboImpacts);
@@ -475,6 +509,7 @@ export function createRuntime({
     } else if (elapsed > 0) round.step(elapsed, { simulate: false });
 
     if (disposed) return;
+    if (frostyRescue && round === frameRound) addAwards([{ ...frostyRescue, tick: round.tick }]);
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
     aim.update();
     aimSight.setReducedMotion(reduceMotion.matches);
@@ -511,14 +546,13 @@ export function createRuntime({
     unlockSound: sound.unlock,
     get enhancedEffects() { return Boolean(bloom); },
     setEnhancedEffects,
-    get heavyShot() { return heavyShot; },
+    get heavyShot() { return ammo === 'gold'; },
     setHeavyShot(enabled) {
-      if (disposed || state === 'in-flight' || heavyShot === enabled) return false;
-      aim.clear();
-      heavyShot = enabled;
-      projectile.removeFromParent();
-      loadProjectile();
-      return true;
+      return enabled ? setAmmo('gold') : ammo === 'gold' && setAmmo('standard');
+    },
+    get freezeShot() { return ammo === 'ice'; },
+    setFreezeShot(enabled) {
+      return enabled ? setAmmo('ice') : ammo === 'ice' && setAmmo('standard');
     },
     launch({ velocity }) {
       return launch({ velocity });
@@ -541,6 +575,7 @@ export function createRuntime({
       aimSight.dispose();
       sound.dispose();
       crossing.clear();
+      frostyCrossing.clear();
       scoreFlights?.dispose();
       impactHandlers.clear();
       landedShots.clear();
