@@ -351,6 +351,7 @@ button {
 }
 
 #effects[aria-pressed="true"],
+#title-sound[aria-pressed="true"],
 #sound[aria-pressed="true"],
 #gold-shot[aria-pressed="true"] {
   border-color: #ffe08a;

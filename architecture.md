@@ -20,7 +20,7 @@ The production Vite build emits `sw.js` with a precache manifest generated from 
 
 The initial document shows the title section and hides the playfield. `src/title-screen.css` lays out the locally bundled cover art and animates two decorative snow layers for five seconds when reduced motion is off. The title screen can render before a WebGL context or physics world exists.
 
-The native Play button has a one-time click binding in `src/main.js`. It reveals the playfield before calling `createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange })` so initial sizing uses visible dimensions. Successful startup binds the game controls and focuses the playfield. A missing WebGL 2 context shows and focuses the startup alert. The page uses the same viewport for the life of the game, including Reset.
+The native Play button has a one-time click binding in `src/main.js`. It reveals the playfield before calling `createRuntime` so initial sizing uses visible dimensions. It passes the viewport, score elements, callbacks, and the page's audio engine. Successful startup binds the game controls and focuses the playfield. A missing WebGL 2 context shows and focuses the startup alert. The page uses the same viewport for the life of the game, including Reset.
 
 The runtime owns the sole JavaScript animation frame, resize observer, round transitions, score, and cleanup. While a shot is active, a delivered gift or landed toy is awake, a Santa visit is pending or active, or the five-second tree reaction is running, the runtime advances cannon-es at 1/60 s with bounded catch-up and synchronizes the simulated transforms into the scene. The same frame loop owns input, effects updates, and rendering. The fixed tick clock keeps advancing while the physics world is idle so pending awards can finish.
 
@@ -123,7 +123,13 @@ After a half-second warmup, one second of consecutive visible-frame intervals ab
 
 `src/sound-effects.js` synthesizes short noise and oscillator cues with Web Audio. The page attempts to unlock the lazy audio context on mouse down, touch or pen release, or keyboard input. Capture listeners run before the aim release handler. The shared successful runtime launch plays the snap. A first-touch snap can wait up to 100 ms for audio to resume and is discarded if the player resets, mutes sound, or leaves the runtime in the meantime.
 
-The shared impact dispatch runs audio for tree hits, gift bursts, and secondary contacts alongside visual effects. It also delivers Santa hits and passes the current combo flags to the visual effects handler. Physics also captures each shot's first snow-contact speed for a quiet bounce cue. The score and miss notice still follow the shot result. Main hits have a 90 ms cooldown. Secondary cues require at least 0.75 world units per second of closing speed and wait 140 ms after any played impact. Reset and muting stop active voices and clear both cooldowns. The runtime closes the context on disposal. The page exposes Sound as an independent toggle when the browser provides the AudioContext API.
+The shared impact dispatch runs audio for tree hits, gift bursts, and secondary contacts alongside visual effects. It also delivers Santa hits and passes the current combo flags to the visual effects handler. Physics also captures each shot's first snow-contact speed for a quiet bounce cue. The score and miss notice still follow the shot result. Main hits have a 90 ms cooldown. Secondary cues require at least 0.75 world units per second of closing speed and wait 140 ms after any played impact. Reset and muting stop active cue voices and clear both cooldowns. The runtime closes the context on disposal. The page exposes Sound when the browser provides the AudioContext API.
+
+## ZEC-372 background music
+
+`src/background-music.js` synthesizes an original eight-bar score into a mono Web Audio buffer with wrapped release tails. One looping buffer source plays at a low level alongside the effects. The score is bundled as code and works offline.
+
+`src/main.js` creates the audio engine before Play and passes it to the runtime. Trusted mouse down, touch or pen release, and keyboard input can unlock its lazy context while the title is visible. Music starts after the context is running. Both Sound buttons share the same setting. Muting stops the loop and active cues. Unmuting reuses the buffer and creates a new source. Play and Reset keep the current loop position. Page or runtime disposal releases the loop and closes the context.
 
 ## ZEC-359 gift bursts
 

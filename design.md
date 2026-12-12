@@ -122,7 +122,13 @@ Reduced motion and FX off also remove the extra softening and contact shading. O
 
 A charged release or **Test launch** plays a short slingshot snap. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
 
-The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any sound from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
+The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any cues from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
+
+## ZEC-372 background music
+
+An original bell-like melody plays softly over a plucked accompaniment. It begins on the title screen after a browser-recognized gesture and keeps looping through Play and Reset. The mix leaves room for the launch, impact, and Santa cues.
+
+**Sound** beside **Play** and in the **Game menu** controls both music and effects. Muting stops all audio, and turning Sound back on starts the loop from the beginning. The setting carries from the title screen through gameplay and Reset.
 
 ## ZEC-359 gift bursts
 
