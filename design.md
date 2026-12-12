@@ -60,7 +60,7 @@ Mouse and touch launch speed increases linearly with draw. Half draw is 45 world
 
 Each automatic reload has a one-in-ten chance to load the gold **Super Bauble**. Play and Reset always start with a randomly chosen standard ornament. The Super Bauble uses the same aim and launch speed and gives the tree a stronger jolt.
 
-The **Super Bauble!** callout shows **Heavier hit** below the title. Its border and two sparkles glow once for 250 ms, and the message stays visible until the bauble fires or Reset clears it. The round status announces the shot result followed by “Super Bauble loaded. Heavier hit.” The callout leaves the menu, score, and aim controls available at 280 × 200. A brief gold snap marks launch and a tight gold burst marks contact. Reduced motion keeps the static callout and ordinary contact feedback.
+The **Super Bauble!** callout shows **Heavier hit** in smaller type. Its border and two sparkles glow once for 250 ms, and the message stays visible until the bauble fires or Reset clears it. The round status announces the shot result followed by “Super Bauble loaded. Heavier hit.” The callout leaves the menu, score, and aim controls available at 280 × 200. A brief gold snap marks launch and a tight gold burst marks contact. Reduced motion keeps the static callout and ordinary contact feedback.
 
 ## Laser sight
 
