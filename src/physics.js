@@ -264,6 +264,7 @@ export function createRoundPhysics() {
     linearDamping: 0.36,
     angularDamping: 0.42,
   });
+  let pendingFrostyHit;
   let frostyImpact;
 
   let secondaryImpacts = [];
@@ -364,19 +365,25 @@ export function createRoundPhysics() {
         return;
       }
       if (body === frosty || body === wornHat) {
+        if (frostyImpact || shot.frostyImpact) return;
+        const hatHit = body === wornHat;
+        // Keep the first qualifying shot, but let its hat contact supersede a body hit.
+        if (pendingFrostyHit && (pendingFrostyHit.shot !== shot || pendingFrostyHit.impact.hatHit || !hatHit)) return;
+
         const speed = contact.getImpactVelocityAlongNormal();
-        if (!frostyImpact && !shot.frostyImpact && speed >= minimumSecondarySpeed) {
-          frosty.collisionFilterMask = 0;
-          wornHat.collisionFilterMask = 0;
-          shot.frostyImpact = frostyImpact = {
-            source: 'projectile',
-            target: 'frosty',
-            point: contactPoint(body, contact),
-            speed,
-            tick,
-            hatHit: body === wornHat,
-            freeze: freezeShot,
-            velocity: projectile.velocity.clone(),
+        if (speed >= minimumSecondarySpeed) {
+          pendingFrostyHit = {
+            shot,
+            impact: {
+              source: 'projectile',
+              target: 'frosty',
+              point: contactPoint(body, contact),
+              speed,
+              tick,
+              hatHit,
+              freeze: freezeShot,
+              velocity: projectile.velocity.clone(),
+            },
           };
         }
         return;
@@ -871,6 +878,13 @@ export function createRoundPhysics() {
         const substeps = collisionSubsteps(fastestShot);
         reportedPairs.clear();
         for (let substep = 0; substep < substeps; substep += 1) simulateStep(fixedStep / substeps);
+        if (pendingFrostyHit) {
+          const { shot, impact } = pendingFrostyHit;
+          shot.frostyImpact = frostyImpact = impact;
+          frosty.collisionFilterMask = 0;
+          wornHat.collisionFilterMask = 0;
+          pendingFrostyHit = undefined;
+        }
         if (secondaryImpacts.length || detachments.length || movedProps.length) onReactionTick?.(tick);
       }
     },

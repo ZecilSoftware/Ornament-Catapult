@@ -52,7 +52,7 @@ Release on or off the playfield to fire from the charged position. A tap shorter
 
 The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. All 20 designs in this default pool use the same shot physics so a familiar pull behaves consistently.
 
-Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and reloads using the current Gold setting. The preset launch button also fires the currently loaded ornament.
+Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and reloads the selected ammunition. The preset launch button also fires the currently loaded ornament.
 
 Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** fires at 60 world units per second, equivalent to two-thirds draw.
 
@@ -66,7 +66,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. It draws a random ornament when Gold is off. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
+The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. It draws a random ornament when neither Gold nor Ice is selected. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the Christmas tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -98,7 +98,7 @@ A combo earns another 5,000 when three events from the same tree reaction happen
 
 **Combo +5,000** appears near the event that completed the combo and is announced to screen readers. Each award puts a gold number near the contact, release, or travel point. The overlay separates crowded numbers vertically as they appear and fly toward the area below the score digits. Numbers disappear as they add their value to the total. Award flights use game time, and awards from the same simulation tick have slightly staggered arrivals. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher reloads using the current Gold setting. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX and Sound when supported, then Test launch, Gold, and Ice when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher preserves the selected ammunition, including Gold or Ice. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX and Sound when supported, then Test launch, Gold, and Ice when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
