@@ -85,6 +85,7 @@
       <div id="playfield-layout">
         <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status" tabindex="-1" hidden>
           <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
+          <p id="performance-status" class="visually-hidden" role="status"></p>
           <p id="ammo-callout" aria-hidden="true" hidden>
             <strong></strong>
             <span></span>
@@ -108,7 +109,12 @@
               <button id="sound" type="button" aria-pressed="false" hidden>Sound</button>
               <button id="music" type="button" aria-pressed="false" hidden>Music</button>
               <button id="exit-to-main-menu" type="button">Exit to main menu</button>
-              <button id="install-app" type="button" hidden>Install app</button>
+              <button id="tune-performance" type="button" aria-label="Tune performance">
+                Tune<span class="performance-label"> performance</span>
+              </button>
+              <button id="install-app" type="button" aria-label="Install app" hidden>
+                Install<span class="install-label"> app</span>
+              </button>
               <p id="install-hint" hidden>Share → Add to Home Screen</p>
             </div>
           </div>
