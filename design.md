@@ -20,7 +20,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Test launch**, and **Ice**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Music**, **Test launch**, and **Ice**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
@@ -100,7 +100,7 @@ A combo earns another 5,000 when three events from the same tree reaction happen
 
 **Combo +5,000** appears near the event that completed the combo and is announced to screen readers. Each award puts a gold number near the contact, release, or travel point. The overlay separates crowded numbers vertically as they appear and fly toward the area below the score digits. Numbers disappear as they add their value to the total. Award flights use game time, and awards from the same simulation tick have slightly staggered arrivals. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament or preserves the Ice selection. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX and Sound when supported, then Test launch and Ice when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament or preserves the Ice selection. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX, Sound and Music when supported, then Test launch and Ice when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
@@ -130,7 +130,9 @@ The game starts quietly and enables audio on the first mouse, touch, or keyboard
 
 An original bell-like melody plays softly over a plucked accompaniment. It begins on the title screen after a browser-recognized gesture and keeps looping through Play and Reset. The mix leaves room for the launch, impact, and Santa cues.
 
-**Sound** beside **Play** and in the **Game menu** controls both music and effects. Muting stops all audio, and turning Sound back on starts the loop from the beginning. The setting carries from the title screen through gameplay and Reset.
+**Music** beside **Play** and in the **Game menu** controls the soundtrack. It starts enabled, carries its setting through Play and Reset, and plays during the game at 50% of the title-screen volume. Turning Music back on starts the loop from the beginning. **Sound** in the Game menu controls the gameplay effects independently.
+
+Music pauses when the window loses focus or the tab is hidden. It resumes from the same point once the tab is visible and focused again, provided Music is still on.
 
 ## ZEC-359 gift bursts
 
