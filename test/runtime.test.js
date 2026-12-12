@@ -1764,6 +1764,9 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         });
         await openPlayfield(page, url);
         await page.evaluate(async () => {
+          const effects = document.querySelector('#effects');
+          effects.click();
+          effects.click(); // Keep bloom on during the batched-frame spark cleanup.
           await import('/ornament-render-probe.js');
           window.advanceFrame();
         });
