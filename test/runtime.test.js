@@ -3304,7 +3304,7 @@ test('side trees catch direct shots and announce a 10x main-tree ricochet', asyn
           attachmentOnScreen: window.ornamentFrame.attachedPoint &&
             playfield.left < window.ornamentFrame.attachedPoint.x && window.ornamentFrame.attachedPoint.x < playfield.right &&
             playfield.top < window.ornamentFrame.attachedPoint.y && window.ornamentFrame.attachedPoint.y < playfield.bottom,
-          announcement: document.querySelector('span[role="status"]').textContent,
+          announcement: document.querySelector('.score-flights + [role="status"]').textContent,
           status: document.querySelector('#round-status').textContent,
         };
         for (let step = 0; step < 100 && award(); step += 1) {
