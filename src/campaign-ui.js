@@ -50,7 +50,9 @@ function updateGoals(list, level, goals, summary = false) {
 export function createCampaignUI() {
   const hud = document.querySelector('#campaign-hud');
   const goalsList = document.querySelector('#attempt-goals');
+  const goalsScroll = document.querySelector('#attempt-goals-scroll');
   const clock = document.querySelector('#attempt-clock');
+  const details = document.querySelector('#attempt-details');
   const overtime = document.querySelector('#attempt-overtime');
   const dialog = document.querySelector('#attempt-result');
   const mapButton = document.querySelector('#attempt-map');
@@ -63,24 +65,26 @@ export function createCampaignUI() {
       hud.hidden = !visible;
       if (visible) goalsList.replaceChildren();
     },
-    update(level, { ticks, goals, result }) {
+    update(level, { ticks, goals, result, status: attemptStatus = '' }) {
       const remaining = Math.max(0, Math.ceil(level.limits.bronze - ticks / ticksPerSecond));
       const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
       if (clock.textContent !== time) clock.textContent = time;
       const status = remaining === 0 && !result?.medal ? 'Medal window closed' : '';
       if (overtime.textContent !== status) overtime.textContent = status;
+      if (details.textContent !== attemptStatus) details.textContent = attemptStatus;
       updateGoals(goalsList, level, goals);
+      if (ticks === 0) goalsScroll.scrollTop = 0;
     },
     showResult(level, { ticks, goals, result }, saved, sessionOnly) {
-      const { medal, abandoned, score, breakdown } = result;
-      const title = medal ? `${capitalize(medal)} medal` : abandoned ? 'Level abandoned' : 'Level complete';
+      const { medal, abandoned, failure, score, breakdown } = result;
+      const title = medal ? `${capitalize(medal)} medal` : abandoned ? 'Level abandoned' : failure ? 'Level failed' : 'Level complete';
       dialog.dataset.medal = medal ?? 'none';
       dialog.style.setProperty('--result-art-position', `${level.x}% ${level.y}%`);
       document.querySelector('#attempt-level').textContent = `Level ${level.id} · ${level.name}`;
       document.querySelector('#attempt-heading').textContent = title;
       document.querySelector('#attempt-summary').textContent = medal
         ? 'All goals complete.'
-        : abandoned ? 'This attempt ended before all goals were complete.' : 'All goals complete after the medal window. No medal earned.';
+        : failure ?? (abandoned ? 'This attempt ended before all goals were complete.' : 'All goals complete after the medal window. No medal earned.');
       mapButton.textContent = medal ? 'Continue' : 'Back to Map';
       updateGoals(document.querySelector('#result-goals'), level, goals, true);
 
@@ -91,11 +95,11 @@ export function createCampaignUI() {
       total.className = 'result-total';
       document.querySelector('#result-score').replaceChildren(...scoreRows, total);
 
-      document.querySelector('#result-finish-time').textContent = `${abandoned ? 'Time played' : 'Finish time'} · ${seconds(ticks)} s`;
+      document.querySelector('#result-finish-time').textContent = `${abandoned || failure ? 'Time played' : 'Finish time'} · ${seconds(ticks)} s`;
       document.querySelector('#result-medals').replaceChildren(...medals.slice().reverse().map((tier) => {
         const cutoff = level.limits[tier];
         const difference = ticks - cutoff * ticksPerSecond;
-        const comparison = abandoned ? '' : difference === 0 ? ' · On the cutoff' :
+        const comparison = abandoned || failure ? '' : difference === 0 ? ' · On the cutoff' :
           ` · ${seconds(Math.abs(difference))} s ${difference < 0 ? 'under' : 'over'}`;
         const row = item(`${capitalize(tier)} ≤ ${cutoff} s${comparison}${medal === tier ? ' · Earned' : ''}`);
         row.dataset.medal = tier;

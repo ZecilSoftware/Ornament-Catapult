@@ -74,6 +74,7 @@
               <p id="briefing-number"></p>
               <h3 id="briefing-title"></h3>
               <ul id="briefing-goals"></ul>
+              <p id="briefing-setup" hidden></p>
               <p id="briefing-record"></p>
               <ul id="briefing-medals" aria-label="Medal times"></ul>
             </div>
@@ -99,7 +100,10 @@
         <div id="campaign-hud" hidden>
           <section class="attempt-goals" aria-labelledby="attempt-goals-heading">
             <h2 id="attempt-goals-heading">Level goals</h2>
-            <ul id="attempt-goals" class="goal-checklist" aria-live="polite"></ul>
+            <div id="attempt-goals-scroll" role="region" aria-label="Goal checklist" tabindex="0">
+              <ul id="attempt-goals" class="goal-checklist" aria-live="polite"></ul>
+              <p id="attempt-details" role="status"></p>
+            </div>
           </section>
           <div class="attempt-timer">
             <span>Medal time left</span>

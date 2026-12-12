@@ -4106,12 +4106,29 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await pins.last().tap();
     assert.equal(await pins.count(), 4);
     assert.equal(await page.locator('#briefing-title').textContent(), 'Special Delivery');
-    assert.equal(await button('Coming soon').isDisabled(), true);
+    assert.equal(await playLevel.isEnabled(), true);
+
+    await playLevel.click();
+    await disableFX();
+    const keyboardShot = async (yaw, pitch) => {
+      for (let key = 0; key < 14; key++) await field.press('-');
+      for (let key = 0; key < Math.abs(yaw); key++) await field.press(yaw < 0 ? 'ArrowLeft' : 'ArrowRight');
+      for (let key = 0; key < Math.abs(pitch); key++) await field.press(pitch < 0 ? 'ArrowDown' : 'ArrowUp');
+      await field.press('Enter');
+    };
+    await keyboardShot(-8, -5);
+    await page.evaluate(() => window.advanceFrames(92, 83));
+    assert.equal(await result.isVisible(), false, 'opening a starting gift must only call Santa');
+    await keyboardShot(12, -5);
+    await page.evaluate(() => window.advanceFrames(18, 83));
+    assert.equal(await result.isVisible(), true, await page.locator('#round-status').textContent());
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    await button('Continue').tap();
 
     await page.reload();
     await button('Play').tap();
     await button('Slot 1, Tester').tap();
-    assert.equal(await pins.count(), 4);
+    assert.equal(await pins.count(), 5);
     await button('Free Play').tap();
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
     await button('Game menu').tap();
@@ -4270,5 +4287,83 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     await button('Back to Map').tap();
     assert.equal(await page.locator('#atlas-locations button').count(), 1);
     assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
+  });
+});
+
+test('small campaign playfields keep the goals, open Game menu and ornament grab area separate', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+    const campaign = Object.fromEntries(Array.from({ length: 29 }, (_, index) => [
+      index + 1, { medal: 'bronze', ticks: 600, score: 0 },
+    ]));
+    await page.context().addCookies([{
+      url,
+      name: 'ornament_save_v2_%2F_1',
+      value: encodeURIComponent(JSON.stringify({ id: 'compact-hud', name: 'HUD Tester', score: 0, best: 0, campaign })),
+    }]);
+
+    for (const [width, height] of [[320, 200], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(url);
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await page.getByRole('button', { name: 'Slot 1, HUD Tester', exact: true }).click();
+      for (const level of [13, 22, 24, 26, 28, 30]) {
+        const label = `${width} × ${height}, level ${level}`;
+        await page.locator(`.atlas-pin[data-level="${level}"]`).evaluate((pin) => pin.click());
+        await page.getByRole('button', { name: 'Play level', exact: true }).click();
+        const menu = page.getByRole('button', { name: 'Game menu', exact: true });
+        const grab = page.locator('.ornament-grab-target');
+        const goals = page.getByRole('region', { name: 'Level goals', exact: true });
+        await menu.click();
+
+        const geometry = await page.evaluate(() => {
+          const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+          const playfield = rect('#viewport');
+          const boxes = ['.attempt-goals', '#game-menu-toggle', '#game-menu-panel', '.ornament-grab-target'].map(rect);
+          const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          const area = boxes.at(-1);
+          return {
+            inside: boxes.every((box) => box.width > 0 && box.height > 0 &&
+              box.left >= playfield.left && box.right <= playfield.right &&
+              box.top >= playfield.top && box.bottom <= playfield.bottom),
+            separate: boxes.every((box, index) => boxes.slice(index + 1).every((next) => !overlaps(box, next))),
+            grabbable: document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2)
+              ?.matches('.ornament-grab-target'),
+          };
+        });
+        assert.deepEqual(geometry, { inside: true, separate: true, grabbable: true }, label);
+
+        if (level === 30) {
+          await menu.click();
+          const checklist = goals.getByRole('region', { name: 'Goal checklist' });
+          const grabBox = await grab.boundingBox();
+          const scrollBox = await checklist.boundingBox();
+          await page.mouse.move(scrollBox.x + 8, scrollBox.y + 8);
+          await page.mouse.wheel(0, 400);
+          await page.waitForFunction(() => document.querySelector('#attempt-goals-scroll').scrollTop > 0,
+            undefined, { polling: 50 });
+          await checklist.press('Home');
+          await page.waitForFunction(() => document.querySelector('#attempt-goals-scroll').scrollTop === 0,
+            undefined, { polling: 50 });
+          await checklist.press('End');
+          await page.waitForFunction(() => {
+            const scroll = document.querySelector('#attempt-goals-scroll').getBoundingClientRect();
+            const lastGoal = document.querySelector('#attempt-goals li:last-child').getBoundingClientRect();
+            return lastGoal.top < scroll.bottom && lastGoal.bottom <= scroll.bottom + 1;
+          }, undefined, { polling: 50 });
+          await page.mouse.move(grabBox.x + grabBox.width / 2, grabBox.y + grabBox.height / 2);
+          await page.mouse.down();
+          assert.equal(await page.locator('.draw-readout').isVisible(), true, label);
+          await page.mouse.up();
+          await menu.click();
+          await page.getByRole('button', { name: 'Reset', exact: true }).click();
+          assert.equal(await checklist.evaluate((element) => element.scrollTop), 0, label);
+          await menu.click();
+        }
+
+        await page.getByRole('button', { name: 'Abandon Level', exact: true }).click();
+        await page.getByRole('button', { name: 'Back to Map', exact: true }).click();
+      }
+    }
   });
 });

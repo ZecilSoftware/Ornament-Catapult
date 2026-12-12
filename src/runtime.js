@@ -2,6 +2,8 @@ import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
+import { createCampaignMarkers } from './campaign-markers.js';
+import { createCampaignObjectives } from './campaign-objectives.js';
 import { createAttempt, ticksPerSecond } from './campaign-progress.js';
 import { applyPose } from './checkpoint-pose.js';
 import { createFrostyCrossing } from './frosty-crossing.js';
@@ -65,6 +67,16 @@ export function createRuntime({
   const { extraDecorations, extraGifts, giftEffects, impactEffects, santa, reindeer, frosty } = playfield;
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
+  const setup = level?.setup ?? {};
+  const ammoPattern = setup.ammo ?? ['standard'];
+  const markers = setup.parking || setup.reindeer?.marked || setup.santa || setup.markedTrees
+    ? createCampaignMarkers(scene, setup) : undefined;
+  const markedToys = new Map();
+  let objectives;
+  let campaignRandom;
+  let launches = 0;
+  let nextAmmo = 0;
+  const hasAmmo = () => launches < (setup.launchLimit ?? Infinity);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarsePointer = window.matchMedia('(any-pointer: coarse)');
@@ -105,7 +117,7 @@ export function createRuntime({
   const aim = bindAim({
     canvas,
     camera,
-    isReady: () => state !== 'in-flight' && !attempt?.finished,
+    isReady: () => state !== 'in-flight' && !attempt?.finished && hasAmmo(),
     keyboardTarget: level ? viewport : undefined,
     pointerTicksPerSecond: level ? ticksPerSecond : undefined,
     setAimPosition(position) {
@@ -180,13 +192,19 @@ export function createRuntime({
 
   function setState(nextState) {
     state = nextState;
-    aim.setReady(state !== 'in-flight');
+    aim.setReady(state !== 'in-flight' && hasAmmo());
     onRoundState(nextState, nextState === 'in-flight' ? 'standard' : ammo);
   }
 
   function loadNext(nextState, saved) {
     const roll = level || nextState === 'ready' ? 1 : ammoRandom();
-    ammo = saved?.[0] ?? (roll < superBaubleCutoff ? 'super' : roll < iceBaubleCutoff ? 'ice' : 'standard');
+    ammo = saved?.[0] ?? (level && nextState !== 'ready'
+      ? ammoPattern[nextAmmo++ % ammoPattern.length]
+      : roll < superBaubleCutoff ? 'super' : roll < iceBaubleCutoff ? 'ice' : 'standard');
+    if (!hasAmmo()) {
+      setState(nextState);
+      return;
+    }
     projectile = loadOrnament(ammo === 'super', ammo === 'ice', saved?.[1]);
     projectile.position.copy(launchOrigin);
     scene.add(projectile);
@@ -243,8 +261,9 @@ export function createRuntime({
   }
 
   function landToy(index, toy) {
-    const body = round.addLandedToy(index, toy.position, toy.quaternion, toy.userData.halfExtents);
+    const body = round.addLandedToy(index, toy.position, toy.quaternion, toy.userData.halfExtents, setup.parking?.gifts.includes(index));
     landedToys.set(body, toy);
+    if (setup.parking?.gifts.includes(index)) markedToys.set(index, body);
   }
 
   function dispatchImpacts(activeRound, impacts, comboImpacts) {
@@ -347,6 +366,7 @@ export function createRuntime({
       const { detachment, contact, travel } = comboTimes.get(id);
       if (tick - Math.min(detachment, contact, travel) <= comboWindowTicks) {
         awards.push({ points: comboBonusPoints, category: 'combos', point, tick, combo: true });
+        objectives?.observe('combo', { reactionId: id });
         comboTimes.delete(id);
       }
     }
@@ -416,12 +436,25 @@ export function createRuntime({
     crossing?.clear();
     frostyCrossing?.clear();
     attempt = level ? createAttempt(level) : undefined;
+    objectives = level ? createCampaignObjectives(level) : undefined;
+    markedToys.clear();
+    launches = 0;
+    nextAmmo = 0;
+    let seed = level?.id ?? 0;
+    campaignRandom = level ? () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    } : undefined;
     attemptAccumulator = 0;
-    if (attempt) onAttemptChange(attempt.snapshot());
-    round = createRoundPhysics();
-    visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa);
-    crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
-    frostyCrossing = createFrostyCrossing({ round, models: frosty, camera, playCue: sound.frosty });
+    const observe = objectives?.observe;
+    round = createRoundPhysics({ observe, trackGiftSlides: level?.objectives.some(({ event }) => event === 'giftSlide') });
+    visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa, observe);
+    crossing = createReindeerCrossing({
+      round, model: reindeer, camera, playCue: sound.reindeer, schedule: setup.reindeer, observe,
+    });
+    frostyCrossing = createFrostyCrossing({
+      round, models: frosty, camera, playCue: sound.frosty, schedule: setup.frosty, observe,
+    });
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;
@@ -433,19 +466,22 @@ export function createRuntime({
     setScore(startingScore);
     setCheckpointScore(startingScore);
     loadNext('ready', saved?.loaded);
+    markers?.update(round, markedToys);
+    if (attempt) publishAttempt(attempt.snapshot());
     lastSavedTick = round.tick;
     roundNeedsSaving = !saved;
   }
 
   function launch({ velocity, position = launchOrigin }, multiplier) {
     const { x, y, z } = velocity;
-    if (disposed || attempt?.finished || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
+    if (disposed || attempt?.finished || !hasAmmo() || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
     const scaledVelocity = scaleLaunchVelocity(velocity, multiplier);
     if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
 
     aim.clear();
+    if (attempt) launches += 1;
     const shot = round.launch(scaledVelocity, position, ammo === 'super', ammo === 'ice');
     projectile.position.copy(shot.body.position);
     projectile.userData.ammo = ammo;
@@ -457,18 +493,36 @@ export function createRuntime({
     return true;
   }
 
+  function campaignStatus() {
+    const details = [];
+    if (setup.ammo && hasAmmo()) {
+      const names = { standard: 'Standard', ice: 'Ice', super: 'Super' };
+      if (state !== 'in-flight') details.push(`Loaded ${names[ammo]}`);
+      details.push(`Next ${names[ammoPattern[nextAmmo % ammoPattern.length]]}`);
+    }
+    if (setup.launchLimit) {
+      const left = setup.launchLimit - launches;
+      details.push(left ? `${left} launches left` : 'No launches left');
+    }
+    if (setup.santaReturn && visit.visits === 1 && !visit.active && objectives.firstDeliveryOpened) {
+      details.push(visit.canStart ? 'Open a starting gift to call Santa back' : 'Waiting for Santa to be ready to return');
+    }
+    const objectiveStatus = objectives?.status();
+    if (objectiveStatus) details.push(objectiveStatus);
+    return details.join(' · ');
+  }
+
   function updateRound(elapsed) {
     const events = attempt ? {} : undefined;
     giftEffects.update(elapsed, landToy);
     const visitWasActive = visit.active;
     if (crossing.hasLooseBells || frostyCrossing.hasStrandedSnowmen) roundNeedsSaving = true;
     let frostyRescue;
-    if (!attempt) {
-      visit.update(elapsed);
-      crossing.update(elapsed, reduceMotion.matches);
-      frostyRescue = frostyCrossing.update(elapsed, reduceMotion.matches);
-    }
-    const simulate = activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive;
+    if (typeof setup.santa === 'number' && round.tick + 1 === setup.santa * ticksPerSecond) visit.start();
+    if (!attempt || setup.santa) visit.update(elapsed);
+    if (!attempt || setup.reindeer) crossing.update(elapsed, reduceMotion.matches);
+    if (!attempt || setup.frosty !== undefined) frostyRescue = frostyCrossing.update(elapsed, reduceMotion.matches);
+    const simulate = activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive || (attempt && visit.active);
     const frameRound = round;
     if (elapsed > 0 && simulate) {
       roundNeedsSaving = true;
@@ -488,6 +542,7 @@ export function createRuntime({
           secondaryImpacts.push(...contacts);
           frameDetachments += detachments.length;
           if (events) startingBaubles += detachments.filter(({ starting }) => starting).length;
+          if (objectives) for (const detachment of detachments) objectives.observe('detach', detachment);
           scoreReactionTick(tick, { detachments, secondaryImpacts: contacts, movedProps }, reactionAwards, comboImpacts);
         },
       });
@@ -581,9 +636,13 @@ export function createRuntime({
         events.treeHit = treeImpact ? 1 : 0;
         events.startingBauble = startingBaubles;
         events.startingGift = giftBursts.filter(({ impact }) => impact.targetIndex < presents.length).length;
+        if (events.startingGift && ((setup.santa === 'burst' && visit.visits === 0 && !visit.active) ||
+            (setup.santaReturn && visit.visits === 1 && objectives.firstDeliveryOpened))) visit.start();
       } else visit.recordDisturbance(giftBursts);
       for (const burst of giftBursts) {
-        giftEffects.burst(burst);
+        const slot = burst.impact.targetIndex;
+        objectives?.observe('giftOpened', { slot });
+        giftEffects.burst(burst, campaignRandom, setup.toys?.[slot]);
         impactEffects.pulseGift(burst.impact.point, reduceMotion.matches);
         impacts.push(burst.impact);
       }
@@ -626,7 +685,11 @@ export function createRuntime({
       roundNeedsSaving = true;
       addAwards([{ ...frostyRescue, tick: round.tick }]);
     }
-    if (attempt) publishAttempt(attempt.advance(events, checkpointScore));
+    if (attempt) {
+      markers?.update(round, markedToys);
+      const totals = objectives?.sample(checkpointScore, { bellsSettled: setup.reindeer && crossing.bellsSettled, toyParked: round.toyParked });
+      publishAttempt(attempt.advance(events, checkpointScore, totals, objectives?.failure));
+    }
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
   }
 
@@ -638,7 +701,7 @@ export function createRuntime({
       scoreFlights?.clear();
       setScore(checkpointScore);
     }
-    onAttemptChange(update);
+    onAttemptChange({ ...update, status: campaignStatus() });
   }
 
   function frame(now) {
@@ -729,6 +792,7 @@ export function createRuntime({
       visibility.abort();
       aim.dispose();
       aimSight.dispose();
+      markers?.dispose();
       if (disposeSound) sound.dispose();
       else sound.reset();
       crossing.clear();

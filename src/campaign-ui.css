@@ -37,6 +37,19 @@
   font: 700 clamp(1.1rem, 1.7vw, 1.45rem) Georgia, serif;
 }
 
+#attempt-goals-scroll:focus-visible {
+  outline: 2px solid #f5cf83;
+  outline-offset: -2px;
+  border-radius: 0.2rem;
+}
+
+#attempt-details {
+  margin: 0.35rem 0 0;
+  color: #f5cf83;
+}
+
+#attempt-details:empty { display: none; }
+
 .goal-checklist {
   display: grid;
   gap: 0.3rem;
@@ -293,11 +306,31 @@
   .result-actions button { padding-inline: 0.45rem; font-size: 0.9rem; }
 }
 
-@media (max-width: 22rem) and (max-height: 25rem) {
+@media (max-width: 32rem) {
   .attempt-goals {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     max-width: calc(50% - 0.95rem);
+    max-height: 12rem;
   }
 
+  #attempt-goals-scroll {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    pointer-events: auto;
+    scrollbar-width: thin;
+    touch-action: pan-y;
+  }
+}
+
+@media (max-width: 32rem) and (max-height: 25rem) {
+  .attempt-goals {
+    /* Keep the checklist below the expanded row of menu actions. */
+    max-height: min(12rem, calc(100dvh - 8rem));
+  }
+}
+
+@media (max-width: 22rem) and (max-height: 25rem) {
   .attempt-timer {
     min-width: 4.6rem;
     max-width: 5.25rem;

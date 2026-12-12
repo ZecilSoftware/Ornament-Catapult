@@ -41,9 +41,9 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
     return toy;
   }
 
-  function burst({ origin, direction, impact }, random = Math.random) {
+  function burst({ origin, direction, impact }, random = Math.random, fixedPose) {
     const index = impact.targetIndex;
-    const toy = addToy(index, Math.floor(random() * templates.children.length));
+    const toy = addToy(index, fixedPose?.[0] ?? Math.floor(random() * templates.children.length));
     const restHeight = toy.userData.restHeight;
     const launchHeight = Math.max(origin.y, groundY + restHeight);
     const angle = Math.atan2(direction.z, direction.x) + (random() - 0.5) * 0.8;
@@ -52,7 +52,8 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
     const landing = start.clone().addScaledVector(heading, 3.45);
     // Place the landing within the clearing even if a previous reaction moved the box.
     landing.clampLength(0, clearingRadius);
-    const yaw = -angle;
+    if (fixedPose) landing.set(fixedPose[1], fixedPose[2] - treeZ);
+    const yaw = fixedPose?.[3] ?? (fixedPose ? 0 : -angle);
 
     gifts[index].visible = false;
     toy.position.set(origin.x, launchHeight, origin.z);

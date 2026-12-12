@@ -14,7 +14,7 @@ const rescueDelay = 4.5;
 const rescueWalkSpeed = 3.4;
 const liftDuration = 0.65;
 
-export function createFrostyCrossing({ round, models, camera, playCue, random = Math.random }) {
+export function createFrostyCrossing({ round, models, camera, playCue, random = Math.random, schedule, observe }) {
   const actors = [];
   const stranded = [];
   const screen = new Vector3();
@@ -25,7 +25,8 @@ export function createFrostyCrossing({ round, models, camera, playCue, random = 
   const placement = new Vector3();
   const orientation = new Quaternion();
   let direction;
-  let wait = 13 + random() * 8;
+  let wait = schedule ?? 13 + random() * 8;
+  let crossing = 0;
   let arrival = 0;
   let rescue;
   let walkTime = 0;
@@ -121,7 +122,8 @@ export function createFrostyCrossing({ round, models, camera, playCue, random = 
   }
 
   function begin() {
-    direction = random() < 0.5 ? 1 : -1;
+    direction = schedule === undefined && random() >= 0.5 ? -1 : 1;
+    crossing += 1;
     frostyWasHit = false;
     resize();
     frosty.phase = 'walking';
@@ -133,17 +135,28 @@ export function createFrostyCrossing({ round, models, camera, playCue, random = 
     const actor = actors[impact.targetIndex];
     if (actor === frosty) frostyWasHit = true;
     const { model, physics } = actor;
+    const escaping = actor.phase === 'escaping';
     if (impact.freeze) {
       if (actor.frozen) return 0;
       actor.frozen = true;
       actor.dance = 0;
       model.setFrozen(true);
-      if (actor.phase === 'stranded') return frostyFreezePoints;
+      if (actor.phase === 'stranded') {
+        observe?.('freeze', { loss: actor.loss, main: actor === frosty });
+        return frostyFreezePoints;
+      }
     } else if (!impact.hatHit) {
       actor.dance = hitDanceDuration;
       return frostyHitPoints;
     }
 
+    if (observe) {
+      actor.loss = {};
+      observe('hatLoss', {
+        loss: actor.loss, main: actor === frosty, ice: impact.freeze, standard: !impact.freeze && !impact.superBauble,
+        escaping, crossing, interrupted: rescue?.helper === actor ? rescue.target.loss : undefined,
+      });
+    }
     actor.position.copy(model.root.position);
     actor.phase = 'stranded';
     actor.dance = 0;
@@ -241,6 +254,7 @@ export function createFrostyCrossing({ round, models, camera, playCue, random = 
           points: target.frozen ? -frostyFreezePoints : 0,
           callout: target.frozen ? `${name} thawed` : `${name} rescued`,
         };
+        observe?.('hatReturned', { loss: target.loss });
         target.frozen = false;
         target.model.setFrozen(false);
         target.phase = target === frosty ? 'escaping' : 'leaving';
@@ -260,7 +274,7 @@ export function createFrostyCrossing({ round, models, camera, playCue, random = 
   function update(dt, reducedMotion) {
     if (direction === undefined) {
       wait -= dt;
-      if (wait > 0) return;
+      if (wait > 1e-9) return;
       begin();
     }
 
@@ -313,7 +327,7 @@ export function createFrostyCrossing({ round, models, camera, playCue, random = 
       }
     } else if (actors.every(({ phase }) => phase === 'hidden')) {
       direction = undefined;
-      wait = 13 + random() * 8;
+      wait = schedule === undefined ? 13 + random() * 8 : 4;
     }
   }
 

@@ -14,7 +14,7 @@ export function discoveredLevels(progress) {
 
 export function recordResult(progress, levelId, result) {
   const level = discoveredLevels(progress).find(({ id }) => id === levelId);
-  if (!level?.objectives || result.abandoned || !Number.isSafeInteger(result.ticks) || result.ticks < 1 ||
+  if (!level?.objectives || result.abandoned || result.failure || !Number.isSafeInteger(result.ticks) || result.ticks < 1 ||
       !Number.isSafeInteger(result.score)) return progress;
   const medal = medalFor(level, result.ticks);
   if (!medal) return progress;
@@ -35,9 +35,9 @@ export function createAttempt(level) {
   let goals = level.objectives.map(({ target }) => ({ count: 0, target }));
   const pointsByCategory = new Map();
 
-  function finish(score, abandoned) {
-    const medal = abandoned ? undefined : medalFor(level, ticks);
-    result = { medal, ticks, score, abandoned, breakdown: Object.fromEntries(pointsByCategory) };
+  function finish(score, abandoned, failure) {
+    const medal = abandoned || failure ? undefined : medalFor(level, ticks);
+    result = { medal, ticks, score, abandoned, breakdown: Object.fromEntries(pointsByCategory), ...(failure && { failure }) };
   }
 
   function snapshot() {
@@ -50,14 +50,15 @@ export function createAttempt(level) {
     addPoints(category, points) {
       if (points) pointsByCategory.set(category, (pointsByCategory.get(category) ?? 0) + points);
     },
-    advance(events, score) {
+    advance(events, score, totals = {}, failure) {
       if (result) return;
       ticks += 1;
       goals = goals.map(({ count, target }, index) => ({
-        count: Math.min(target, count + (events[level.objectives[index].event] ?? 0)),
+        count: Math.min(target, totals[level.objectives[index].event] ?? count + (events[level.objectives[index].event] ?? 0)),
         target,
       }));
-      if (goals.every(({ count, target }) => count === target)) finish(score, false);
+      if (failure) finish(score, false, failure);
+      else if (goals.every(({ count, target }) => count === target)) finish(score, false);
       return snapshot();
     },
     abandon(score) {
