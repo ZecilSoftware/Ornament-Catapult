@@ -4,7 +4,6 @@ import './style.css';
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
 const score = document.querySelector('#chaos-score-value');
-const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
@@ -15,32 +14,19 @@ const soundButton = document.querySelector('#sound');
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
+  bounced: 'Bounced on snow. Launcher reloaded.',
   hit: 'Tree hit',
   'present-hit': 'Present hit',
   'santa-hit': 'Santa hit',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
-let missPenaltyTimer;
-
-function hideMissPenalty() {
-  clearTimeout(missPenaltyTimer);
-  missPenalty.hidden = true;
-}
-
-missPenalty.textContent = `Miss −${missPenaltyPoints.toLocaleString()}`;
-
 const runtime = createRuntime({
   viewport,
   scoreTarget: score,
-  scoreNotice: missPenalty,
+  scoreObstacles: [menuButton, menuPanel],
   onRoundState(state) {
     status.textContent = roundLabels[state];
     launchButton.disabled = state === 'in-flight';
-    if (state === 'ready' || state === 'missed') hideMissPenalty();
-    if (state === 'missed') {
-      missPenalty.hidden = false;
-      missPenaltyTimer = setTimeout(hideMissPenalty, 1200);
-    }
   },
   onScoreChange(value) {
     const digits = String(Math.abs(value)).padStart(6, '0');
@@ -118,7 +104,6 @@ if (runtime) {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       bindings.abort();
-      hideMissPenalty();
       runtime.dispose();
     });
   }

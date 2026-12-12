@@ -130,6 +130,23 @@ test('a fresh disturbance after cooldown brings Santa back to refill opened slot
   assert.equal(world.bodies.filter((body) => body === intact).length, 1);
 });
 
+test('a gentle Santa contact after a snow bounce registers without awarding points', () => {
+  const round = createRoundPhysics();
+  const shot = round.launch({ x: 0, y: -1, z: 0 }, { x: -4, y: 0.5, z: 3 });
+  for (let step = 0; step < 15 && !shot.grounded; step += 1) round.step(1 / 60);
+  assert.equal(shot.grounded, true);
+
+  round.moveSanta(-4, 3, 0);
+  shot.body.position.set(-4, 0.45, 3.58);
+  shot.body.velocity.set(0, 0, -0.1);
+  shot.body.aabbNeedsUpdate = true;
+  round.step(1 / 60);
+
+  assert.equal(shot.hitSanta, true);
+  assert.equal(shot.santaImpact, null);
+  assert.deepEqual(round.drainSantaImpacts(), []);
+});
+
 test('Santa scores once across simultaneous shots and pauses the interrupted task until he stands', () => {
   const round = createRoundPhysics();
   const visit = createSantaVisit(round, () => 0);

@@ -270,10 +270,13 @@ export function createRoundPhysics() {
       body: projectile,
       grounded: false,
       groundImpactSpeed: 0,
+      groundImpactPoint: null,
       hitPresent: false,
+      hitSanta: false,
       impact: null,
       santaImpact: null,
       attachment: null,
+      get settled() { return projectile.sleepState === Body.SLEEPING; },
     };
     motionSource.set(projectile, 'player');
     projectile.addEventListener('collide', ({ body, contact }) => {
@@ -283,6 +286,7 @@ export function createRoundPhysics() {
         return;
       }
       if (body === santa) {
+        shot.hitSanta = true;
         const speed = contact.getImpactVelocityAlongNormal();
         if (santaHittable && !shot.santaImpact && speed >= minimumSecondarySpeed) {
           santaHittable = false;
@@ -335,7 +339,11 @@ export function createRoundPhysics() {
       }
       if (pendingHits.has(shot) && !attachedShot) return;
       if (body === ground) {
-        if (!shot.grounded) shot.groundImpactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
+        if (!shot.grounded) {
+          shot.groundImpactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
+          shot.groundImpactPoint = contactPoint(ground, contact);
+          projectile.allowSleep = true;
+        }
         shot.grounded = true;
         return;
       }

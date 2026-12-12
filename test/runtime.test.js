@@ -349,8 +349,10 @@ const renderProbe = {
               body.aabbNeedsUpdate = true;
             },
           };
-          body.addEventListener('collide', ({ body: target }) => {
+          body.addEventListener('collide', ({ body: target, contact }) => {
             if (target.shapes[0] instanceof Plane) {
+              const offset = contact.bi === target ? contact.ri : contact.rj;
+              shot.snowPoint ??= target.position.vadd(offset);
               shot.grounded = true;
               shot.firstCollision ??= { target: 'snow' };
             } else {
@@ -387,6 +389,7 @@ const renderProbe = {
             y: canvas.top + (1 - position.y) * canvas.height / 2,
           };
         };
+        window.projectWorldPoint = ({ x, y, z }) => toScreen(new Vector3(x, y, z));
         const worldPosition = projectile.getWorldPosition(new Vector3());
         const fired = scene.getObjectsByProperty('name', 'fired-projectile');
         const attachments = fired.filter((model) => model.parent !== scene);
@@ -608,7 +611,7 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
       assert.equal(await page.evaluate(() => window.ornamentShots.length), 4, 'release outside fires exactly once');
       assert.ok(Math.abs(steered.speed - 90) < 1e-6);
       assert.ok(steered.velocity.y > 0 && steered.velocity.x < velocity.x);
-      await status.getByText(/^Missed\./).waitFor();
+      await status.getByText(/^(Missed\.|Bounced on snow)/).waitFor();
 
       await resetRound();
       await start();
@@ -1571,7 +1574,7 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
   });
 });
 
-test('snow and arena misses cost points once, show brief feedback, and reload', async () => {
+test('snow and arena misses send one penalty flight to the score and reload', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
@@ -1605,18 +1608,21 @@ test('snow and arena misses cost points once, show brief feedback, and reload', 
       const reloadedOnContact = shot.grounded && !launch.disabled && !grabTarget.hidden;
       const contactStatus = status.textContent;
       const scoreAfterContact = document.querySelector('#chaos-score-value').textContent;
+      const penaltyAtContact = Boolean(document.querySelector('.score-penalty'));
       launch.click();
       window.advanceFrame();
       return {
         disabledInFlight, reloadedOnContact, contactStatus, scoreAfterContact, afterContact,
+        penaltyAtContact,
         secondShotCount: window.ornamentShots.length,
         firedDuringSecond: window.ornamentFrame.firedCount,
       };
     });
     assert.ok(result.disabledInFlight);
     assert.ok(result.reloadedOnContact);
-    assert.equal(result.contactStatus, 'Missed. Lost 1,000 points.');
-    assert.equal(result.scoreAfterContact, '−001000');
+    assert.equal(result.contactStatus, 'Bounced on snow. Launcher reloaded.');
+    assert.equal(result.scoreAfterContact, '000000');
+    assert.equal(result.penaltyAtContact, false);
     assert.equal(result.afterContact.firedCount, 1);
     assert.equal(result.afterContact.attachmentCount, 0);
     assert.deepEqual(result.afterContact.worldPosition, ready.worldPosition);
@@ -1624,15 +1630,10 @@ test('snow and arena misses cost points once, show brief feedback, and reload', 
     assert.equal(result.secondShotCount, 2);
     assert.equal(result.firedDuringSecond, 1);
 
-    const indicator = page.locator('#miss-penalty');
-    await indicator.waitFor({ state: 'visible' });
-    assert.equal(await indicator.textContent(), 'Miss −1,000');
-    await indicator.waitFor({ state: 'hidden' });
-
     const { escape, present } = await page.evaluate(async () => {
       const { groundY, presents, projectileRadius } = await import('/src/layout.js');
       const score = document.querySelector('#chaos-score-value');
-      const indicator = document.querySelector('#miss-penalty');
+      const penalties = () => [...document.querySelectorAll('.score-penalty')];
       const leaveArena = (shot) => {
         shot.redirect({ x: 24, y: 4, z: 0 }, { x: 90, y: 0, z: 0 });
         for (let frame = 0; frame < 8 && shot.active; frame += 1) window.advanceFrame();
@@ -1640,44 +1641,70 @@ test('snow and arena misses cost points once, show brief feedback, and reload', 
       const shot = window.ornamentShots[1];
       leaveArena(shot);
       const scoreAtExit = score.textContent;
-      const indicatorAtExit = indicator.hidden ? null : indicator.textContent;
-      // The earlier grounded shot also exits, but it has already been scored.
+      const label = penalties().at(-1);
+      const start = label.getBoundingClientRect();
+      const viewport = document.querySelector('.score-flights').getBoundingClientRect();
+      const edgeGap = Math.min(start.left - viewport.left, viewport.right - start.right,
+        start.top - viewport.top, viewport.bottom - start.bottom);
+      // The earlier grounded shot gets its own penalty only when it exits.
       const older = window.ornamentShots[0];
       leaveArena(older);
+      const penaltyCount = penalties().length;
+      const snowBounds = penalties().find((penalty) => penalty !== label).getBoundingClientRect();
+      const contact = window.projectWorldPoint(older.snowPoint);
+      const snowOriginError = Math.hypot(contact.x - (snowBounds.left + snowBounds.width / 2),
+        contact.y - (snowBounds.top + snowBounds.height / 2));
+      for (let frame = 0; frame < 30; frame += 1) window.advanceFrame();
+      const mid = label.getBoundingClientRect();
+      const target = score.getBoundingClientRect();
+      const distanceToScore = (rect) => Math.hypot(rect.left + rect.width / 2 - target.left - target.width / 2,
+        rect.top + rect.height / 2 - target.bottom);
+      const movedTowardScore = distanceToScore(mid) < distanceToScore(start);
+      for (let frame = 0; frame < 30; frame += 1) window.advanceFrame();
       const settledScore = score.textContent;
+      const remainingPenalties = penalties().length;
+      document.querySelector('#launch').click();
+      leaveArena(window.ornamentShots[2]);
       document.querySelector('#reset').click();
+      for (let frame = 0; frame < 45; frame += 1) window.advanceFrame();
       const escape = {
         grounded: shot.grounded, active: shot.active, olderActive: older.active,
-        scoreAtExit, indicatorAtExit, settledScore,
-        resetScore: score.textContent, resetIndicatorHidden: indicator.hidden,
+        scoreAtExit, penalty: label.textContent, edgeGap, snowOriginError, movedTowardScore, settledScore,
+        penaltyCount, remainingPenalties, resetScore: score.textContent, resetPenalties: penalties().length,
       };
 
       document.querySelector('#launch').click();
-      const giftShot = window.ornamentShots[2];
+      const giftShot = window.ornamentShots[3];
+      giftShot.redirect({ x: -4, y: groundY + 0.6, z: 3 }, { x: 0, y: -5, z: 0 });
+      for (let step = 0; step < 15 && !giftShot.grounded; step += 1) window.advanceFrame();
       const { x, z, height } = presents[1];
       giftShot.redirect(
         { x, y: groundY + height + projectileRadius - 0.001, z },
         { x: 0, y: -0.1, z: 0 },
       );
       window.advanceFrame();
+      const statusAfterPresent = document.querySelector('#round-status').textContent;
       leaveArena(giftShot);
       return {
         escape,
         present: {
-          contact: giftShot.firstCollision,
-          status: document.querySelector('#round-status').textContent,
+          firstContact: giftShot.firstCollision,
+          statusAfterPresent,
           score: score.textContent,
-          indicatorHidden: indicator.hidden,
+          penalties: penalties().length,
         },
       };
     });
-    assert.deepEqual(escape, {
+    const { edgeGap, snowOriginError, ...outcome } = escape;
+    assert.ok(edgeGap >= 0 && edgeGap < 4, 'An off-screen label starts inside the viewport edge');
+    assert.ok(snowOriginError < 2, 'A completed snow miss uses its original contact point');
+    assert.deepEqual(outcome, {
       grounded: false, active: false, olderActive: false,
-      scoreAtExit: '−002000', indicatorAtExit: 'Miss −1,000',
-      settledScore: '−002000', resetScore: '000000', resetIndicatorHidden: true,
+      scoreAtExit: '000000', penalty: '−1,000', movedTowardScore: true,
+      settledScore: '−002000', penaltyCount: 2, remainingPenalties: 0, resetScore: '000000', resetPenalties: 0,
     });
     assert.deepEqual(present, {
-      contact: { target: 'present', index: 1 }, status: 'Present hit', score: '000000', indicatorHidden: true,
+      firstContact: { target: 'snow' }, statusAfterPresent: 'Present hit', score: '000000', penalties: 0,
     });
   }, [renderProbe]);
 });
@@ -1699,13 +1726,15 @@ test('a shot reloads on its first bounce one step after an older grounded shot e
       window.requestAnimationFrame = (next) => { callback = next; };
       const advance = () => callback(frame++ * 1000 / 60);
       const states = [];
+      let score;
       const runtime = createRuntime({
         viewport: document.querySelector('#viewport'),
         onRoundState: (state) => states.push(state),
+        onScoreChange: (value) => { score = value; },
       });
       const velocity = { x: 0, y: -5 / 4.5, z: 0 };
       advance();
-      const firstLaunch = runtime.launch({ velocity });
+      const firstLaunch = runtime.launch({ velocity: { ...velocity, x: -1 / 4.5 } });
 
       // This velocity reaches the snow in 24 steps. Start the second shot
       // after step 217 so it lands at 241, just after the first expires at 240.
@@ -1720,12 +1749,14 @@ test('a shot reloads on its first bounce one step after an older grounded shot e
         olderExpired: !older.active,
         descending: newer.verticalSpeed < 0,
         state: states.at(-1),
+        score,
       };
       advance();
       const afterBounce = {
         bounced: newer.verticalSpeed > 0,
         state: states.at(-1),
         firedCount: window.ornamentFrame.firedCount,
+        score,
       };
       runtime.dispose();
       return { firstLaunch, secondLaunch, olderWasGrounded, olderWasActive, beforeBounce, afterBounce, states };
@@ -1733,11 +1764,12 @@ test('a shot reloads on its first bounce one step after an older grounded shot e
 
     assert.ok(result.firstLaunch && result.secondLaunch);
     assert.ok(result.olderWasGrounded && result.olderWasActive);
-    assert.deepEqual(result.beforeBounce, { olderExpired: true, descending: true, state: 'in-flight' });
+    assert.deepEqual(result.beforeBounce, { olderExpired: true, descending: true, state: 'in-flight', score: -1_000 });
     assert.ok(result.afterBounce.bounced);
-    assert.equal(result.afterBounce.state, 'missed');
+    assert.equal(result.afterBounce.state, 'bounced');
     assert.equal(result.afterBounce.firedCount, 1);
-    assert.deepEqual(result.states, ['ready', 'in-flight', 'missed', 'in-flight', 'missed']);
+    assert.equal(result.afterBounce.score, -1_000);
+    assert.deepEqual(result.states, ['ready', 'in-flight', 'bounced', 'in-flight', 'bounced']);
   }, [renderProbe]);
 });
 
@@ -1966,7 +1998,7 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
   }, [renderProbe]);
 });
 
-test('the compact miss notice clears the open menu and rebound awards at 280 × 200', async () => {
+test('penalty and rebound flights clear each other and the open HUD at 280 × 200', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.setViewportSize({ width: 280, height: 200 });
@@ -1991,33 +2023,61 @@ test('the compact miss notice clears the open menu and rebound awards at 280 × 
     await touch('touchEnd');
 
     const result = await page.evaluate(() => {
-      const notice = document.querySelector('#miss-penalty');
       const menu = document.querySelector('#game-menu-toggle');
       const panel = document.querySelector('#game-menu-panel');
       const score = document.querySelector('#chaos-score-value');
       const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-      for (let step = 0; step < 60 && notice.hidden; step += 1) window.advanceFrame();
+      const rebound = window.ornamentShots[0];
+      for (let step = 0; step < 60 && !rebound.grounded; step += 1) window.advanceFrame();
+      const penaltyAtBounce = Boolean(document.querySelector('.score-penalty'));
+      document.querySelector('#launch').click();
+      const miss = window.ornamentShots[1];
+      miss.redirect({ x: 24, y: 4, z: 0 }, { x: 90, y: 0, z: 0 });
       menu.click();
-      const menuOverlaps = overlaps(notice.getBoundingClientRect(), panel.getBoundingClientRect());
-      let awardFrames = 0;
-      const overlapFrames = [];
-      for (let step = 0; step < 72 && !notice.hidden; step += 1) {
-        const protectedBounds = [notice.getBoundingClientRect(), score.getBoundingClientRect()];
-        const labels = [...document.querySelectorAll('.score-flights > span')];
-        if (labels.length > 0) awardFrames += 1;
-        if (labels.some((label) => protectedBounds.some((bounds) => overlaps(bounds, label.getBoundingClientRect())))) {
-          overlapFrames.push(step);
+      window.advanceFrame();
+      let penaltyFrames = 0;
+      let reboundFrames = 0;
+      let sharedFrames = 0;
+      const hudOverlapFrames = [];
+      const penaltyOverlapFrames = [];
+      const penaltyLabels = new Set();
+      for (let step = 0; step < 72; step += 1) {
+        const protectedBounds = [menu, panel, score].map((element) => element.getBoundingClientRect());
+        const labels = [...document.querySelectorAll('.score-flights > span')]
+          .filter((label) => label.style.visibility !== 'hidden');
+        const penaltyElements = labels.filter((label) => label.classList.contains('score-penalty'));
+        penaltyElements.forEach((label) => penaltyLabels.add(label));
+        const penalties = penaltyElements
+          .map((label) => label.getBoundingClientRect());
+        const awards = labels.filter((label) => !label.classList.contains('score-penalty'))
+          .map((label) => label.getBoundingClientRect());
+        if (penalties.length) penaltyFrames += 1;
+        if (awards.length) reboundFrames += 1;
+        if (penalties.length && awards.length) sharedFrames += 1;
+        if (penalties.some((penalty) => awards.some((award) => overlaps(penalty, award)))) {
+          penaltyOverlapFrames.push(step);
+        }
+        if ([...penalties, ...awards].some((label) => protectedBounds.some((bounds) => overlaps(bounds, label)))) {
+          hudOverlapFrames.push(step);
         }
         window.advanceFrame();
       }
-      return { menuOpen: !panel.hidden, menuOverlaps, awardFrames, overlapFrames };
+      return {
+        menuOpen: !panel.hidden, firstContact: rebound.firstCollision, penaltyAtBounce,
+        penaltyCount: penaltyLabels.size, penaltyFrames, reboundFrames, sharedFrames, hudOverlapFrames, penaltyOverlapFrames,
+      };
     });
 
     assert.ok(result.menuOpen);
-    assert.equal(result.menuOverlaps, false);
-    assert.ok(result.awardFrames > 0, 'The bounced shot earns awards while the miss notice is visible');
-    assert.deepEqual(result.overlapFrames, []);
+    assert.deepEqual(result.firstContact, { target: 'snow' });
+    assert.equal(result.penaltyAtBounce, false);
+    assert.equal(result.penaltyCount, 1, 'Only the separate arena miss incurs a deduction');
+    assert.ok(result.penaltyFrames > 0);
+    assert.ok(result.reboundFrames > 0, 'The bounced shot still earns awards');
+    assert.ok(result.sharedFrames > 0, 'The penalty and rebound awards are visible together');
+    assert.deepEqual(result.hudOverlapFrames, []);
+    assert.deepEqual(result.penaltyOverlapFrames, []);
   }, [renderProbe]);
 });
 
@@ -2088,7 +2148,11 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
       window.addEventListener('pointerdown', runtime.unlockSound, { capture: true });
       runtime.setEnhancedEffects(false);
       runtime.onImpact((impact) => impacts.push(impact.target));
-      window.launchSnowMiss = () => runtime.launch({ velocity: { x: 0, y: -10, z: 0 } });
+      window.launchSnowMiss = () => {
+        const launched = runtime.launch({ velocity: { x: 0, y: -1, z: 0 } });
+        if (launched) window.ornamentShots.at(-1).redirect({ x: -4, y: 0.5, z: 3 }, { x: 0, y: -1, z: 0 });
+        return launched;
+      };
       window.resetSantaRound = () => {
         const random = Math.random;
         Math.random = () => 0;
@@ -2157,7 +2221,10 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.deepEqual((await cues()).slice(7), ['hang']);
 
     assert.equal(await page.evaluate(() => window.launchSnowMiss()), true);
-    const miss = await advance(12);
+    const bounce = await advance(12);
+    assert.equal(bounce.state, 'bounced');
+    assert.equal(bounce.score, 15_000);
+    const miss = await advance(130);
     assert.equal(miss.state, 'missed');
     assert.equal(miss.score, 14_000);
 
