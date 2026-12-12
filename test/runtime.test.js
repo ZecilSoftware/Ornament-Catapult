@@ -1084,7 +1084,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.match(result.finalStatus, /^Ready/);
     assert.deepEqual(result.finalPosition, result.ready.worldPosition);
 
-    assert.equal(result.bindings.length, 8);
+    assert.equal(result.bindings.length, 9);
+    assert.equal(result.bindings.filter((type) => type === 'blur').length, 2);
     assert.deepEqual(result.finalBindings, result.bindings);
     assert.equal(result.launches.length, 4);
     const [aborted, first, consecutive, replay] = result.launches;
