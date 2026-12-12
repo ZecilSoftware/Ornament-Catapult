@@ -352,7 +352,7 @@ main {
 @media (max-width: 32rem) and (max-height: 25rem) {
   #game-menu-panel {
     grid-auto-flow: column;
-    grid-auto-columns: 2.75rem;
+    grid-auto-columns: minmax(2.75rem, max-content);
     width: max-content;
     gap: 0.1875rem;
     padding: 0.1875rem;
@@ -362,6 +362,10 @@ main {
     min-width: 2.75rem;
     padding-inline: 0;
     font-size: 0.75rem;
+  }
+
+  #exit-to-main-menu {
+    width: 5rem;
   }
 
   #install-app,

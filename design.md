@@ -16,21 +16,21 @@ Click, tap, or use the keyboard to activate **Play** and open the save-file scre
 
 The selector uses three numbered, beveled ivory rows over the winter artwork, with evergreen framing, red ornament medallions, and a gold focus outline. Each occupied row shows its player name and best score. Tab reaches file and erase actions. Up and Down move between the three file buttons.
 
-Choose **New game** to enter a player name of up to 18 characters. Start opens that file at `000000`. Choose a named file to resume the clearing, current score, and loaded ornament, even if you left before the first shot. Fallen decorations stay loose, stuck shots stay attached, and opened presents stay open with their toys in the clearing. Delivered props, loose bells, and stranded snowmen also carry over. Earned points, penalties, and scoring history save automatically, so reopening cannot earn the first-tree award again. A shot still flying ends when the file closes. Sparkles, flying score labels, and visitors' current animations restart. An airborne gift toy resumes at its landing spot, and a stranded snowman resumes waiting for help. Leaving during an active rescue sends a new helper after 4.5 seconds. A frozen snowman still loses the freeze bonus once thawed. **Reset** restores the clearing and starts the file's current score at zero while keeping its best score. **Files** in the Game menu returns to the selector, and **Back** returns to the title.
+Choose **New game** to enter a player name of up to 18 characters. Start opens that file at `000000`. Choose a named file to resume the clearing, current score, and loaded ornament, even if you left before the first shot. Fallen decorations stay loose, stuck shots stay attached, and opened presents stay open with their toys in the clearing. Delivered props, loose bells, and stranded snowmen also carry over. Earned points, penalties, and scoring history save automatically, so reopening cannot earn the first-tree award again. A shot still flying ends when the file closes. Sparkles, flying score labels, and visitors' current animations restart. An airborne gift toy resumes at its landing spot, and a stranded snowman resumes waiting for help. Leaving during an active rescue sends a new helper after 4.5 seconds. A frozen snowman still loses the freeze bonus once thawed. **Reset** restores the clearing and starts the file's current score at zero while keeping its best score. **Exit to main menu** in the Game menu saves the current round and returns to the selector, with focus on the file you just left. Choose another file, resume the same one, or use **Back** to return to the title.
 
 **Erase** asks for confirmation before clearing that file's name, scores, and round. The slot can then be reused. Files belong to the browser and installation path. When a cookie write fails, the selector warns that affected changes last only for the current page session.
 
 ## ZEC-336 scaffold
 
-The original scaffold opened with a small winter scene and a loaded ornament. **Test launch** fires a preset shot so the squad can verify flight and a tree collision. The round status reads Ready, In flight, Tree hit, or Missed. **Reset** restores the loaded shot immediately, including mid-flight.
+The original scaffold opened with a small winter scene and a loaded ornament. Its **Test launch** button fired a preset shot so the squad could verify flight and a tree collision. The round status reads Ready, In flight, Tree hit, or Missed. **Reset** restores the loaded shot immediately, including mid-flight.
 
-Both actions use native buttons and work with mouse, touch, or keyboard. A polite status region announces round changes. The viewport resizes with the page, and a visible message explains if WebGL 2 is unavailable.
+Both scaffold actions used native buttons and worked with mouse, touch, or keyboard. A polite status region announces round changes. The viewport resizes with the page, and a visible message explains if WebGL 2 is unavailable.
 
 Acceptance for this scaffold is a clean local startup, a visible Three.js scene, a test shot that moves under cannon-es gravity and registers a tree hit, a repeatable reset, and a successful production build.
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Music**, and **Test launch**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Music**, and **Exit to main menu**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row at 280 × 200, with room for the exit label to wrap. The open menu leaves the ornament grab area clear.
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
@@ -46,7 +46,7 @@ The installed app opens at the same title screen in a standalone window. After t
 2. Hit the tree anywhere. Upper, lower, and side hits should move branches or decorations. A reproducible shot should knock a decoration loose and cause a secondary collision.
 3. Show impact particles, brief camera feedback, and a chaos score. Reset restores the scene and score for another try.
 
-Keep a preset launch available to keyboard players through the same launch path as drag input. Keep reset keyboard accessible, communicate state in text, and respect reduced-motion preferences when adding camera effects.
+Keep the menu actions keyboard accessible, communicate state in text, and respect reduced-motion preferences when adding camera effects.
 
 ZEC-337 owns the festive scene, ZEC-338 tree and decoration reactions, ZEC-339 drag input, ZEC-340 scoring and round UI, and ZEC-341 impact effects. The playable slice is ready for demo verification when a player can fire on mouse or touch, cause a visible chain reaction, read the result, and start fresh without reloading.
 
@@ -62,9 +62,9 @@ Release on or off the playfield to fire from the charged position. A tap shorter
 
 The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. All 20 designs in this default pool use the same shot physics so a familiar pull behaves consistently.
 
-Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads a standard ornament. The preset launch button also fires the currently loaded ornament.
+Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads a standard ornament.
 
-Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** fires at 60 world units per second, equivalent to two-thirds draw.
+Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. The automated preset shot fires at 60 world units per second, equivalent to two-thirds draw.
 
 ## Special baubles
 
@@ -78,7 +78,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. Automatic reloads can draw a Super Bauble or an Ice Bauble. Play and Reset draw from the standard pool. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
+The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. Automatic reloads can draw a Super Bauble or an Ice Bauble. Play and Reset draw from the standard pool. The launcher accepts another shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the Christmas tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -88,7 +88,7 @@ The playfield is a toy-scale snow clearing framed at a three-quarter angle. The 
 
 The slingshot is twice as tall, with a raised fork and a loaded ornament 2.8 world units above the snow. The camera leaves room for the longer pull so the launcher and tree stay visible on desktop and touch screens.
 
-Snow drifts through the scene during play and stays still when reduced motion is enabled. Flake sizes vary randomly from the original size up to four times that size. The Test launch and Reset buttons remain available for checking the scene with mouse, touch, or keyboard alongside drag aiming.
+Snow drifts through the scene during play and stays still when reduced motion is enabled. Flake sizes vary randomly from the original size up to four times that size.
 
 ## ZEC-349 tree attachments
 
@@ -100,7 +100,7 @@ Reset clears all attached shots and tree motion and loads an ornament at the sli
 
 The tree, baubles, and presents hold their ready poses until the shot first hits the tree, including a direct hit on a hanging bauble. Each bauble hangs vertically from a short branch tip beyond the foliage so its full shape is visible at rest. A missed shot leaves the decorations in place. After contact, the tiers can rock independently, and their baubles can swing through the foliage before settling below their hangers. A hard jolt or a direct hit can snap a hanger. A falling bauble can bounce off the snow, strike another decoration, or tip a present. The shot sticks to the struck tier, including when it first hits a bauble on that tier or grazes the star on the upper tier. The rest of the scene keeps moving after the status changes to Tree hit.
 
-To reproduce the preset reaction, open the **Game menu** and select **Test launch**. The shot sticks to the upper tier about 0.27 seconds after launch and knocks five baubles loose. The five baubles hit the snow over the next few seconds. Use the **Game menu** to select **Reset**, then reopen it and select **Test launch** again. A shot into the middle tier can still knock a bauble into a present.
+In the automated preset replay, the shot sticks to the upper tier about 0.27 seconds after launch and knocks five baubles loose. The five baubles hit the snow over the next few seconds. A shot into the middle tier can still knock a bauble into a present.
 
 ## ZEC-340 chaos score and reset
 
@@ -110,17 +110,17 @@ A combo earns another 5,000 when three events from the same tree reaction happen
 
 **Combo +5,000** appears near the event that completed the combo and is announced to screen readers. Each award puts a gold number near the contact, release, or travel point. The overlay separates crowded numbers vertically as they appear and fly toward the area below the score digits. Numbers disappear as they add their value to the total. Award flights use game time, and awards from the same simulation tick have slightly staggered arrivals. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX, Sound and Music when supported, then Test launch when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX, Sound and Music when supported, then Exit to main menu. Escape closes the menu and returns focus to its trigger when focus was inside. Reset also closes the menu and returns focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
 At first contact, a bright shower of green, red, blue, gold, and silver sparkles spreads from the struck spot. Each burst mixes full-size sparkles with smaller ones down to a quarter of that size. The burst spreads 40% farther sideways than before. When a bauble hits the snow, its burst fans out above the landing spot and stays visible in front of nearby decorations, including on portrait touch screens. Impacts at or above 10 world units per second briefly shake the view. The preset hits hard enough to trigger the shake. The shake settles within a quarter second and the sparkles fade in about half a second or less.
 
-With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately. Try **Test launch** in both desktop and portrait touch views to see sparks on the upper tier and where the baubles land in the snow.
+With reduced motion enabled, the sparks still mark the collisions and the camera stays steady. **Reset** clears active sparks and camera shake immediately.
 
 ## Enhanced effects
 
-A small, warm halo follows the tree bulbs and brightest impact sparkles. The snow, slingshot edges, and pink aim guide stay clear. A tree hit that knocks at least three ornaments loose within 350 ms sends up a short gold shower from the impact point. Its sparkles briefly grow as the shower spreads and fades. **Test launch** demonstrates the effect in a fresh round. With reduced motion enabled, the soft halo remains and the gold shower is skipped.
+A small, warm halo follows the tree bulbs and brightest impact sparkles. The snow, slingshot edges, and pink aim guide stay clear. A tree hit that knocks at least three ornaments loose within 350 ms sends up a short gold shower from the impact point. Its sparkles briefly grow as the shower spreads and fades. The automated preset shot demonstrates the effect in a fresh round. With reduced motion enabled, the soft halo remains and the gold shower is skipped.
 
 During a chain reaction, fresh detachments and scoring collisions build a slightly brighter halo around the affected impact sparks. The boost fades between reactions, and the tree bulbs keep their steady glow. Gifts that burst open get a small warm pulse at the contact so the wrapping and toy reveal have their own cue. Both accents stay local, leaving the sight and flying score readable when the player aims again immediately.
 
@@ -132,7 +132,7 @@ Reduced motion and FX off also remove the extra softening and contact shading. O
 
 ## ZEC-344 gameplay sound
 
-A charged release or **Test launch** plays a short slingshot snap. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
+A charged release plays a short slingshot snap. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
 
 The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any cues from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
 

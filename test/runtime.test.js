@@ -13,8 +13,17 @@ async function withBrowserPage(run, plugins = [], { fixedAmmo = true } = {}) {
       return source.replace('ammoRandom = Math.random', 'ammoRandom = window.ornamentAmmoRandom ?? (() => 0.5)');
     },
   };
+  const presetFixture = {
+    name: 'test-launch-preset',
+    transform(source, id) {
+      // Let deterministic browser replays use the current file's runtime directly.
+      if (id.endsWith('/src/main.js')) {
+        return source + '\nwindow.launchPreset = () => runtime?.launchPreset();';
+      }
+    },
+  };
   const server = await createServer({
-    plugins: fixedAmmo ? [ammoFixture, ...plugins] : plugins,
+    plugins: fixedAmmo ? [ammoFixture, presetFixture, ...plugins] : [presetFixture, ...plugins],
     server: { host: '127.0.0.1', port: 0 },
   });
   try {
@@ -112,7 +121,8 @@ test('three save files keep independent cookie checkpoints and can be erased and
     const score = page.locator('#chaos-score-value');
     const openFiles = async () => {
       await menu.tap();
-      await button('Files').tap();
+      await button('Exit to main menu').tap();
+      assert.equal(await page.locator('#game-menu-toggle').getAttribute('aria-expanded'), 'false');
       assert.equal(await page.locator('canvas').count(), 0);
     };
     const createFile = async (slot, name) => {
@@ -134,11 +144,11 @@ test('three save files keep independent cookie checkpoints and can be erased and
     assert.equal(await button('Slot 2, New game').evaluate((el) => el === document.activeElement), true);
 
     await createFile(1, '  Élise & 雪  ');
-    await menu.tap();
-    await button('Test launch').tap();
+    assert.ok(await page.evaluate(() => window.launchPreset()));
     await page.waitForFunction(() => Number(document.querySelector('#chaos-score-value').textContent) >= 45_000);
     const earned = await score.textContent();
     await openFiles();
+    assert.ok(await button('Slot 1, Élise & 雪').evaluate((el) => el === document.activeElement));
     await createFile(2, 'Robin');
     assert.equal(await score.textContent(), '000000');
     await openFiles();
@@ -456,7 +466,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
       await sound.evaluate((button) => button.click());
       assert.equal(await sound.getAttribute('aria-pressed'), 'false');
       const mutedStatus = await page.evaluate(() => {
-        document.querySelector('#launch').click();
+        window.launchPreset();
         for (let count = 0; count < 120 && window.ornamentHits.length < 2; count += 1) {
           window.advanceFrame();
         }
@@ -482,7 +492,7 @@ test('the game still launches when Web Audio is unavailable', async () => {
     await page.getByRole('button', { name: 'Game menu' }).click();
     assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Music', exact: true }).count(), 0);
-    await page.getByRole('button', { name: 'Test launch' }).click();
+    assert.ok(await page.evaluate(() => window.launchPreset()));
     await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
   });
 });
@@ -1115,7 +1125,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       window.controlBindings = [];
       EventTarget.prototype.addEventListener = function (type, listener, options) {
         if ((this === window && type === 'blur') ||
-            (this instanceof Element && this.matches('#launch, #reset, #viewport canvas, .ornament-grab-target') &&
+            (this instanceof Element && this.matches('#reset, #viewport canvas, .ornament-grab-target') &&
              (type === 'click' || type.startsWith('pointer') || type === 'lostpointercapture'))) {
           window.controlBindings.push(type);
         }
@@ -1131,7 +1141,6 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     const result = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
       const status = document.querySelector('#round-status');
-      const launch = document.querySelector('#launch');
       const reset = document.querySelector('#reset');
       const scoreValue = document.querySelector('#chaos-score-value');
       const score = () => scoreValue.textContent;
@@ -1152,7 +1161,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const ready = window.ornamentFrame;
       const bindings = [...window.controlBindings];
 
-      launch.click();
+      window.launchPreset();
       window.advanceFrame();
       const flightStatus = status.textContent;
       const flightScore = score();
@@ -1164,7 +1173,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         position: window.ornamentFrame.worldPosition,
       };
 
-      launch.click();
+      window.launchPreset();
       let flightFrames = 0;
       let maxDecorationDrift = 0;
       for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
@@ -1223,9 +1232,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       advance(30);
       const restingScore = score();
 
-      const canRelaunch = !launch.disabled;
       const scoreBeforeSecondLaunch = Number(score());
-      launch.click();
+      const canRelaunch = window.launchPreset();
       for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
         window.advanceFrame();
       }
@@ -1241,7 +1249,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const resetStatus = status.textContent;
       const resetScore = score();
 
-      launch.click();
+      window.launchPreset();
       for (let frame = 0; frame < 120 && status.textContent !== 'Tree hit'; frame += 1) {
         window.advanceFrame();
       }
@@ -1312,7 +1320,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.match(result.finalStatus, /^Ready/);
     assert.deepEqual(result.finalPosition, result.ready.worldPosition);
 
-    assert.equal(result.bindings.length, 9);
+    assert.equal(result.bindings.length, 8);
     assert.equal(result.bindings.filter((type) => type === 'blur').length, 2);
     assert.deepEqual(result.finalBindings, result.bindings);
     assert.equal(result.launches.length, 4);
@@ -1350,7 +1358,6 @@ test('the standard combo survives a two-second stall after impact at a 283 ms FX
     await openPlayfield(page, url);
 
     const result = await page.evaluate(() => {
-      const launch = document.querySelector('#launch');
       const reset = document.querySelector('#reset');
       const score = document.querySelector('#chaos-score-value');
       const status = document.querySelector('#round-status');
@@ -1366,7 +1373,7 @@ test('the standard combo survives a two-second stall after impact at a 283 ms FX
       window.advanceSlowFrame();
       for (let replay = 0; replay < 2; replay += 1) {
         const initialScore = score.textContent;
-        launch.click();
+        window.launchPreset();
         const combos = new Set();
         const scoreTrace = [];
         let stalled = false;
@@ -1465,9 +1472,9 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
     await openPlayfield(page, new URL('?without-hdr', url).href);
-    const launch = page.getByRole('button', { name: 'Test launch' });
+    const exit = page.getByRole('button', { name: 'Exit to main menu' });
     const reset = page.getByRole('button', { name: 'Reset' });
-    assert.equal(await launch.isVisible(), false);
+    assert.equal(await exit.isVisible(), false);
     await menu.press('Enter');
     await page.keyboard.press('Tab');
     assert.equal(await reset.evaluate((button) => button === document.activeElement), true);
@@ -1479,22 +1486,23 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     const music = page.getByRole('button', { name: 'Music', exact: true });
     assert.equal(await music.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Tab');
-    assert.equal(await launch.evaluate((button) => button === document.activeElement), true);
-    await page.keyboard.press('Enter');
-    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
-    assert.equal(await launch.isVisible(), false);
-    assert.equal(await menu.evaluate((button) => button === document.activeElement), true);
-    await menu.press('Space');
-    assert.equal(await launch.isDisabled(), true);
+    assert.equal(await exit.evaluate((button) => button === document.activeElement), true);
+    assert.ok(await page.evaluate(() => window.launchPreset()));
     const result = await page.evaluate(() => {
-      const status = document.querySelector('#round-status');
       for (let frame = 0; frame < 220; frame += 4) {
         window.advanceFrame(frame * 1000 / 60);
       }
-      return { status: status.textContent, score: document.querySelector('#chaos-score-value').textContent };
+      return {
+        status: document.querySelector('#round-status').textContent,
+        score: document.querySelector('#chaos-score-value').textContent,
+      };
     });
     assert.deepEqual(result, { status: 'Tree hit', score: '045000' });
-    assert.equal(await launch.isEnabled(), true);
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#game-menu-toggle').getAttribute('aria-expanded'), 'false');
+    assert.equal(await exit.isVisible(), false);
+    const slot = page.getByRole('button', { name: 'Slot 1, Tester', exact: true });
+    assert.ok(await slot.evaluate((button) => button === document.activeElement));
   }, [renderProbe]);
 });
 
@@ -1518,7 +1526,7 @@ test('simultaneous score labels have room to read on desktop and phone', async (
       const result = await page.evaluate(async () => {
         await document.fonts.load('13px "Press Start 2P"');
         const status = document.querySelector('#round-status');
-        document.querySelector('#launch').click();
+        window.launchPreset();
         for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
           window.advanceFrame();
         }
@@ -1707,17 +1715,8 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           window.advanceFrame();
         });
 
-        const menu = page.getByRole('button', { name: 'Game menu' });
-        const launch = page.locator('#game-menu-panel').getByRole('button', { name: 'Test launch' });
         const ready = await page.evaluate(() => window.ornamentFrame);
-        if (reducedMotion === 'reduce') {
-          await menu.tap();
-          await launch.tap();
-        } else {
-          await menu.click();
-          await launch.click();
-        }
-        assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+        assert.ok(await page.evaluate(() => window.launchPreset()));
 
         const { hit, afterSwell, preHitBursts, secondaryBursts, expired } = await page.evaluate(() => {
           let preHitBursts = 0;
@@ -1768,7 +1767,7 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
 
         const replay = () => page.evaluate(() => {
           document.querySelector('#reset').click();
-          document.querySelector('#launch').click();
+          window.launchPreset();
           const status = document.querySelector('#round-status');
           for (let frame = 0; frame < 120 && status.textContent === 'In flight'; frame += 1) {
             window.advanceFrame();
@@ -1860,7 +1859,7 @@ test('combo glow and gift pulses leave an immediate second aim readable at deskt
         await page.evaluate(async () => {
           await import('/ornament-render-probe.js');
           window.advanceFrame();
-          document.querySelector('#launch').click();
+          window.launchPreset();
           for (let step = 0; step < 30 && !window.ornamentFrame.celebrating; step += 1) window.advanceFrame();
         });
         const start = async () => {
@@ -2023,7 +2022,7 @@ test('a mouse-fired ornament bursts a gift and a later shot knocks its landed to
       for (let frame = 0; frame < 12; frame += 1) window.advanceFrame();
       const resting = snapshot();
       const [x, y, z] = landed.giftToys[0].position;
-      document.querySelector('#launch').click();
+      window.launchPreset();
       // Approach from the far side of the toy, clear of the trunk.
       window.ornamentShots[1].redirect({ x: x + 0.6, y, z: z - 0.6 }, { x: -28, y: 0, z: 28 });
       for (let frame = 0; frame < 18; frame += 1) window.advanceFrame();
@@ -2064,7 +2063,7 @@ test('leaving a new file before any shot preserves the loaded ornament', async (
     await createTestFile(page);
     assert.equal(await loadedOrnament(), 'Round bauble');
     await page.getByRole('button', { name: 'Game menu' }).click();
-    await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.getByRole('button', { name: 'Exit to main menu' }).click();
 
     await page.reload();
     await page.evaluate(() => { Math.random = () => 0.99; });
@@ -2089,19 +2088,20 @@ test('reopening a file restores the damaged clearing and spends the first-tree a
     if (await page.getByRole('button', { name: 'Enhanced effects' }).isVisible()) {
       await page.getByRole('button', { name: 'Enhanced effects' }).click();
     }
+    await page.getByRole('button', { name: 'Game menu' }).press('Escape');
     const before = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
       const { createSaveFiles } = await import('/src/save-files.js');
       const { groundY, presents } = await import('/src/layout.js');
       window.advanceFrame();
-      document.querySelector('#launch').click();
+      window.launchPreset();
       const { x, z, height } = presents[0];
       window.ornamentShots[0].redirect({ x, y: groundY + height / 2, z: z + 0.9 }, { x: 0, y: -20, z: -60 });
       for (let step = 0; step < 24; step += 1) window.advanceFrame();
-      document.querySelector('#launch').click();
+      window.launchPreset();
       for (let step = 0; step < 115; step += 1) window.advanceFrame();
       document.querySelector('#game-menu-toggle').click();
-      document.querySelector('#files').click();
+      document.querySelector('#exit-to-main-menu').click();
       const file = createSaveFiles(document).read(0);
       const { attachmentCount, hangerVisible, giftVisible } = window.ornamentFrame;
       return { file, attachmentCount, hangerVisible, giftVisible };
@@ -2135,14 +2135,14 @@ test('reopening a file restores the damaged clearing and spends the first-tree a
 
     const next = await page.evaluate(async () => {
       const { createSaveFiles } = await import('/src/save-files.js');
-      document.querySelector('#launch').click();
+      window.launchPreset();
       const labels = new Set();
       for (let step = 0; step < 35; step += 1) {
         window.advanceFrame();
         for (const label of document.querySelectorAll('.score-flights > span')) labels.add(label.textContent);
       }
       document.querySelector('#game-menu-toggle').click();
-      document.querySelector('#files').click();
+      document.querySelector('#exit-to-main-menu').click();
       return { labels: [...labels], file: createSaveFiles(document).read(0) };
     });
     assert.ok(next.labels.length);
@@ -2342,16 +2342,15 @@ test('snow and arena misses cost points once, show brief feedback, and reload', 
 
     const result = await page.evaluate(() => {
       const status = document.querySelector('#round-status');
-      const launch = document.querySelector('#launch');
       const grabTarget = document.querySelector('.ornament-grab-target');
-      const disabledInFlight = launch.disabled && grabTarget.hidden;
+      const disabledInFlight = grabTarget.hidden && !window.launchPreset();
       const shot = window.ornamentShots[0];
       for (let frame = 0; frame < 120 && !shot.grounded; frame += 1) window.advanceFrame();
       const afterContact = window.ornamentFrame;
-      const reloadedOnContact = shot.grounded && !launch.disabled && !grabTarget.hidden;
+      const reloadedOnContact = shot.grounded && !grabTarget.hidden;
       const contactStatus = status.textContent;
       const scoreAfterContact = document.querySelector('#chaos-score-value').textContent;
-      launch.click();
+      window.launchPreset();
       window.advanceFrame();
       return {
         disabledInFlight, reloadedOnContact, contactStatus, scoreAfterContact, afterContact,
@@ -2398,7 +2397,7 @@ test('snow and arena misses cost points once, show brief feedback, and reload', 
         resetScore: score.textContent, resetIndicatorHidden: indicator.hidden,
       };
 
-      document.querySelector('#launch').click();
+      window.launchPreset();
       const giftShot = window.ornamentShots[2];
       const { x, z, height } = presents[1];
       giftShot.redirect(
@@ -2555,7 +2554,6 @@ test('Super Bauble reloads announce the heavier shot and keep its flourish throu
       await openPlayfield(page, url);
       const result = await page.evaluate(async () => {
         await import('/ornament-render-probe.js');
-        const launch = document.querySelector('#launch');
         const reset = document.querySelector('#reset');
         const message = document.querySelector('#ammo-callout');
         const status = document.querySelector('#round-status');
@@ -2575,12 +2573,12 @@ test('Super Bauble reloads announce the heavier shot and keep its flourish throu
 
         window.advanceFrame();
         const opening = snapshot();
-        launch.click();
+        window.launchPreset();
         hit();
         const superReload = snapshot();
         const { mass: standardMass, speed: standardSpeed } = window.ornamentShots.at(-1);
 
-        launch.click();
+        window.launchPreset();
         window.advanceFrame();
         const superLaunch = snapshot();
         hit();
@@ -2588,7 +2586,7 @@ test('Super Bauble reloads announce the heavier shot and keep its flourish throu
         const { mass: superMass, speed: superSpeed } = window.ornamentShots.at(-1);
         const impactPoints = window.ornamentFrame.sparkBursts.map(({ point }) => point);
 
-        launch.click();
+        window.launchPreset();
         hit();
         const secondSuperReload = snapshot();
         reset.click();
@@ -2598,7 +2596,7 @@ test('Super Bauble reloads announce the heavier shot and keep its flourish throu
           score: document.querySelector('#chaos-score-value').textContent,
           fired: window.ornamentFrame.firedCount,
         };
-        launch.click();
+        window.launchPreset();
         const resetReplayMass = window.ornamentShots.at(-1).mass;
 
         return { opening, superReload, superLaunch, superImpact, impactPoints, secondSuperReload,
@@ -2667,7 +2665,7 @@ test('flying awards clear both rare ammo callouts at 1280 × 720', async () => {
         const arrivalMismatches = [];
         let detachmentFrames = 0;
         window.advanceFrame();
-        document.querySelector('#launch').click();
+        window.launchPreset();
         for (let frame = 0; frame < 240; frame += 1) {
           const before = labels();
           const previousScore = Number(score.textContent);
@@ -2717,7 +2715,7 @@ test('the Ice Bauble callout leaves room for touch controls on compact and portr
         await import('/ornament-render-probe.js');
         await document.fonts.load('9px "Press Start 2P"');
         window.advanceFrame();
-        document.querySelector('#launch').click();
+        window.launchPreset();
         window.ornamentShots.at(-1).redirect({ x: 7, y: 0.32, z: 0 }, { x: 0, y: -8, z: 0 });
         window.advanceFrame();
         window.advanceFrame();
@@ -2780,7 +2778,7 @@ test('the compact HUD stays clear with six score digits, an Ice Bauble, and flyi
       await import('/ornament-render-probe.js');
       await document.fonts.load('16px "Press Start 2P"');
       window.advanceFrame();
-      document.querySelector('#launch').click();
+      window.launchPreset();
       const callout = document.querySelector('#ammo-callout');
       for (let frame = 0; frame < 60 && callout.hidden; frame += 1) window.advanceFrame();
       return window.ornamentFrame.readyPoint;
@@ -2875,7 +2873,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     const readyMessage = 'Ready. Hold the ornament to charge, drag to aim, and release to fire.';
     await status.getByText(readyMessage, { exact: true }).waitFor();
     const reset = page.getByRole('button', { name: 'Reset' });
-    const launch = page.getByRole('button', { name: 'Test launch' });
+    const exit = page.getByRole('button', { name: 'Exit to main menu' });
     const menu = page.getByRole('button', { name: 'Game menu' });
     const canvas = await page.locator('canvas').boundingBox();
     const scoreHud = page.getByRole('status', { name: 'SCORE', exact: true });
@@ -2908,7 +2906,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.equal(await page.getByRole('heading', { level: 1 }).count(), 0);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     assert.equal(await reset.isVisible(), false);
-    assert.equal(await launch.isVisible(), false);
+    assert.equal(await exit.isVisible(), false);
     await menu.press('Enter');
     assert.equal(await menu.getAttribute('aria-expanded'), 'true');
     await page.keyboard.press('Tab');
@@ -2918,7 +2916,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.equal(await menu.evaluate((button) => button === document.activeElement), true);
 
     await menu.tap();
-    for (const control of [launch, menu, reset]) {
+    for (const control of [exit, menu, reset]) {
       const { x, y, width, height } = await control.boundingBox();
       assert.ok(width >= 44 && height >= 44);
       assert.ok(x >= canvas.x && x + width <= canvas.x + canvas.width);
@@ -2958,7 +2956,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     await reset.tap();
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await status.getByText(readyMessage, { exact: true }).waitFor();
-    assert.equal(await launch.isVisible(), false);
+    assert.equal(await exit.isVisible(), false);
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.waitForFunction((y) => window.ornamentFrame.readyPoint.y === y, ready.readyPoint.y);
 
@@ -2986,13 +2984,14 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     const effects = await page.getByRole('button', { name: 'Enhanced effects' }).boundingBox();
     const sound = await page.getByRole('button', { name: 'Sound' }).boundingBox();
     const music = await page.getByRole('button', { name: 'Music' }).boundingBox();
-    const launch = await page.getByRole('button', { name: 'Test launch' }).boundingBox();
-    const files = await page.getByRole('button', { name: 'Files', exact: true }).boundingBox();
+    const exit = await page.getByRole('button', { name: 'Exit to main menu' }).boundingBox();
+    assert.equal(await page.getByRole('button', { name: 'Test launch' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Files', exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Ice shot (freeze Frosty)' }).count(), 0);
     const panel = await page.locator('#game-menu-panel').boundingBox();
     const canvas = await page.locator('canvas').boundingBox();
     assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
-    const actions = [reset, effects, sound, music, launch, files];
+    const actions = [reset, effects, sound, music, exit];
     for (const [index, bounds] of actions.entries()) {
       const previous = actions[index - 1];
       assert.equal(bounds.y, reset.y);
@@ -3588,8 +3587,7 @@ test('Frosty escapes 50% faster and reacts to fired ammo through repeat rescues'
     }, frames);
 
     async function hitWornHat(owner, expectedStatus) {
-      await menu.click();
-      await page.getByRole('button', { name: 'Test launch' }).click();
+      assert.ok(await page.evaluate(() => window.launchPreset()));
       const result = await page.evaluate((hatOwner) => {
         const [x, y, z] = hatOwner === 'Frosty' ? window.frostyFrame.hat : window.snowmanHats.rescuerHat;
         const shot = window.ornamentShots.at(-1);
@@ -3605,7 +3603,7 @@ test('Frosty escapes 50% faster and reacts to fired ammo through repeat rescues'
 
     const loadIceViaMiss = () => page.evaluate(() => {
       window.ammoRoll = 0.199;
-      document.querySelector('#launch').click();
+      window.launchPreset();
       window.ornamentShots.at(-1).redirect({ x: 7, y: 0.32, z: 0 }, { x: 0, y: -8, z: 0 });
       window.advanceFrame();
       window.advanceFrame();

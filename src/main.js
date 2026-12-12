@@ -15,12 +15,11 @@ const [ammoTitle, ammoDetail] = ammoNotice.children;
 const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
-const launchButton = document.querySelector('#launch');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
-const filesButton = document.querySelector('#files');
+const exitButton = document.querySelector('#exit-to-main-menu');
 const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
@@ -142,24 +141,15 @@ function bindGameControls() {
     }
   }, options);
 
-  const launch = () => {
-    const launchHadFocus = document.activeElement === launchButton;
-    if (runtime?.launchPreset()) {
-      if (launchHadFocus) menuButton.focus();
-      dismissMenu();
-    }
-  };
-
   effectsButton.addEventListener('click', () => {
     enhancedEffects = runtime.setEnhancedEffects(!runtime.enhancedEffects);
     effectsButton.setAttribute('aria-pressed', String(enhancedEffects));
   }, options);
-  launchButton.addEventListener('click', launch, options);
   resetButton.addEventListener('click', () => {
     runtime?.reset();
     dismissMenu();
   }, options);
-  filesButton.addEventListener('click', showFiles, options);
+  exitButton.addEventListener('click', showFiles, options);
   document.querySelector('#error-files').addEventListener('click', showFiles, options);
 }
 
@@ -211,7 +201,6 @@ function startGame(index, file, event) {
       }
       const announcement = callout ? ` ${callout.announcement}` : '';
       status.textContent = roundLabels[state] + announcement;
-      launchButton.disabled = state === 'in-flight';
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {
         missPenalty.hidden = false;
