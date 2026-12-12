@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Body, Quaternion } from 'cannon-es';
+import { Body, Quaternion, Vec3 } from 'cannon-es';
 import { createRoundPhysics } from '../src/physics.js';
-import { decorations, groundY, launchOrigin, presents, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
+import { decorations, groundY, launchOrigin, presents, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ, trunk } from '../src/layout.js';
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {
   const round = createRoundPhysics();
@@ -46,6 +46,36 @@ test('the aim sight stops on a sleeping toy as soon as it lands', () => {
   const toyCount = round.traceAim(origin, velocity, path);
   assert.ok(Math.abs(path[toyCount * 6 - 2] - (groundY + 0.6)) < 1e-6);
   assert.equal(toy.sleepState, Body.SLEEPING);
+});
+
+test('toy travel before a tree hit leaves its one-time reaction credit available', () => {
+  const round = createRoundPhysics();
+  const toy = round.addLandedToy(0, new Vec3(7, 0.45, -5), new Quaternion(), { x: 0.2, y: 0.2, z: 0.2 });
+  const firstShot = round.launch({ x: 14, y: 0, z: 0 }, { x: 6.1, y: 0.45, z: -5 });
+  for (let frame = 0; frame < 60; frame += 1) round.step(1 / 60);
+  assert.ok(toy.position.x > 7.65);
+  assert.equal(round.hasTreeHit, false);
+  assert.deepEqual(round.drainMovedProps(), []);
+  round.removeShot(firstShot);
+
+  // A shallow trunk graze gives the shot a tree reaction while it remains in flight.
+  const ricochet = round.launch({ x: 30, y: 0, z: 0 },
+    { x: -2, y: 1.2, z: treeZ + 0.78 * (trunk.radius + projectileRadius) });
+  for (let frame = 0; frame < 12 && !round.hasTreeHit; frame += 1) round.step(1 / 60);
+  assert.equal(ricochet.ricocheted, true);
+  const { reactionId } = round.firstTreeImpact;
+  assert.ok(reactionId > 0);
+
+  const { x, y, z } = toy.position;
+  ricochet.body.position.set(x - 0.9, y, z);
+  ricochet.body.velocity.set(14, 0, 0);
+  ricochet.body.aabbNeedsUpdate = true;
+  for (let frame = 0; frame < 60; frame += 1) round.step(1 / 60);
+  const travel = round.drainMovedProps();
+  assert.ok(toy.position.x - x >= 0.65);
+  assert.deepEqual(travel.map((event) => event.reactionId), [reactionId]);
+  assert.ok(round.drainSecondaryImpacts().some((impact) =>
+    impact.source === 'toy' && impact.target === 'ground' && impact.reactionId === reactionId));
 });
 
 test('trunk, lower, upper, and side hits move tiers and stop the shot at contact', () => {

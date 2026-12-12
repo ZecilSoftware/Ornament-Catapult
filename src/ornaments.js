@@ -236,16 +236,21 @@ export function createLauncherOrnaments() {
     ], 0xff4279)),
   ];
 
+  const goldShell = ball(1, 0xffbc35);
+  goldShell.material.metalness = 0.45;
+  const goldRim = piece(new THREE.TorusGeometry(0.98, 0.065, 8, 28), 0xffe399);
+  const heavyGold = ornament('Heavy gold bauble', 1, goldShell, goldRim);
+
   const templates = new THREE.Group();
   templates.visible = false;
   const cap = piece(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 10), 0xffcf68);
   cap.name = 'ornament-cap';
-  templates.add(...variants.map(({ model }) => model), cap);
+  templates.add(...variants.map(({ model }) => model), heavyGold.model, cap);
 
   return {
     templates,
-    loadOrnament() {
-      const { model, capAnchor } = variants[Math.floor(Math.random() * variants.length)];
+    loadOrnament(heavyShot = false) {
+      const { model, capAnchor } = heavyShot ? heavyGold : variants[Math.floor(Math.random() * variants.length)];
       const ornament = new THREE.Group();
       ornament.name = 'launcher-projectile';
       const ornamentCap = cap.clone();
