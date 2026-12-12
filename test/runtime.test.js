@@ -1145,6 +1145,8 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
 test('simultaneous score labels have room to read on desktop and phone', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
+      // This check uses CSS bounds, so keep the software WebGL workload small between navigations.
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
       let callback;
       let frame = -1;
       window.requestAnimationFrame = (next) => { callback = next; };
