@@ -88,7 +88,9 @@ The playfield is a toy-scale snow clearing framed at a three-quarter angle. The 
 
 The slingshot is twice as tall, with a raised fork and a loaded ornament 2.8 world units above the snow. The camera leaves room for the longer pull so the launcher and tree stay visible on desktop and touch screens.
 
-Snow drifts through the scene during play and stays still when reduced motion is enabled. Flake sizes vary randomly from the original size up to four times that size.
+Snow drifts through the scene during play and stays still when reduced motion is enabled. Flake sizes vary randomly from the original size up to four times that size. Translucent flakes let the foliage and decorations show through as the snow passes in front of them.
+
+The clearing keeps its deep evergreen foliage, red baubles, and saturated gift wrap on phones in portrait and landscape. Mist fades into the distance behind the main tree. The **FX** switch adds a small halo around the bulbs and bright sparks while keeping the same depth of mist.
 
 ## ZEC-349 tree attachments
 

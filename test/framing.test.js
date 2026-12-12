@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Box3, Raycaster, Vector3 } from 'three';
+import { Box3, MathUtils, Raycaster, Vector3 } from 'three';
 import { decorations, launchForward, launchOrigin, maxPull, testVelocity, treeZ } from '../src/layout.js';
 import { createRoundPhysics } from '../src/physics.js';
 import { createScene } from '../src/scene.js';
@@ -60,6 +60,28 @@ test('a taller portrait playfield opens the lens while keeping the camera pose',
     assert.ok(camera.position.equals(portraitPosition));
     assert.ok(camera.quaternion.equals(portraitRotation));
     assert.ok(camera.zoom < 1);
+  } finally {
+    playfield.dispose();
+  }
+});
+
+test('portrait framing keeps the main tree clear of heavy fog with FX on and off', () => {
+  const playfield = createScene();
+  const { camera, scene, tree } = playfield;
+  try {
+    playfield.resize(364 / 818);
+    camera.updateMatrixWorld();
+    const { min, max } = new Box3().setFromObject(tree);
+    const farthestDepth = Math.max(...[min.x, max.x].flatMap((x) =>
+      [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) =>
+        -new Vector3(x, y, z).applyMatrix4(camera.matrixWorldInverse).z))));
+
+    for (const enabled of [true, false]) {
+      playfield.setComposerLighting(enabled);
+      const { near, far } = scene.fog;
+      const fog = MathUtils.smoothstep(farthestDepth, near, far);
+      assert.ok(fog < 0.15, `Fog blends ${Math.round(fog * 100)}% of the sky into the tree with FX ${enabled ? 'on' : 'off'}`);
+    }
   } finally {
     playfield.dispose();
   }
