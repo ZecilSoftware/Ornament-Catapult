@@ -310,7 +310,7 @@ main {
     0 0 0.4rem #ffb85c;
 }
 
-.score-flights > :is(.ricochet-award, .combo-award) {
+.score-flights > :is(.ricochet-award, .combo-award, .frosty-award) {
   z-index: 1;
   padding: 0.45em 0.55em;
   border: 1px solid #ffe08a;
@@ -437,6 +437,15 @@ button {
 #sound[aria-pressed="true"] {
   border-color: #ffe08a;
   color: #ffe08a;
+}
+
+#ice-shot[aria-pressed="true"] {
+  border-color: #b8f0ff;
+  color: #b8f0ff;
+}
+
+.score-flights > .frosty-award {
+  color: #b8f0ff;
 }
 
 button:focus-visible {

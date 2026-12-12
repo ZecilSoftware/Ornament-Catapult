@@ -47,12 +47,18 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice, superBaub
       const announcements = [];
       let awardTick;
       let index = 0;
-      for (const { points, point, tick, multiplier = 1, combo = false } of awards.sort((a, b) => a.tick - b.tick)) {
+      for (const { points, point, tick, multiplier = 1, combo = false, callout } of awards.sort((a, b) => a.tick - b.tick)) {
         index = tick === awardTick ? index + 1 : 0;
         awardTick = tick;
         const label = document.createElement('span');
-        label.textContent = `+${formatPoints.format(points)}`;
-        if (combo) {
+        const magnitude = formatPoints.format(Math.abs(points));
+        label.textContent = points < 0 ? `−${magnitude}` : `+${magnitude}`;
+        if (callout) {
+          label.className = 'frosty-award';
+          label.textContent = points ? `${callout} ${label.textContent}` : callout;
+          const scoreChange = points ? ` ${points < 0 ? 'Minus' : 'Plus'} ${magnitude}.` : '';
+          announcements.push(`${callout}.${scoreChange}`);
+        } else if (combo) {
           label.className = 'combo-award';
           label.textContent = `Combo ${label.textContent}`;
           announcements.push(`Combo bonus. Plus ${formatPoints.format(points)}.`);
@@ -67,7 +73,7 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice, superBaub
           points,
           point,
           tick,
-          durationTicks: Math.ceil(((combo || multiplier > 1 ? 1.25 : flightDuration) +
+          durationTicks: Math.ceil(((callout || combo || multiplier > 1 ? 1.25 : flightDuration) +
             awardSpacing * Math.min(index, 6)) / fixedStep),
           offsetY: 0,
         });

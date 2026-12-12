@@ -20,7 +20,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, and **Test launch**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Test launch**, and **Ice**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
@@ -52,13 +52,13 @@ Release on or off the playfield to fire from the charged position. A tap shorter
 
 The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. All 20 designs in this default pool use the same shot physics so a familiar pull behaves consistently.
 
-Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads a standard ornament. The preset launch button also fires the currently loaded ornament.
+Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads a standard ornament or the selected Ice shot. The preset launch button also fires the currently loaded ornament.
 
 Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** fires at 60 world units per second, equivalent to two-thirds draw.
 
 ## Super Bauble
 
-Each automatic reload has a one-in-ten chance to load the gold **Super Bauble**. Play and Reset always start with a randomly chosen standard ornament. The Super Bauble uses the same aim and launch speed and gives the tree a stronger jolt.
+With Ice off, each automatic reload has a one-in-ten chance to load the gold **Super Bauble**. Play starts with a standard ornament. Reset does the same when Ice is off. The Super Bauble uses the same aim and launch speed and gives the tree a stronger jolt.
 
 The **Super Bauble!** callout shows **Heavier hit** in smaller type. Its border and two sparkles glow once for 250 ms, and the message stays visible until the bauble fires or Reset clears it. The round status announces the shot result followed by “Super Bauble loaded. Heavier hit.” On narrow screens the callout sits near the bottom, clear of the menu, score, and Draw meter and cancel hint. Flying awards move around the callout while it is visible. A brief gold snap marks launch and a tight gold burst marks contact. Reduced motion keeps the static callout and ordinary contact feedback.
 
@@ -68,7 +68,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. Automatic reloads can draw a Super Bauble. Play and Reset draw from the standard pool. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
+The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. Automatic reloads can draw a Super Bauble when Ice is off. Play and Reset draw from the standard pool unless Ice is selected. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the Christmas tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -100,7 +100,7 @@ A combo earns another 5,000 when three events from the same tree reaction happen
 
 **Combo +5,000** appears near the event that completed the combo and is announced to screen readers. Each award puts a gold number near the contact, release, or travel point. The overlay separates crowded numbers vertically as they appear and fly toward the area below the score digits. Numbers disappear as they add their value to the total. Award flights use game time, and awards from the same simulation tick have slightly staggered arrivals. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX and Sound when supported, then Test launch when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher loads a standard ornament or preserves the Ice selection. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX and Sound when supported, then Test launch and Ice when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
@@ -189,3 +189,11 @@ A flying shot can knock an ornament off any side tree. The old ornament flies fr
 A toy reindeer crosses the clearing from a random side after 9–16 seconds of play. Once it leaves, a fresh random wait starts. Each crossing rolls independently for a walk or a gallop. The walk uses a slower four-beat stride and soft hoof crunches. The gallop uses longer strides and quicker clops. A red and cream bullseye on each flank marks the moving target.
 
 Hit the reindeer with a launched ornament during the crossing to hear a cartoon pain yell and see it flinch before running off. The launcher reloads on contact and the reindeer hit carries no point award or miss penalty. If it reaches the far side untouched, it plants its hooves, laughs, and then runs out of view. A viewport rotation redirects the crossing from the reindeer's current position so the stop and laugh stay visible. The bullseye disappears when the crossing ends. Sound, Reset, and reduced motion apply to the crossing through the existing game controls and settings.
+
+## ZEC-375 Frosty crossings
+
+Frosty walks across the launch lane from either side after a 13–21 second wait. A regular hit earns 10,000 points and makes him dance from side to side. Knocking off his black top hat also earns 10,000 points. He becomes a stationary snowman while the hat tumbles onto the snow.
+
+Choose **Ice** in the Game menu to load a blue bauble that freezes Frosty and knocks his hat off on contact. Freeze earns 50,000 points. A second snowman wearing a teal scarf walks in, picks up the hat, and places it back on Frosty's head. Frosty comes to life and resumes his crossing. If he was frozen, the rescue deducts exactly 50,000 points. The rescue shows a callout for either kind of hat loss.
+
+Ice uses standard launch physics elsewhere in the clearing. Ice stays selected on reload and Reset. While it is selected, the launcher skips the Super Bauble roll. Turning Ice off loads a standard ornament. Reset clears any rescue in progress, removes its score awards, and starts a fresh crossing timer.

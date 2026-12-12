@@ -13,6 +13,7 @@ const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
+const iceShotButton = document.querySelector('#ice-shot');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
@@ -30,9 +31,13 @@ const roundLabels = {
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
   'reindeer-hit': 'Reindeer hit',
+  'frosty-hit': 'Frosty hit',
+  'frosty-hat-off': 'Frosty lost his hat',
+  'frosty-frozen': 'Frosty frozen',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
+let previousRoundState;
 let runtime;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
@@ -126,6 +131,11 @@ function bindGameControls() {
     updateEffectsButton();
   }, options);
   launchButton.addEventListener('click', launch, options);
+  iceShotButton.addEventListener('click', () => {
+    if (runtime.setFreezeShot(!runtime.freezeShot)) {
+      iceShotButton.setAttribute('aria-pressed', String(runtime.freezeShot));
+    }
+  }, options);
   resetButton.addEventListener('click', () => {
     runtime.reset();
     dismissMenu();
@@ -147,10 +157,14 @@ function startGame(event) {
       const announcement = superBaubleLoaded ? ' Super Bauble loaded. Heavier hit.' : '';
       status.textContent = roundLabels[state] + announcement;
       launchButton.disabled = state === 'in-flight';
-      if (state === 'ready' || state === 'missed') hideMissPenalty();
-      if (state === 'missed') {
-        missPenalty.hidden = false;
-        missPenaltyTimer = setTimeout(hideMissPenalty, 1200);
+      iceShotButton.disabled = state === 'in-flight';
+      if (state !== previousRoundState) {
+        previousRoundState = state;
+        if (state === 'ready' || state === 'missed') hideMissPenalty();
+        if (state === 'missed') {
+          missPenalty.hidden = false;
+          missPenaltyTimer = setTimeout(hideMissPenalty, 1200);
+        }
       }
     },
     onScoreChange(value) {
