@@ -50,9 +50,9 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
+The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The status follows the latest shot, including its bounce and eventual result if another shot has yet to launch.
 
-The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
+The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears when it settles, leaves the playfield, or reaches four seconds from launch. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
 ## ZEC-337 festive clearing
 
@@ -122,9 +122,9 @@ Eighteen wrapped gifts fill two staggered rows and spill around both sides of th
 
 ## ZEC-365 miss penalty
 
-When the launcher reloads after a snow landing, arena exit, or timeout, a shot costs 1,000 points if it has missed the tree and the presents and earned no Santa hit. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
+Only a complete miss costs 1,000 points. The game waits until the ornament settles, leaves the arena, or times out. Any tree, present, or Santa contact before then makes the shot exempt, including a hit after a snow bounce. A gentle present or Santa contact counts even when it produces no burst or bonus. An ornament that reaches the tree on a rebound can still stick and trigger the usual reaction.
 
-A red **−1,000** starts at the snow contact or the ornament's last position on an arena exit or timeout. If the position is off-screen, the label starts at the visible edge. The flying label replaces the static miss notice and the round status still announces the miss. The launcher reloads immediately and the score changes when the label reaches the HUD. The score can go below zero, so a fresh round's first miss displays `−001000` after the flight.
+A red **−1,000** appears only after a complete miss. It starts at the first snow contact, or at the ornament’s last position for a shot that never touched snow. If the position is off-screen, the label starts at the visible edge. The launcher reloads immediately on the first bounce and the score changes when the label reaches the HUD. The score can go below zero, so a fresh round's first miss displays `−001000` after the flight.
 
 Score labels keep clear of the score digits and the Game menu. Gold rebound awards also keep clear of the red penalty, including at 280 × 200. Reduced motion leaves the penalty near its starting point for the same duration. Reset clears all flights and restores zero.
 

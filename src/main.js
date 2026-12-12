@@ -14,6 +14,7 @@ const soundButton = document.querySelector('#sound');
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
+  bounced: 'Bounced on snow. Launcher reloaded.',
   hit: 'Tree hit',
   'present-hit': 'Present hit',
   'santa-hit': 'Santa hit',

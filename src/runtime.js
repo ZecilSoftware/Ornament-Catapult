@@ -59,6 +59,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreObstac
   const scoredPairs = new Set();
   let round;
   let projectile;
+  let latestShot;
   let visit;
   let state;
   let score;
@@ -272,6 +273,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreObstac
     landedShots.clear();
     landedToys.clear();
     activeShots.clear();
+    latestShot = undefined;
     round = createRoundPhysics();
     visit = createSantaVisit(round, Math.random, sound.santa);
     scoredPairs.clear();
@@ -294,6 +296,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreObstac
 
     aim.clear();
     const shot = round.launch(scaledVelocity, position);
+    latestShot = shot;
     projectile.position.copy(shot.body.position);
     activeShots.set(shot, { model: projectile, age: 0 });
     sound.launch();
@@ -319,12 +322,12 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreObstac
       syncSanta();
 
       const impacts = [];
+      const misses = [];
       let groundImpactSpeed = 0;
       let result;
-      let missPoint;
       for (const [shot, flight] of activeShots) {
         const { model } = flight;
-        let expired = false;
+        let ended = false;
         if (shot.grounded && !flight.grounded) {
           flight.grounded = true;
           groundImpactSpeed = Math.max(groundImpactSpeed, shot.groundImpactSpeed);
@@ -344,20 +347,24 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreObstac
           model.position.copy(shot.body.position);
           model.quaternion.copy(shot.body.quaternion);
           flight.age += elapsed;
-          expired = flight.age > 4 || model.position.lengthSq() > 25 ** 2;
-          if (expired) {
+          ended = shot.settled || flight.age > 4 || model.position.lengthSq() > 25 ** 2;
+          if (ended) {
+            if (!shot.hitPresent && !shot.hitSanta) {
+              misses.push({ points: -missPenaltyPoints, point: shot.groundImpactPoint ?? shot.body.position.clone() });
+            }
             round.removeShot(shot);
             activeShots.delete(shot);
             model.removeFromParent();
           }
         }
 
-        if (model !== projectile) continue;
+        if (shot !== latestShot) continue;
         if (shot.santaImpact) result = 'santa-hit';
         else if (shot.impact) result = 'hit';
-        else if (shot.grounded || expired) {
-          result = shot.hitPresent ? 'present-hit' : 'missed';
-          missPoint = shot.groundImpactPoint ?? shot.body.position.clone();
+        else if (shot.grounded || ended) {
+          if (shot.hitPresent) result = 'present-hit';
+          else if (shot.hitSanta) result = 'santa-hit';
+          else result = ended ? 'missed' : 'bounced';
         }
       }
 
@@ -376,13 +383,15 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreObstac
         impactEffects.pulseGift(burst.impact.point, reduceMotion.matches);
         impacts.push(burst.impact);
       }
-      if (result) {
+      if (result && state === 'in-flight') {
         projectile.name = 'fired-projectile';
         loadNext(result);
-        if (result === 'missed' && round === activeRound) {
-          if (scoreFlights) scoreFlights.add([{ points: -missPenaltyPoints, point: missPoint }]);
-          else setScore(score - missPenaltyPoints);
-        }
+      } else if (result && result !== 'bounced' && state === 'bounced') {
+        setState(result);
+      }
+      if (misses.length && round === activeRound) {
+        if (scoreFlights) scoreFlights.add(misses);
+        else setScore(score - misses.length * missPenaltyPoints);
       }
       let comboImpacts;
       if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length > 0)) {
