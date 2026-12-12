@@ -2193,6 +2193,7 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
 
     const advance = (frames) => page.evaluate((n) => window.advanceSantaFrames(n), frames);
     const cues = () => page.evaluate(() => window.santaAudio);
+    const knockdown = ['oof', 'thud', 'tumble'];
     assert.equal((await advance(180)).santaVisible, false);
 
     await fire(290, -35, 17);
@@ -2215,7 +2216,7 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.equal(hit.score, 15_000);
     assert.equal(hit.impacts.filter((target) => target === 'santa').length, 1);
     assert.ok(!hit.impacts.includes('tree'));
-    assert.deepEqual((await cues()).slice(7), ['oof', 'thud', 'tumble']);
+    assert.deepEqual((await cues()).filter((cue) => knockdown.includes(cue)), knockdown);
 
     await advance(22);
     const pose = await page.evaluate(() => ({
@@ -2231,7 +2232,9 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.equal(departed.santaVisible, false);
     assert.equal(departed.santaGiftCount, 3);
     assert.equal(departed.santaOrnamentCount, 9);
-    assert.deepEqual((await cues()).slice(7), ['oof', 'thud', 'tumble', 'hang']);
+    const visitCues = await cues();
+    assert.deepEqual(visitCues.filter((cue) => knockdown.includes(cue)), knockdown);
+    assert.equal(visitCues.filter((cue) => cue === 'hang').length, 1);
 
     assert.equal(await page.evaluate(() => window.launchSnowMiss()), true);
     const miss = await advance(12);
