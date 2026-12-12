@@ -188,14 +188,14 @@ test('Santa placement and hanging reactions stay unscored after an earlier playe
   assert.ok(round.firstTreeImpact);
   assert.ok(round.drainDetachments().length > 0);
   assert.ok(round.drainSecondaryImpacts().some(({ playerCaused }) => playerCaused));
+  assert.ok(round.drainMovedProps().length > 0);
 
   // Arrange a neighboring box in a clear area and drop a delivery onto it off-center.
   const [neighbor] = round.gifts;
+  round.liftProp(neighbor);
   neighbor.position.set(7, presents[0].height / 2, -7);
   neighbor.quaternion.set(0, 0, 0, 1);
-  neighbor.velocity.setZero();
-  neighbor.angularVelocity.setZero();
-  neighbor.aabbNeedsUpdate = true;
+  round.placeGift(neighbor);
   step(30);
   round.drainSecondaryImpacts();
   round.extraGifts[0].position.set(7.36, 1.6, -6.99);
@@ -216,6 +216,7 @@ test('Santa placement and hanging reactions stay unscored after an earlier playe
     source === 'decoration' && sourceIndex < decorations.length));
   assert.ok(hangingContacts.every(({ playerCaused }) => playerCaused === false));
   assert.deepEqual(round.drainDetachments(), []);
+  assert.deepEqual(round.drainMovedProps(), []);
 
   // A new shot can claim its own reactions from the same batch of Santa ornaments.
   round.hangSantaOrnaments([1]);
