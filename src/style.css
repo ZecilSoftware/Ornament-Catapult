@@ -276,9 +276,15 @@ main {
   25% { text-shadow: 0 0 0.55rem #fff5df; }
 }
 
-@media (max-width: 32rem) and (max-height: 25rem) {
+@media (max-width: 32rem) {
   #super-bauble {
     top: auto;
+    bottom: 0.65rem;
+  }
+}
+
+@media (max-width: 32rem) and (max-height: 25rem) {
+  #super-bauble {
     bottom: 0.35rem;
     padding: 0.3rem 0.4rem;
   }

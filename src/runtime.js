@@ -42,7 +42,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
 }
 
 export function createRuntime({
-  viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange = () => {}, sound = createSoundEffects(),
+  viewport, onRoundState, scoreTarget, scoreNotice, superBaubleNotice, onScoreChange = () => {}, sound = createSoundEffects(),
   ammoRandom = Math.random,
 }) {
   const canvas = document.createElement('canvas');
@@ -62,7 +62,7 @@ export function createRuntime({
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarsePointer = window.matchMedia('(any-pointer: coarse)');
-  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice);
+  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice, superBaubleNotice);
   const impactHandlers = new Set();
   const landedShots = new Map();
   const landedToys = new Map();

@@ -27,7 +27,6 @@ const roundLabels = {
   'in-flight': 'In flight',
   hit: 'Tree hit',
   'present-hit': 'Present hit',
-  'present-hit': 'Present hit',
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
   'reindeer-hit': 'Reindeer hit',
@@ -141,6 +140,7 @@ function startGame(event) {
     viewport,
     scoreTarget: score,
     scoreNotice: missPenalty,
+    superBaubleNotice,
     sound,
     onRoundState(state, superBaubleLoaded) {
       superBaubleNotice.hidden = !superBaubleLoaded;

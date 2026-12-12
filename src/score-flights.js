@@ -6,21 +6,24 @@ const awardSpacing = 0.045;
 const labelGap = 3;
 const formatPoints = new Intl.NumberFormat('en-US');
 
-function separateLabel(x, y, halfWidth, halfHeight, minY, maxY, placed) {
+function separateLabel(x, y, halfWidth, halfHeight, minY, maxY, placed, callout) {
   const preferredY = MathUtils.clamp(y, minY, maxY);
-  const neighbors = placed.filter((other) => Math.abs(x - other.x) < halfWidth + other.halfWidth + labelGap);
+  const overlapsHorizontally = (other) => Math.abs(x - other.x) < halfWidth + other.halfWidth + labelGap;
+  const clears = (row, other) => Math.abs(row - other.y) >= halfHeight + other.halfHeight + labelGap - 0.001;
+  const neighbors = placed.filter(overlapsHorizontally);
+  const reserved = callout && overlapsHorizontally(callout) ? callout : null;
   const rows = [preferredY];
-  for (const other of neighbors) {
+  for (const other of reserved ? [...neighbors, reserved] : neighbors) {
     const gap = halfHeight + other.halfHeight + labelGap;
     rows.push(other.y + gap, other.y - gap);
   }
   rows.sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY));
-  return rows.find((row) => row >= minY && row <= maxY &&
-    neighbors.every((other) => Math.abs(row - other.y) >= halfHeight + other.halfHeight + labelGap - 0.001))
-    ?? preferredY;
+  const available = rows.filter((row) => row >= minY && row <= maxY && (!reserved || clears(row, reserved)));
+  // A crowded set of awards can share a row, but still needs to leave the callout readable.
+  return available.find((row) => neighbors.every((other) => clears(row, other))) ?? available[0] ?? preferredY;
 }
 
-export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
+export function createScoreFlights(viewport, scoreTarget, scoreNotice, superBaubleNotice) {
   const layer = document.createElement('div');
   layer.className = 'score-flights';
   layer.setAttribute('aria-hidden', 'true');
@@ -82,6 +85,14 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
       const hudLeft = Math.min(target.left, notice?.left ?? target.left) - left;
       const hudRight = Math.max(target.right, notice?.right ?? target.right) - left;
       const hudBottom = Math.max(target.bottom, notice?.bottom ?? target.bottom) - top;
+      const calloutBounds = superBaubleNotice && !superBaubleNotice.hidden
+        ? superBaubleNotice.getBoundingClientRect() : null;
+      const callout = calloutBounds && {
+        x: calloutBounds.left - left + calloutBounds.width / 2,
+        y: calloutBounds.top - top + calloutBounds.height / 2,
+        halfWidth: calloutBounds.width / 2,
+        halfHeight: calloutBounds.height / 2,
+      };
       const placed = [];
       let arrived = 0;
 
@@ -122,7 +133,7 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
         const naturalY = MathUtils.clamp(MathUtils.lerp(startY, arrivalY, travel) - arc * 26, insetY, maxY);
         const settleTime = Math.min(0.08, (durationTicks - ageTicks) * fixedStep);
         const offset = reducedMotion ? flight.offsetY : flight.offsetY * Math.max(0, 1 - elapsed / settleTime);
-        const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, minY, maxY, placed);
+        const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, minY, maxY, placed, callout);
         flight.offsetY = y - naturalY;
         placed.push({ x, y, halfWidth, halfHeight });
         label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`;

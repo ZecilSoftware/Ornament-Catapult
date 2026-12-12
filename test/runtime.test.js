@@ -2269,11 +2269,12 @@ test('Super Bauble reloads announce the heavier shot and keep its flourish throu
   }, [renderProbe]);
 });
 
-test('the Super Bauble callout leaves room for the compact menu, miss notice, and draw', async () => {
+test('flying awards clear the Super Bauble callout at 1280 × 720', async () => {
   await withBrowserPage(async (page, url) => {
-    await installChargeClock(page);
-    await page.setViewportSize({ width: 280, height: 200 });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
       window.ornamentAmmoRandom = () => 0;
       let callback;
       let frame = -1;
@@ -2281,47 +2282,98 @@ test('the Super Bauble callout leaves room for the compact menu, miss notice, an
       window.advanceFrame = () => callback(++frame * 1000 / 60);
     });
     await openPlayfield(page, url);
-    const initial = await page.evaluate(async () => {
-      await import('/ornament-render-probe.js');
-      await document.fonts.load('9px "Press Start 2P"');
+    const result = await page.evaluate(async () => {
+      await document.fonts.load('14px "Press Start 2P"');
+      const callout = document.querySelector('#super-bauble');
+      const score = document.querySelector('#chaos-score-value');
+      const labels = () => [...document.querySelectorAll('.score-flights > span')];
+      const overlapFrames = [];
+      const arrivalMismatches = [];
+      let detachmentFrames = 0;
       window.advanceFrame();
       document.querySelector('#launch').click();
-      window.ornamentShots.at(-1).redirect({ x: 7, y: 0.32, z: 0 }, { x: 0, y: -8, z: 0 });
-      window.advanceFrame();
-      window.advanceFrame();
-      document.querySelector('#game-menu-toggle').click();
-      window.calloutOverlaps = (selectors) => {
-        const card = document.querySelector('#super-bauble').getBoundingClientRect();
-        return selectors.filter((selector) => {
-          const bounds = document.querySelector(selector).getBoundingClientRect();
-          return card.left < bounds.right && card.right > bounds.left &&
-            card.top < bounds.bottom && card.bottom > bounds.top;
-        });
-      };
-      return {
-        grab: window.ornamentFrame.readyPoint,
-        announcement: document.querySelector('#round-status').textContent,
-        missVisible: !document.querySelector('#miss-penalty').hidden,
-        card: document.querySelector('#super-bauble').getBoundingClientRect().toJSON(),
-        grabBounds: document.querySelector('.ornament-grab-target').getBoundingClientRect().toJSON(),
-        overlaps: window.calloutOverlaps([
-          '#game-menu-panel', '#chaos-score-value', '#miss-penalty', '.ornament-grab-target',
-        ]),
-      };
+      for (let frame = 0; frame < 240; frame += 1) {
+        const before = labels();
+        const previousScore = Number(score.textContent);
+        window.advanceFrame();
+        const after = labels();
+        const landed = before.filter((label) => !label.isConnected)
+          .reduce((total, label) => total + Number(label.textContent.split('+').at(-1).replaceAll(',', '')), 0);
+        if (Number(score.textContent) - previousScore !== landed) arrivalMismatches.push(frame);
+        if (callout.hidden) continue;
+        if (after.some((label) => label.textContent === '+5,000')) detachmentFrames += 1;
+        const card = callout.getBoundingClientRect();
+        if (after.some((label) => {
+          const bounds = label.getBoundingClientRect();
+          return bounds.left < card.right && bounds.right > card.left &&
+            bounds.top < card.bottom && bounds.bottom > card.top;
+        })) overlapFrames.push(frame);
+      }
+      return { detachmentFrames, overlapFrames, arrivalMismatches, score: score.textContent, pending: labels().length };
     });
-    assert.match(initial.announcement, /^Missed\..*Super Bauble loaded\. Heavier hit\.$/);
-    assert.equal(initial.missVisible, true);
-    assert.deepEqual(initial.overlaps, [], JSON.stringify({ card: initial.card, grab: initial.grabBounds }));
-    await page.mouse.move(initial.grab.x, initial.grab.y);
-    await page.mouse.down();
-    await advanceCharge(page, 500);
-    await page.evaluate(() => window.advanceFrame());
-    assert.equal(await page.getByText('Draw 50%', { exact: true }).isVisible(), true);
-    assert.deepEqual(await page.evaluate(() => window.calloutOverlaps([
-      '.draw-readout', '#chaos-score-value', '.ornament-grab-target',
-    ])), []);
-    await page.keyboard.press('Escape');
-    await page.mouse.up();
+    assert.ok(result.detachmentFrames > 0);
+    assert.deepEqual(result.overlapFrames, []);
+    assert.deepEqual(result.arrivalMismatches, []);
+    assert.equal(result.score, '045000');
+    assert.equal(result.pending, 0);
+  });
+});
+
+test('the Super Bauble callout leaves room for touch controls on compact and portrait screens', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      window.ornamentAmmoRandom = () => 0;
+      let callback;
+      let frame = -1;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(++frame * 1000 / 60);
+    });
+    for (const [width, height] of [[280, 200], [320, 640], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await openPlayfield(page, url);
+      const initial = await page.evaluate(async () => {
+        await import('/ornament-render-probe.js');
+        await document.fonts.load('9px "Press Start 2P"');
+        window.advanceFrame();
+        document.querySelector('#launch').click();
+        window.ornamentShots.at(-1).redirect({ x: 7, y: 0.32, z: 0 }, { x: 0, y: -8, z: 0 });
+        window.advanceFrame();
+        window.advanceFrame();
+        document.querySelector('#game-menu-toggle').click();
+        window.calloutOverlaps = (selectors) => {
+          const card = document.querySelector('#super-bauble').getBoundingClientRect();
+          return selectors.filter((selector) => {
+            const bounds = document.querySelector(selector).getBoundingClientRect();
+            return card.left < bounds.right && card.right > bounds.left &&
+              card.top < bounds.bottom && card.bottom > bounds.top;
+          });
+        };
+        return {
+          grab: window.ornamentFrame.readyPoint,
+          announcement: document.querySelector('#round-status').textContent,
+          missVisible: !document.querySelector('#miss-penalty').hidden,
+          card: document.querySelector('#super-bauble').getBoundingClientRect().toJSON(),
+          grabBounds: document.querySelector('.ornament-grab-target').getBoundingClientRect().toJSON(),
+          overlaps: window.calloutOverlaps([
+            '#game-menu-panel', '#chaos-score-value', '#miss-penalty', '.ornament-grab-target',
+          ]),
+        };
+      });
+      assert.match(initial.announcement, /^Missed\..*Super Bauble loaded\. Heavier hit\.$/);
+      assert.equal(initial.missVisible, true);
+      assert.deepEqual(initial.overlaps, [], JSON.stringify({ card: initial.card, grab: initial.grabBounds }));
+      const touch = await touchInput(page);
+      await touch('touchStart', [initial.grab]);
+      await advanceCharge(page, 500);
+      await page.evaluate(() => window.advanceFrame());
+      assert.equal(await page.getByText('Draw 50%', { exact: true }).isVisible(), true);
+      assert.deepEqual(await page.evaluate(() => window.calloutOverlaps([
+        '.draw-readout', '#chaos-score-value', '.ornament-grab-target',
+      ])), [], `Draw HUD clearance at ${width} × ${height}`);
+      await touch('touchCancel');
+    }
   }, [renderProbe]);
 });
 
