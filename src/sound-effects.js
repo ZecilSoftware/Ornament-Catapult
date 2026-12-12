@@ -1,12 +1,16 @@
+import { renderBackgroundMusic } from './background-music.js';
+
 const impactInterval = 0.09;
 const secondaryInterval = 0.14;
 const minimumBounceSpeed = 0.75;
 
-export function createSoundEffects() {
+export function createSoundEffects({ music = false } = {}) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   const voices = new Set();
   let context;
   let resume;
+  let musicBuffer;
+  let musicSource;
   let snapBuffer;
   let hoBuffer;
   let oofBuffer;
@@ -16,11 +20,37 @@ export function createSoundEffects() {
   let nextImpact = 0;
   let nextSecondary = 0;
 
+  function startMusic() {
+    if (!music || musicSource || !enabled || disposed || context?.state !== 'running') return;
+    try {
+      musicBuffer ??= renderBackgroundMusic(context);
+      const source = context.createBufferSource();
+      source.buffer = musicBuffer;
+      source.loop = true;
+      source.connect(context.destination);
+      source.start();
+      musicSource = source;
+    } catch {
+      // Background music is optional even when the other cues can play.
+    }
+  }
+
+  function stopMusic() {
+    if (!musicSource) return;
+    musicSource.stop();
+    musicSource.disconnect();
+    musicSource = undefined;
+  }
+
   function unlock(event) {
-    if (!event.isTrusted || !enabled || disposed || context?.state === 'running') return;
+    if (!event.isTrusted || !enabled || disposed) return;
+    if (context?.state === 'running') {
+      startMusic();
+      return;
+    }
     try {
       context ??= new AudioContext();
-      resume = context.resume().catch(() => {});
+      resume = context.resume().then(startMusic).catch(() => {});
     } catch {
       // Audio can be unavailable even when the browser exposes the API.
     }
@@ -256,7 +286,10 @@ export function createSoundEffects() {
     get enabled() { return enabled; },
     setEnabled(value) {
       enabled = Boolean(value && AudioContext);
-      if (!enabled) reset();
+      if (!enabled) {
+        reset();
+        stopMusic();
+      }
     },
     unlock,
     launch,
@@ -267,9 +300,11 @@ export function createSoundEffects() {
     dispose() {
       disposed = true;
       reset();
+      stopMusic();
       context?.close().catch(() => {});
       context = undefined;
       resume = undefined;
+      musicBuffer = undefined;
       snapBuffer = undefined;
       hoBuffer = undefined;
       oofBuffer = undefined;
