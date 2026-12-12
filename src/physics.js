@@ -301,6 +301,20 @@ export function createRoundPhysics() {
     return cause;
   }
 
+  function releaseAttachedShot(attachedShot, contact, source) {
+    const { body } = attachedShot;
+    // Release before the solver so the loose ornament receives the collision impulse.
+    attachedShots.delete(body);
+    attachedShot.attachment = null;
+    body.type = Body.DYNAMIC;
+    dislodgedBodies.add(body);
+    motionSource.set(body, source);
+    const { reactionId } = source;
+    if (reactionId !== undefined && !scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
+    body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
+    detachments.push({ point: contactPoint(body, contact), reactionId });
+  }
+
   function launch({ x, y, z }, position = launchOrigin, heavyShot = false) {
     const projectile = new Body({
       mass: heavyShot ? heavyShotMass : standardShotMass,
@@ -387,13 +401,15 @@ export function createRoundPhysics() {
         shot.grounded = true;
         return;
       }
-      const sideTreeIndex = sideTreeIndices.get(body);
+      const sideTreeSupport = attachedShot?.support ?? body;
+      const sideTreeIndex = sideTreeIndices.get(sideTreeSupport);
       if (sideTreeIndex !== undefined) {
+        if (attachedShot) releaseAttachedShot(attachedShot, contact, shot.reactionSource ?? playerShotSource);
         pendingHits.set(shot, {
           body,
-          support: body,
+          support: sideTreeSupport,
           attachment: {
-            position: body.pointToLocalFrame(projectile.position),
+            position: replacedAttachment?.position ?? sideTreeSupport.pointToLocalFrame(projectile.position),
             quaternion: projectile.quaternion.clone(),
           },
           impact: {
@@ -417,17 +433,7 @@ export function createRoundPhysics() {
       // A hanging ornament's listener can see the contact before the shot identifies the tree hit.
       contactCauses.delete(contact);
       trackContact(contact);
-      if (attachedShot) {
-        // Release before the solver so the loose ornament receives the collision impulse.
-        attachedShots.delete(body);
-        attachedShot.attachment = null;
-        body.type = Body.DYNAMIC;
-        dislodgedBodies.add(body);
-        motionSource.set(body, reactionSource);
-        if (!scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
-        body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
-        detachments.push({ point: contactPoint(body, contact), reactionId: reactionSource.reactionId });
-      }
+      if (attachedShot) releaseAttachedShot(attachedShot, contact, reactionSource);
       // Wake the scene before the first tree contact transfers its impulse.
       if (!firstTreeImpact) {
         for (const reactionBody of reactionBodies) {
@@ -643,12 +649,11 @@ export function createRoundPhysics() {
       projectile.type = Body.KINEMATIC;
       motionSource.delete(projectile);
       projectile.collisionFilterGroup = propGroup;
-      const canBeDislodged = impact.target === 'tree';
-      projectile.collisionFilterMask = canBeDislodged ? projectileGroup : 0;
+      projectile.collisionFilterMask = projectileGroup;
       projectile.velocity.setZero();
       projectile.angularVelocity.setZero();
       attachedShots.set(projectile, shot);
-      if (canBeDislodged) roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
+      roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
       shot.attachment = attachment;
       shot.support = support;
       shot.impact = impact;

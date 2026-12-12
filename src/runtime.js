@@ -366,7 +366,6 @@ export function createRuntime({
           const detachments = activeRound.drainDetachments();
           const movedProps = activeRound.drainMovedProps();
           secondaryImpacts.push(...contacts);
-          if (!activeRound.hasTreeHit) return;
           frameDetachments += detachments.length;
           scoreReactionTick(tick, { detachments, secondaryImpacts: contacts, movedProps }, reactionAwards, comboImpacts);
         },
@@ -436,6 +435,7 @@ export function createRuntime({
         model.position.copy(shot.body.position);
         model.quaternion.copy(shot.body.quaternion);
       }
+      if (sideTreeImpacts.length && frameDetachments) reactionTime = reactionDuration;
 
       const giftBursts = round.drainGiftBursts();
       visit.recordDisturbance(giftBursts);
@@ -449,7 +449,7 @@ export function createRuntime({
         loadNext(result);
         if (result === 'missed' && round === activeRound) setScore(score - missPenaltyPoints);
       }
-      if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length || sideTreeImpacts.length)) {
+      if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length || sideTreeImpacts.length || frameDetachments)) {
         if (bloom && treeImpact && !reduceMotion.matches) {
           pendingCelebration = { point: treeImpact.point, detachedBefore: detachedCount };
         }

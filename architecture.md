@@ -177,13 +177,19 @@ The existing projectile-to-Santa impact dispatch triggers the knockdown sound on
 
 ## ZEC-366 side trees and ricochets
 
-`src/layout.js` supplies the full evergreen layout and the geometry dimensions for both Three.js and cannon-es. Each evergreen uses a static compound body with a trunk and six tapered foliage shapes aligned to the three pine cones and their snow caps. The projectile and aim ray use the existing tree filter to query every evergreen. A side-tree attachment uses the target's local pose and the runtime parents the shot mesh to the matching evergreen group. Its body stops participating in further contacts.
+`src/layout.js` supplies the full evergreen layout and the geometry dimensions for both Three.js and cannon-es. Each evergreen uses a static compound body with a trunk and six tapered foliage shapes aligned to the three pine cones and their snow caps. The projectile and aim ray use the existing tree filter to query every evergreen. A side-tree attachment uses the target's local pose and the runtime parents the shot mesh to the matching evergreen group.
 
 On the first qualifying contact with the main trunk or a foliage shape, a shot traveling at least 16 units/s can deflect if its closing speed along the surface normal is at most 55% of its flight speed. The solver first transfers the impact to the tree. Physics then reflects the incoming velocity about the contact normal and retains 80% of its speed. The main hit enters the impact queue immediately while the shot remains dynamic. The next main-tree contact can attach the shot. The runtime reloads on the first main hit and lets that shot continue independently of later launches.
 
 Physics copies the shot's ricochet flag to its terminal side-tree impact. The runtime uses that flag to select the side-tree award without inheriting any previous shot's history. `score-flights.js` renders the multiplier as a larger label for at least 1.25 seconds and announces the bonus through a live region. The browser regression checks pointer flight, the side-tree parent and persistent pose, the exact score credit, the visible callout with reduced motion, and reset.
 
 Flight cleanup uses separate bounds of ±25 units across the clearing, ±27 units in depth, and 25 units above it. The old 25-unit sphere could remove a shot before it reached a visible back-row tree. The four-second flight limit still applies. A browser regression enters through Play and drags real mouse input to check the aim endpoint and persistent attachment on the left, right, and beyond the old distance limit.
+
+## ZEC-374 side-tree ornament knockoffs
+
+Side-tree attachments share the main tree's kinematic prop filter, aim-ray visibility, and round-local decoration indices. A flying shot makes the old ornament dynamic before Cannon resolves the collision. The released body receives the contact impulse, uses the existing speed cap and loose-prop filters, and records one detachment with the contact point and the incoming shot's reaction ID, if it has one. A direct side-tree shot earns the base detachment award. A main-tree ricochet also carries its existing reaction ID into the released ornament's motion and travel. The incoming shot inherits the old local position on the same evergreen and reports a side-tree hit with its own ricochet flag.
+
+The runtime uses the detachments already drained for scoring to extend simulation after a side-tree knockoff. It reparents the loose model to the scene and keeps stepping after reload so the ornament lands even before any main-tree hit. The physics regression covers impulse transfer, the replacement pose, snow contact, and reaction attribution. A browser regression repeats the same mouse shot and checks the replacement, the fallen model, and both score awards.
 
 ## ZEC-373 reindeer crossings
 

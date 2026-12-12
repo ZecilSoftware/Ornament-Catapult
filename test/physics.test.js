@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Body, Quaternion, Vec3 } from 'cannon-es';
 import { createRoundPhysics } from '../src/physics.js';
-import { decorations, groundY, launchOrigin, presents, projectileRadius, testVelocity, treeLayers, treeScale, treeStar, treeZ, trunk } from '../src/layout.js';
+import {
+  decorations, groundY, launchOrigin, presents, projectileRadius, sideTrees, testVelocity,
+  treeLayers, treeScale, treeStar, treeZ, trunk,
+} from '../src/layout.js';
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {
   const round = createRoundPhysics();
@@ -143,6 +146,58 @@ test('a later shot knocks loose a stuck ornament and sticks to its tier or trunk
     assert.ok(round.drainSecondaryImpacts().some(({ source, sourceIndex, target }) =>
       source === 'decoration' && sourceIndex === decorations.length && target === 'ground'));
   }
+});
+
+test('a later shot knocks a stuck ornament off a side tree and takes its place', () => {
+  const round = createRoundPhysics();
+  const { x, z } = sideTrees[0];
+  const velocity = { x: 0, y: 0, z: -24 };
+  const first = round.launch(velocity, { x, y: 1.6, z: z + 3 });
+  for (let frame = 0; frame < 30 && !first.impact; frame += 1) round.step(1 / 60);
+  assert.equal(first.impact?.target, 'side-tree');
+  assert.equal(first.impact?.targetIndex, 0);
+  assert.equal(first.body.type, Body.KINEMATIC);
+  const attachmentPosition = first.attachment.position.clone();
+  const stuckPosition = first.body.position.clone();
+
+  const second = round.launch(velocity, { x, y: stuckPosition.y, z: stuckPosition.z + 1 });
+  for (let frame = 0; frame < 30 && !second.impact; frame += 1) round.step(1 / 60);
+  assert.equal(second.impact?.target, 'side-tree');
+  assert.equal(second.impact?.targetIndex, 0);
+  assert.equal(second.impact?.branchIndex, null);
+  assert.deepEqual(second.attachment?.position, attachmentPosition);
+  assert.equal(first.attachment, null);
+  assert.equal(first.body.type, Body.DYNAMIC);
+  assert.ok(first.body.velocity.z < -1);
+  assert.ok(first.body.velocity.length() <= 6.01);
+  assert.equal(round.hasTreeHit, false);
+  const detachments = round.drainDetachments();
+  assert.equal(detachments.length, 1);
+  assert.equal(detachments[0].reactionId, undefined);
+  assert.ok(stuckPosition.distanceTo(detachments[0].point) <= projectileRadius + 1e-6);
+
+  for (let frame = 0; frame < 180; frame += 1) round.step(1 / 60);
+  assert.ok(Math.abs(first.body.position.y - groundY - projectileRadius) < 0.01);
+  assert.deepEqual(second.body.position, stuckPosition);
+
+  const ricochet = round.launch({ x: 30, y: 0, z: 0 },
+    { x: -2, y: 1.2, z: treeZ + 0.78 * (trunk.radius + projectileRadius) });
+  for (let frame = 0; frame < 12 && !round.hasTreeHit; frame += 1) round.step(1 / 60);
+  assert.equal(ricochet.ricocheted, true);
+  const { reactionId } = round.firstTreeImpact;
+  assert.ok(reactionId > 0);
+
+  // Send the ricochet into the replacement to isolate its reaction provenance.
+  ricochet.body.position.set(x, stuckPosition.y, stuckPosition.z + 1);
+  ricochet.body.velocity.copy(velocity);
+  ricochet.body.aabbNeedsUpdate = true;
+  for (let frame = 0; frame < 30 && !ricochet.impact; frame += 1) round.step(1 / 60);
+  assert.equal(ricochet.impact?.target, 'side-tree');
+  assert.equal(ricochet.impact?.ricochet, true);
+  assert.equal(second.attachment, null);
+  assert.deepEqual(round.drainDetachments().map((event) => event.reactionId), [reactionId]);
+  for (let frame = 0; frame < 90; frame += 1) round.step(1 / 60);
+  assert.ok(round.drainMovedProps().some((event) => event.reactionId === reactionId));
 });
 
 test('a shot grazing the star’s upper tip attaches to the top tier', () => {
