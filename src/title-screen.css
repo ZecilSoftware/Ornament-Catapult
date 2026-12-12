@@ -97,6 +97,11 @@
   background: #b83548;
 }
 
+#title-sound {
+  margin-inline-start: 0.5rem;
+  padding-inline: 0.75rem;
+}
+
 @media (orientation: portrait) and (min-height: 30rem) {
   #title-screen {
     align-items: end;
