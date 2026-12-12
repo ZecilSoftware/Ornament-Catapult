@@ -124,9 +124,9 @@ Eighteen wrapped gifts fill two staggered rows and spill around both sides of th
 
 When the launcher reloads after a snow landing, arena exit, or timeout, a shot costs 1,000 points if it has missed the tree and the presents and earned no Santa hit. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
 
-The deduction applies immediately. The score can go below zero, so the first miss in a fresh round displays `−001000`. A red **Miss −1,000** notice appears below the score for 1.2 seconds and the round status announces the deduction. Reset clears the notice and restores zero.
+A red **−1,000** starts at the snow contact or the ornament's last position on an arena exit or timeout. If the position is off-screen, the label starts at the visible edge. The flying label replaces the static miss notice and the round status still announces the miss. The launcher reloads immediately and the score changes when the label reaches the HUD. The score can go below zero, so a fresh round's first miss displays `−001000` after the flight.
 
-In a short, narrow playfield, the notice sits beside the **SCORE** label above the open Game menu. During a rebound, flying awards keep clear of the notice and score digits until the notice clears.
+Score labels keep clear of the score digits and the Game menu, including when rebound awards appear at 280 × 200. Reduced motion leaves the penalty near its starting point for the same duration. Reset clears all flights and restores zero.
 
 ## ZEC-367 Santa visits
 

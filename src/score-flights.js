@@ -5,21 +5,25 @@ const awardSpacing = 0.045;
 const labelGap = 3;
 const formatPoints = new Intl.NumberFormat('en-US');
 
-function separateLabel(x, y, halfWidth, halfHeight, minY, maxY, placed) {
+function separateLabel(x, y, halfWidth, halfHeight, minY, maxY, placed, obstacles) {
   const preferredY = MathUtils.clamp(y, minY, maxY);
-  const neighbors = placed.filter((other) => Math.abs(x - other.x) < halfWidth + other.halfWidth + labelGap);
-  const rows = [preferredY];
+  const intersectsColumn = (other) => Math.abs(x - other.x) < halfWidth + other.halfWidth + labelGap;
+  const fixed = obstacles.filter(intersectsColumn);
+  const neighbors = [...fixed, ...placed.filter(intersectsColumn)];
+  const rows = [preferredY, minY, maxY];
+  const clears = (row, blocks) => blocks.every((other) =>
+    Math.abs(row - other.y) >= halfHeight + other.halfHeight + labelGap - 0.001);
   for (const other of neighbors) {
     const gap = halfHeight + other.halfHeight + labelGap;
     rows.push(other.y + gap, other.y - gap);
   }
   rows.sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY));
-  return rows.find((row) => row >= minY && row <= maxY &&
-    neighbors.every((other) => Math.abs(row - other.y) >= halfHeight + other.halfHeight + labelGap - 0.001))
-    ?? preferredY;
+  const visibleRows = rows.filter((row) => row >= minY && row <= maxY && clears(row, fixed));
+  // Crowded awards can share space as a last resort. The HUD stays clear.
+  return visibleRows.find((row) => clears(row, neighbors)) ?? visibleRows[0] ?? preferredY;
 }
 
-export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
+export function createScoreFlights(viewport, scoreTarget, scoreObstacles = []) {
   const layer = document.createElement('div');
   layer.className = 'score-flights';
   layer.setAttribute('aria-hidden', 'true');
@@ -36,7 +40,9 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
     add(awards) {
       awards.forEach(({ points, point }, index) => {
         const label = document.createElement('span');
-        label.textContent = `+${formatPoints.format(points)}`;
+        const isPenalty = points < 0;
+        label.textContent = `${isPenalty ? '−' : '+'}${formatPoints.format(Math.abs(points))}`;
+        label.classList.toggle('score-penalty', isPenalty);
         layer.append(label);
         flights.push({
           label,
@@ -53,8 +59,15 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
       const { left, top, width, height } = layer.getBoundingClientRect();
       const target = scoreTarget.getBoundingClientRect();
       const targetX = target.left - left + target.width / 2;
-      const targetY = target.top - top + target.height / 2;
-      const notice = scoreNotice && !scoreNotice.hidden ? scoreNotice.getBoundingClientRect() : null;
+      const targetBottom = target.bottom - top;
+      const obstacles = [target, ...scoreObstacles.map((element) => element.getBoundingClientRect())]
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+        .map((rect) => ({
+          x: rect.left - left + rect.width / 2,
+          y: rect.top - top + rect.height / 2,
+          halfWidth: rect.width / 2,
+          halfHeight: rect.height / 2,
+        }));
       const placed = [];
       let arrived = 0;
 
@@ -74,28 +87,31 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
           return false;
         }
 
-        projected.copy(point).project(camera);
+        projected.copy(point).applyMatrix4(camera.matrixWorldInverse);
+        if (projected.z < 0) {
+          projected.applyMatrix4(camera.projectionMatrix);
+        } else {
+          // Keep the bearing of a shot behind the camera rather than mirroring it.
+          const edge = Math.max(Math.abs(projected.x), Math.abs(projected.y));
+          if (edge > 0) projected.divideScalar(edge);
+          else projected.y = -1;
+        }
         const travel = reducedMotion ? 0 : progress ** 1.5;
         const scale = 1 - 0.4 * travel;
         const halfWidth = flight.width * scale / 2;
         const halfHeight = flight.height * scale / 2;
         const insetX = Math.min(halfWidth + labelGap, width / 2);
         const startX = MathUtils.clamp((projected.x + 1) * width / 2, insetX, width - insetX);
-        const startY = (1 - projected.y) * height / 2;
         const arc = reducedMotion ? 0 : Math.sin(Math.PI * progress);
         const x = MathUtils.lerp(startX, targetX, travel);
         const insetY = Math.min(halfHeight + labelGap, height / 2);
         const maxY = height - insetY;
-        let minY = insetY;
-        if (notice && x + halfWidth + labelGap > Math.min(notice.left, target.left) - left &&
-            x - halfWidth - labelGap < Math.max(notice.right, target.right) - left) {
-          // Keep even the closest award below the HUD until the miss notice clears.
-          minY = Math.min(maxY, Math.max(notice.bottom, target.bottom) - top + halfHeight + labelGap);
-        }
-        const naturalY = MathUtils.clamp(MathUtils.lerp(startY, targetY, travel) - arc * 26, insetY, height - insetY);
+        const startY = MathUtils.clamp((1 - projected.y) * height / 2, insetY, maxY);
+        const targetY = targetBottom + halfHeight + labelGap;
+        const naturalY = MathUtils.clamp(MathUtils.lerp(startY, targetY, travel) - arc * 26, insetY, maxY);
         const settleTime = Math.min(0.08, duration - flight.age);
         const offset = reducedMotion ? flight.offsetY : flight.offsetY * Math.max(0, 1 - elapsed / settleTime);
-        const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, minY, maxY, placed);
+        const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, insetY, maxY, placed, obstacles);
         flight.offsetY = y - naturalY;
         placed.push({ x, y, halfWidth, halfHeight });
         label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`;

@@ -225,6 +225,7 @@ export function createRoundPhysics() {
       body: projectile,
       grounded: false,
       groundImpactSpeed: 0,
+      groundImpactPoint: null,
       hitPresent: false,
       impact: null,
       santaImpact: null,
@@ -287,7 +288,10 @@ export function createRoundPhysics() {
       }
       if (pendingHits.has(shot) && !attachedShot) return;
       if (body === ground) {
-        if (!shot.grounded) shot.groundImpactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
+        if (!shot.grounded) {
+          shot.groundImpactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
+          shot.groundImpactPoint = contactPoint(ground, contact);
+        }
         shot.grounded = true;
         return;
       }

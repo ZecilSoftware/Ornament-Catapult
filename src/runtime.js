@@ -32,7 +32,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
   };
 }
 
-export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange = () => {} }) {
+export function createRuntime({ viewport, onRoundState, scoreTarget, scoreObstacles, onScoreChange = () => {} }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
   if (!context) return null;
@@ -50,7 +50,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarsePointer = window.matchMedia('(any-pointer: coarse)');
-  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice);
+  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreObstacles);
   const sound = createSoundEffects();
   const impactHandlers = new Set();
   const landedShots = new Map();
@@ -320,6 +320,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
       const impacts = [];
       let groundImpactSpeed = 0;
       let result;
+      let missPoint;
       for (const [shot, flight] of activeShots) {
         const { model } = flight;
         let expired = false;
@@ -353,7 +354,10 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
         if (model !== projectile) continue;
         if (shot.santaImpact) result = 'santa-hit';
         else if (shot.impact) result = 'hit';
-        else if (shot.grounded || expired) result = shot.hitPresent ? 'present-hit' : 'missed';
+        else if (shot.grounded || expired) {
+          result = shot.hitPresent ? 'present-hit' : 'missed';
+          missPoint = shot.groundImpactPoint ?? shot.body.position.clone();
+        }
       }
 
       for (const [shot, model] of landedShots) {
@@ -374,7 +378,10 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
       if (result) {
         projectile.name = 'fired-projectile';
         loadNext(result);
-        if (result === 'missed' && round === activeRound) setScore(score - missPenaltyPoints);
+        if (result === 'missed' && round === activeRound) {
+          if (scoreFlights) scoreFlights.add([{ points: -missPenaltyPoints, point: missPoint }]);
+          else setScore(score - missPenaltyPoints);
+        }
       }
       let comboImpacts;
       if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length > 0)) {
