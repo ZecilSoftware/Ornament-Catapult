@@ -75,23 +75,30 @@ test('the title remains usable without WebGL and Play reports the requirement', 
   });
 });
 
-test('music waits for a gesture, loops across Play and Reset, and follows Sound', async () => {
+test('music follows its own toggle, plays at half gain in-game, and resumes after focus returns', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       const AudioContext = window.AudioContext;
-      window.music = { contexts: 0, starts: 0, stops: 0 };
+      window.music = { starts: [], stops: 0 };
+      let hidden = false;
+      Object.defineProperty(document, 'hidden', { get: () => hidden });
+      window.setTabHidden = (value) => {
+        hidden = value;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
       window.AudioContext = class extends AudioContext {
-        constructor() {
-          super();
-          window.music.contexts += 1;
-        }
         createBufferSource() {
           const source = super.createBufferSource();
+          const connect = source.connect.bind(source);
           const start = source.start.bind(source);
           const stop = source.stop.bind(source);
+          source.connect = (node) => {
+            if (source.loop) window.musicGain = node.gain;
+            return connect(node);
+          };
           source.start = (...args) => {
             if (source.loop) {
-              window.music.starts += 1;
+              window.music.starts.push(args[1]);
               window.music.duration = source.buffer.duration;
               window.music.hasSamples = source.buffer.getChannelData(0).some((sample) => sample !== 0);
             }
@@ -108,6 +115,7 @@ test('music waits for a gesture, loops across Play and Reset, and follows Sound'
     const snapshot = () => page.evaluate(() => window.music);
     const play = page.getByRole('button', { name: 'Play', exact: true });
     const sound = page.getByRole('button', { name: 'Sound', exact: true });
+    const music = page.getByRole('button', { name: 'Music', exact: true });
     const menu = page.getByRole('button', { name: 'Game menu' });
     const title = page.getByRole('heading', { name: 'Ornament Catapult' });
 
@@ -115,22 +123,26 @@ test('music waits for a gesture, loops across Play and Reset, and follows Sound'
     await title.evaluate((heading) => heading.dispatchEvent(new PointerEvent('pointerdown', {
       bubbles: true, pointerType: 'mouse',
     })));
-    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
-    await sound.tap();
-    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { starts: [], stops: 0 });
+    assert.equal(await music.getAttribute('aria-pressed'), 'true');
+    await music.tap();
+    assert.equal(await music.getAttribute('aria-pressed'), 'false');
     await play.click();
     await menu.click();
-    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
-    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
+    assert.equal(await music.getAttribute('aria-pressed'), 'false');
+    assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await snapshot(), { starts: [], stops: 0 });
 
     await page.reload();
     await title.tap();
-    await page.waitForFunction(() => window.music.starts === 1);
+    await page.waitForFunction(() => window.music.starts.length === 1);
     assert.equal(await play.isVisible(), true);
     const playing = await snapshot();
     assert.equal(playing.hasSamples, true);
     assert.ok(playing.duration > 17 && playing.duration < 18);
+    assert.equal(await page.evaluate(() => window.musicGain.value), 1);
     await play.click();
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
     assert.deepEqual(await snapshot(), playing);
@@ -138,10 +150,46 @@ test('music waits for a gesture, loops across Play and Reset, and follows Sound'
     await menu.click();
     await sound.click();
     assert.equal(await sound.getAttribute('aria-pressed'), 'false');
-    assert.deepEqual(await snapshot(), { ...playing, stops: 1 });
-    await sound.click();
-    assert.equal(await sound.getAttribute('aria-pressed'), 'true');
-    assert.deepEqual(await snapshot(), { ...playing, starts: 2, stops: 1 });
+    assert.equal(await music.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await snapshot(), playing);
+
+    const blurred = await page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'));
+      return { starts: window.music.starts.length, stops: window.music.stops };
+    });
+    assert.deepEqual(blurred, { starts: 1, stops: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const resumed = await snapshot();
+    assert.equal(resumed.starts.length, 2);
+    assert.ok(resumed.starts[1] > 0 && resumed.starts[1] < playing.duration);
+    assert.equal(resumed.stops, 1);
+    const hidden = await page.evaluate(() => {
+      window.setTabHidden(true);
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      return { starts: window.music.starts.length, stops: window.music.stops };
+    });
+    assert.deepEqual(hidden, { starts: 2, stops: 2 });
+    await page.evaluate(() => window.setTabHidden(false));
+    const visible = await snapshot();
+    assert.equal(visible.starts.length, 3);
+    assert.ok(visible.starts[2] > 0 && visible.starts[2] < playing.duration);
+    assert.equal(visible.stops, 2);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.5) < 0.001);
+
+    await music.click();
+    assert.equal(await music.getAttribute('aria-pressed'), 'false');
+    await page.evaluate(() => {
+      window.setTabHidden(true);
+      window.setTabHidden(false);
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    assert.deepEqual(await snapshot(), { ...visible, stops: 3 });
+    await music.click();
+    assert.equal(await music.getAttribute('aria-pressed'), 'true');
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { ...visible, starts: [...visible.starts, 0], stops: 3 });
   });
 });
 
@@ -264,10 +312,11 @@ test('the game still launches when Web Audio is unavailable', async () => {
     });
     await page.goto(url);
     await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Music', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByRole('button', { name: 'Game menu' }).click();
     assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Music', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Test launch' }).click();
     await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
   });
@@ -1197,6 +1246,9 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     const sound = page.getByRole('button', { name: 'Sound', exact: true });
     await page.keyboard.press('Tab');
     assert.equal(await sound.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    const music = page.getByRole('button', { name: 'Music', exact: true });
+    assert.equal(await music.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Tab');
     assert.equal(await launch.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Enter');
@@ -2378,12 +2430,13 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     const reset = await page.getByRole('button', { name: 'Reset' }).boundingBox();
     const effects = await page.getByRole('button', { name: 'Enhanced effects' }).boundingBox();
     const sound = await page.getByRole('button', { name: 'Sound' }).boundingBox();
+    const music = await page.getByRole('button', { name: 'Music' }).boundingBox();
     const launch = await page.getByRole('button', { name: 'Test launch' }).boundingBox();
     const panel = await page.locator('#game-menu-panel').boundingBox();
     const canvas = await page.locator('canvas').boundingBox();
     assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
     const gold = await page.getByRole('button', { name: 'Heavy gold shot' }).boundingBox();
-    const actions = [reset, effects, sound, launch, gold];
+    const actions = [reset, effects, sound, music, launch, gold];
     for (const [index, bounds] of actions.entries()) {
       const previous = actions[index - 1];
       assert.equal(bounds.y, reset.y);
