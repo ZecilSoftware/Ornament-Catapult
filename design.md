@@ -174,8 +174,18 @@ The **Sound** toggle and **Reset** cut off these cues immediately. Santa's visit
 
 ## ZEC-366 side trees and ricochets
 
-Every snowy evergreen around the clearing catches launched ornaments, including the front trees on either side and the grove farther back. Hits on snow-covered tips count. The aim sight ends at the first evergreen in the shot's path. A direct side-tree hit sticks at the contact, reloads the slingshot, and earns 5,000 points, half the main tree's first-hit award. Ornaments stay on the side trees until Reset.
+Every snowy evergreen around the clearing catches launched ornaments, including the front trees on either side and the grove farther back. Hits on snow-covered tips count. The aim sight ends at the first evergreen or stuck ornament in the shot's path. A direct side-tree hit sticks at the contact, reloads the slingshot, and earns 5,000 points, half the main tree's first-hit award.
 
 A fast shot that skims the main trunk or foliage can glance off and keep flying. The main hit still shakes the tree and reloads the slingshot so the player can take another shot while the first ornament is airborne. If that same ornament sticks to a side tree, it earns 50,000 points for the side hit. A high-contrast **10x +50,000** callout appears at the contact and moves toward the score. With reduced motion the callout holds its position before the points post. The bonus is also announced to screen readers.
 
 At a 1000 × 800 viewport, hold to 50% Draw and steer about 82 pixels right and 5 pixels up for a direct side-tree hit. For a ricochet, try about 41 pixels left and 11 pixels down at the same draw. At 1280 × 720, hold to 60% Draw and steer about 134 pixels left and 8 pixels down to hit the small evergreen at the left snowbank. The same draw with 91 pixels right and 1 pixel up hits an evergreen on the other side. Reset clears attached ornaments, the callout, and its pending award.
+
+## ZEC-374 side-tree ornament knockoffs
+
+A flying shot can knock an ornament off any side tree. The old ornament flies free and bounces in the snow. The new shot takes its place on the evergreen, reloads the slingshot, and earns the side-tree hit award plus 5,000 points for knocking an ornament loose. Reset clears both ornaments.
+
+## ZEC-373 reindeer crossings
+
+A toy reindeer crosses the clearing from a random side after 9–16 seconds of play. Once it leaves, a fresh random wait starts. Each crossing rolls independently for a walk or a gallop. The walk uses a slower four-beat stride and soft hoof crunches. The gallop uses longer strides and quicker clops. A red and cream bullseye on each flank marks the moving target.
+
+Hit the reindeer with a launched ornament during the crossing to hear a cartoon pain yell and see it flinch before running off. The launcher reloads on contact and the reindeer hit carries no point award or miss penalty. If it reaches the far side untouched, it plants its hooves, laughs, and then runs out of view. A viewport rotation redirects the crossing from the reindeer's current position so the stop and laugh stay visible. The bullseye disappears when the crossing ends. Sound, Reset, and reduced motion apply to the crossing through the existing game controls and settings.

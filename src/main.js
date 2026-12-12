@@ -29,6 +29,7 @@ const roundLabels = {
   'present-hit': 'Present hit',
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
+  'reindeer-hit': 'Reindeer hit',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;

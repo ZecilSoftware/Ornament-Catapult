@@ -24,6 +24,7 @@ const projectileGroup = 2;
 const propGroup = 4;
 const groundGroup = 8;
 const santaGroup = 16;
+const reindeerGroup = 32;
 const maxGlancingApproach = 0.55;
 const minimumRicochetSpeed = 16;
 const ricochetRetention = 0.8;
@@ -164,7 +165,7 @@ export function createRoundPhysics() {
   const previewHit = new RaycastResult();
   const rayOptions = {
     collisionFilterGroup: projectileGroup,
-    collisionFilterMask: treeGroup | propGroup | santaGroup,
+    collisionFilterMask: treeGroup | propGroup | santaGroup | reindeerGroup,
     skipBackfaces: true,
   };
 
@@ -237,6 +238,14 @@ export function createRoundPhysics() {
   santa.addShape(new Sphere(0.38), new Vec3(0, 1.72, 0));
   let santaHittable = true;
   let santaImpacts = [];
+  const reindeer = new Body({
+    type: Body.KINEMATIC,
+    collisionFilterGroup: reindeerGroup,
+    collisionFilterMask: projectileGroup,
+  });
+  reindeer.addShape(new Box(new Vec3(0.81, 0.41, 0.43)), new Vec3(0, 1.27, 0));
+  reindeer.addShape(new Sphere(0.32), new Vec3(0.94, 2.06, 0));
+  let reindeerImpact;
   let secondaryImpacts = [];
   let detachments = [];
   let movedProps = [];
@@ -292,6 +301,20 @@ export function createRoundPhysics() {
     return cause;
   }
 
+  function releaseAttachedShot(attachedShot, contact, source) {
+    const { body } = attachedShot;
+    // Release before the solver so the loose ornament receives the collision impulse.
+    attachedShots.delete(body);
+    attachedShot.attachment = null;
+    body.type = Body.DYNAMIC;
+    dislodgedBodies.add(body);
+    motionSource.set(body, source);
+    const { reactionId } = source;
+    if (reactionId !== undefined && !scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
+    body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
+    detachments.push({ point: contactPoint(body, contact), reactionId });
+  }
+
   function launch({ x, y, z }, position = launchOrigin, heavyShot = false) {
     const projectile = new Body({
       mass: heavyShot ? heavyShotMass : standardShotMass,
@@ -299,7 +322,7 @@ export function createRoundPhysics() {
       linearDamping: projectileLinearDamping,
       shape: new Sphere(projectileRadius),
       collisionFilterGroup: projectileGroup,
-      collisionFilterMask: treeGroup | propGroup | groundGroup | santaGroup,
+      collisionFilterMask: treeGroup | propGroup | groundGroup | santaGroup | reindeerGroup,
     });
     const shot = {
       body: projectile,
@@ -309,6 +332,7 @@ export function createRoundPhysics() {
       impact: null,
       ricocheted: false,
       santaImpact: null,
+      reindeerHit: false,
       attachment: null,
     };
     motionSource.set(projectile, playerShotSource);
@@ -316,6 +340,17 @@ export function createRoundPhysics() {
       trackContact(contact);
       if (shot.impact) {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
+        return;
+      }
+      if (body === reindeer) {
+        const speed = contact.getImpactVelocityAlongNormal();
+        if (!reindeerImpact && !shot.reindeerHit && speed >= minimumSecondarySpeed) {
+          reindeer.collisionFilterMask = 0;
+          shot.reindeerHit = true;
+          reindeerImpact = {
+            source: 'projectile', target: 'reindeer', point: contactPoint(reindeer, contact), speed,
+          };
+        }
         return;
       }
       if (body === santa) {
@@ -366,13 +401,15 @@ export function createRoundPhysics() {
         shot.grounded = true;
         return;
       }
-      const sideTreeIndex = sideTreeIndices.get(body);
+      const sideTreeSupport = attachedShot?.support ?? body;
+      const sideTreeIndex = sideTreeIndices.get(sideTreeSupport);
       if (sideTreeIndex !== undefined) {
+        if (attachedShot) releaseAttachedShot(attachedShot, contact, shot.reactionSource ?? playerShotSource);
         pendingHits.set(shot, {
           body,
-          support: body,
+          support: sideTreeSupport,
           attachment: {
-            position: body.pointToLocalFrame(projectile.position),
+            position: replacedAttachment?.position ?? sideTreeSupport.pointToLocalFrame(projectile.position),
             quaternion: projectile.quaternion.clone(),
           },
           impact: {
@@ -396,17 +433,7 @@ export function createRoundPhysics() {
       // A hanging ornament's listener can see the contact before the shot identifies the tree hit.
       contactCauses.delete(contact);
       trackContact(contact);
-      if (attachedShot) {
-        // Release before the solver so the loose ornament receives the collision impulse.
-        attachedShots.delete(body);
-        attachedShot.attachment = null;
-        body.type = Body.DYNAMIC;
-        dislodgedBodies.add(body);
-        motionSource.set(body, reactionSource);
-        if (!scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
-        body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
-        detachments.push({ point: contactPoint(body, contact), reactionId: reactionSource.reactionId });
-      }
+      if (attachedShot) releaseAttachedShot(attachedShot, contact, reactionSource);
       // Wake the scene before the first tree contact transfers its impulse.
       if (!firstTreeImpact) {
         for (const reactionBody of reactionBodies) {
@@ -622,12 +649,11 @@ export function createRoundPhysics() {
       projectile.type = Body.KINEMATIC;
       motionSource.delete(projectile);
       projectile.collisionFilterGroup = propGroup;
-      const canBeDislodged = impact.target === 'tree';
-      projectile.collisionFilterMask = canBeDislodged ? projectileGroup : 0;
+      projectile.collisionFilterMask = projectileGroup;
       projectile.velocity.setZero();
       projectile.angularVelocity.setZero();
       attachedShots.set(projectile, shot);
-      if (canBeDislodged) roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
+      roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
       shot.attachment = attachment;
       shot.support = support;
       shot.impact = impact;
@@ -672,6 +698,23 @@ export function createRoundPhysics() {
     setSantaHittable(hittable) {
       santaHittable = hittable;
       santa.collisionFilterMask = hittable ? projectileGroup : 0;
+    },
+    moveReindeer(x, z, yaw) {
+      reindeer.position.set(x, groundY, z);
+      reindeer.quaternion.setFromEuler(0, yaw, 0);
+      reindeer.aabbNeedsUpdate = true;
+      if (!reindeer.world) {
+        reindeer.collisionFilterMask = projectileGroup;
+        world.addBody(reindeer);
+      }
+    },
+    removeReindeer() {
+      if (reindeer.world) world.removeBody(reindeer);
+    },
+    takeReindeerImpact() {
+      const impact = reindeerImpact;
+      reindeerImpact = undefined;
+      return impact;
     },
     liftProp(body) {
       travelOrigins.delete(body);
