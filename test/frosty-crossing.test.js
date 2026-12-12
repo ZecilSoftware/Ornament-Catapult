@@ -21,6 +21,7 @@ function setup(t, aspect, direction, reducedMotion = false) {
   };
   const rolls = [0, direction > 0 ? 0 : 0.75];
   const cues = [];
+  const awards = [];
   const crossing = createFrostyCrossing({
     round, models, camera, random: () => rolls.shift() ?? 0, playCue: () => cues.push('celebration'),
   });
@@ -35,14 +36,15 @@ function setup(t, aspect, direction, reducedMotion = false) {
   const projectedX = () => model.root.position.clone().add(new Vector3(0, 1.2, 0)).project(camera).x;
   function advance(frames) {
     for (let frame = 0; frame < frames; frame += 1) {
-      crossing.update(step, reducedMotion);
+      const award = crossing.update(step, reducedMotion);
+      if (award) awards.push(award);
       round.step(step, { simulate: Boolean(frostyPhysics.looseHat.world) });
     }
   }
   crossing.update(13 - step / 2, reducedMotion);
   assert.equal(model.root.visible, false);
   advance(1);
-  return { crossing, model, models, frostyPhysics, cues, advance, projectedX, resize };
+  return { crossing, model, models, frostyPhysics, cues, awards, advance, projectedX, resize };
 }
 
 test('Frosty stops on either side, dances once, and leaves with his hat', async (t) => {
@@ -98,4 +100,25 @@ test('body, hat, and freeze hits at the finish all prevent the victory dance', a
       assert.deepEqual(cues, ['celebration']);
     });
   }
+});
+
+test('a restored frozen snowman stays hittable and owes one thaw deduction', (t) => {
+  const impact = { targetIndex: 0, hatHit: false, freeze: true, velocity: new Vector3(1, 0, 0) };
+  const first = setup(t, 16 / 9, 1);
+  first.advance(140);
+  assert.equal(first.crossing.hit(impact), 50_000);
+  first.advance(60);
+  const saved = first.crossing.captureCheckpoint();
+
+  const restored = setup(t, 390 / 844, -1);
+  restored.crossing.clear();
+  restored.crossing.restoreCheckpoint(saved);
+  assert.ok(restored.frostyPhysics.body.world);
+  assert.equal(restored.frostyPhysics.wornHat.world, null);
+  assert.ok(restored.frostyPhysics.looseHat.world);
+  assert.ok(restored.model.hat.position.distanceTo(first.model.hat.position) < 0.001);
+  assert.equal(restored.crossing.hit(impact), 0);
+  restored.advance(1000);
+  assert.deepEqual(restored.awards.map(({ points }) => points), [-50_000]);
+  assert.equal(restored.crossing.captureCheckpoint(), null);
 });
