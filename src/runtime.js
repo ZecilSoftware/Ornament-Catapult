@@ -4,6 +4,7 @@ import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics, fixedStep } from './physics.js';
+import { createReindeerCrossing } from './reindeer-crossing.js';
 import { createSantaVisit } from './santa-visit.js';
 import { createScene } from './scene.js';
 import { createScoreFlights } from './score-flights.js';
@@ -53,7 +54,7 @@ export function createRuntime({
 
   const playfield = createScene();
   const { scene, camera, tree, branches, sideTreeModels, decorations, gifts, loadOrnament, moveBands } = playfield;
-  const { extraDecorations, extraGifts, giftEffects, impactEffects, santa } = playfield;
+  const { extraDecorations, extraGifts, giftEffects, impactEffects, santa, reindeer } = playfield;
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -70,6 +71,7 @@ export function createRuntime({
   let projectile;
   let heavyShot = false;
   let visit;
+  let crossing;
   let state;
   let score;
   let reactionTime;
@@ -114,8 +116,10 @@ export function createRuntime({
       return;
     }
 
+    const aspectChanged = camera.aspect !== width / height;
     playfield.resize(width / height);
     camera.updateMatrixWorld();
+    if (aspectChanged) crossing?.resize();
     renderer.setSize(width, height, false);
     bloom?.resize(width, height);
     aim.resize(width, height);
@@ -307,8 +311,10 @@ export function createRuntime({
     landedShots.clear();
     landedToys.clear();
     activeShots.clear();
+    crossing?.clear();
     round = createRoundPhysics();
     visit = createSantaVisit(round, Math.random, sound.santa);
+    crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;
@@ -344,6 +350,7 @@ export function createRuntime({
     giftEffects.update(elapsed, landToy);
     const visitWasActive = visit.active;
     visit.update(elapsed);
+    crossing.update(elapsed, reduceMotion.matches);
     const simulate = activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive;
     if (elapsed > 0 && simulate) {
       const activeRound = round;
@@ -373,6 +380,11 @@ export function createRuntime({
 
       const impacts = round.drainTreeImpacts();
       const treeImpact = impacts.at(-1);
+      const reindeerImpact = round.takeReindeerImpact();
+      if (reindeerImpact) {
+        crossing.hit();
+        impacts.push(reindeerImpact);
+      }
       const sideTreeImpacts = [];
       if (treeImpact) reactionTime = reactionDuration;
       let groundImpactSpeed = 0;
@@ -412,6 +424,7 @@ export function createRuntime({
 
         if (model !== projectile) continue;
         if (shot.santaImpact) result = 'santa-hit';
+        else if (shot.reindeerHit) result = 'reindeer-hit';
         else if (shot.impact?.target === 'side-tree') result = 'side-hit';
         else if (shot.impact || shot.ricocheted) result = 'hit';
         else if (shot.grounded || expired) result = shot.hitPresent ? 'present-hit' : 'missed';
@@ -527,6 +540,7 @@ export function createRuntime({
       aim.dispose();
       aimSight.dispose();
       sound.dispose();
+      crossing.clear();
       scoreFlights?.dispose();
       impactHandlers.clear();
       landedShots.clear();
