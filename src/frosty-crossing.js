@@ -324,7 +324,7 @@ export function createFrostyCrossing({ round, models, camera, playCue, random = 
       if (!stranded.length) return null;
       return {
         direction,
-        arrival: rescue ? rescueDelay : Math.max(0, Math.ceil(arrival)),
+        arrival: rescue ? rescueDelay : Math.max(0, arrival),
         stranded: stranded.map(({ model, frozen, position, physics }) => [
           physics.index === 0 ? 0 : 1, frozen ? 1 : 0, packVector(position), model.root.rotation.y,
           packPose(model.hat.position, model.hat.quaternion),

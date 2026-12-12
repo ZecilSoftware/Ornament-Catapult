@@ -2050,6 +2050,31 @@ test('a mouse-fired ornament bursts a gift and a later shot knocks its landed to
   }, [renderProbe]);
 });
 
+test('leaving a new file before any shot preserves the loaded ornament', async () => {
+  await withBrowserPage(async (page, url) => {
+    const loadedOrnament = async () => {
+      await page.evaluate(() => import('/ornament-render-probe.js'));
+      const name = await page.waitForFunction(() => window.ornamentFrame?.models[0]?.name);
+      return name.jsonValue();
+    };
+
+    await page.goto(url);
+    await page.evaluate(() => { Math.random = () => 0; });
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await createTestFile(page);
+    assert.equal(await loadedOrnament(), 'Round bauble');
+    await page.getByRole('button', { name: 'Game menu' }).click();
+    await page.getByRole('button', { name: 'Files', exact: true }).click();
+
+    await page.reload();
+    await page.evaluate(() => { Math.random = () => 0.99; });
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    assert.equal(await loadedOrnament(), 'Round bauble');
+    assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
+  }, [renderProbe]);
+});
+
 test('reopening a file restores the damaged clearing and spends the first-tree award only once', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {

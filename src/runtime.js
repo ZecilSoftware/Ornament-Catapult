@@ -421,6 +421,7 @@ export function createRuntime({
     setCheckpointScore(startingScore);
     loadNext('ready', saved?.loaded);
     lastSavedTick = round.tick;
+    roundNeedsSaving = !saved;
   }
 
   function launch({ velocity, position = launchOrigin }, multiplier) {
@@ -657,7 +658,6 @@ export function createRuntime({
     reset() {
       if (disposed) return;
       resetRound(0);
-      roundNeedsSaving = true;
       saveCheckpoint();
     },
     dispose() {

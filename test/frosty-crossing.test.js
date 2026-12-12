@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Vector3 } from 'three';
 import { createFrostyCrossing } from '../src/frosty-crossing.js';
 import { createRoundPhysics } from '../src/physics.js';
+import { validateRoundCheckpoint } from '../src/round-checkpoint.js';
 import { createScene } from '../src/scene.js';
 
 const step = 1 / 60;
@@ -44,7 +45,7 @@ function setup(t, aspect, direction, reducedMotion = false) {
   crossing.update(13 - step / 2, reducedMotion);
   assert.equal(model.root.visible, false);
   advance(1);
-  return { crossing, model, models, frostyPhysics, cues, awards, advance, projectedX, resize };
+  return { crossing, model, models, round, frostyPhysics, cues, awards, advance, projectedX, resize };
 }
 
 test('Frosty stops on either side, dances once, and leaves with his hat', async (t) => {
@@ -102,17 +103,29 @@ test('body, hat, and freeze hits at the finish all prevent the victory dance', a
   }
 });
 
-test('a restored frozen snowman stays hittable and owes one thaw deduction', (t) => {
+test('a checkpoint during active rescue restores the frozen snowman and deducts one thaw award', (t) => {
   const impact = { targetIndex: 0, hatHit: false, freeze: true, velocity: new Vector3(1, 0, 0) };
   const first = setup(t, 16 / 9, 1);
   first.advance(140);
   assert.equal(first.crossing.hit(impact), 50_000);
-  first.advance(60);
-  const saved = first.crossing.captureCheckpoint();
+  first.advance(275);
+  assert.equal(first.models.get(1).root.visible, true);
+  const checkpoint = JSON.parse(JSON.stringify({
+    version: 1,
+    physics: first.round.captureCheckpoint(),
+    shots: [], toys: [], pendingToys: [], bells: [],
+    santa: { disturbed: [], cooldown: 0, visits: 0 },
+    frosty: first.crossing.captureCheckpoint(),
+    loaded: ['standard', 0],
+    pairs: [], combos: [], reaction: 0,
+  }));
+  assert.equal(checkpoint.frosty.arrival, 4.5);
+  const saved = validateRoundCheckpoint(checkpoint);
+  assert.ok(saved, 'A round saved after the helper starts must pass validation');
 
   const restored = setup(t, 390 / 844, -1);
   restored.crossing.clear();
-  restored.crossing.restoreCheckpoint(saved);
+  restored.crossing.restoreCheckpoint(saved.frosty);
   assert.ok(restored.frostyPhysics.body.world);
   assert.equal(restored.frostyPhysics.wornHat.world, null);
   assert.ok(restored.frostyPhysics.looseHat.world);

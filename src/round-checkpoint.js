@@ -48,7 +48,8 @@ function physics(value) {
 }
 
 function frosty(value) {
-  return value && [-1, 1].includes(value.direction) && integer(value.arrival, 0, 5) &&
+  return value && [-1, 1].includes(value.direction) &&
+    Number.isFinite(value.arrival) && value.arrival >= 0 && value.arrival <= 5 &&
     every(value.stranded, (entry) => tuple(entry, 5) && integer(entry[0], 0, 1) &&
       integer(entry[1], 0, 1) && vector(entry[2], 3) && finite(entry[3]) && pose(entry[4])) &&
     value.stranded.filter(([helper]) => !helper).length <= 1;
