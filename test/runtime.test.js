@@ -3970,6 +3970,24 @@ test('pointer shots can freeze a hatless snowman and strand rescuers during appr
   }, [renderProbe]);
 });
 
+async function assertResultActionsAtEdges(page) {
+  const { leftInset, rightInset, gap, rowOffset } = await page.locator('.result-actions').evaluate((footer) => {
+    const bounds = footer.getBoundingClientRect();
+    const retry = footer.querySelector('#attempt-retry').getBoundingClientRect();
+    const primary = footer.querySelector('#attempt-map').getBoundingClientRect();
+    const style = getComputedStyle(footer);
+    return {
+      leftInset: retry.left - bounds.left - parseFloat(style.paddingLeft),
+      rightInset: bounds.right - primary.right - parseFloat(style.paddingRight),
+      gap: primary.left - retry.right,
+      rowOffset: retry.top - primary.top,
+    };
+  });
+  assert.ok(Math.abs(leftInset) < 1, 'Retry hugs the left edge');
+  assert.ok(Math.abs(rightInset) < 1, 'The primary action hugs the right edge');
+  assert.ok(gap >= 8 && Math.abs(rowOffset) < 1, 'The buttons share one row with a gap');
+}
+
 test('the atlas uncovers locations, saves campaign clears by slot, and retains Free Play', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -3987,6 +4005,22 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     const pins = page.getByRole('group', { name: 'Discovered locations' }).getByRole('button');
     const result = page.getByRole('dialog');
     const playLevel = button('Play level');
+    const medalRows = page.getByRole('list', { name: 'Medal times' }).getByRole('listitem');
+    const assertBriefingMedals = async (earnedTiers) => {
+      assert.equal(await medalRows.count(), 3);
+      for (const [index, name] of ['Bronze', 'Silver', 'Gold'].entries()) {
+        const row = medalRows.nth(index);
+        const icon = row.locator('.briefing-medal-icon');
+        const earned = index < earnedTiers;
+        assert.equal(await icon.isVisible(), true);
+        assert.equal(await icon.evaluate((element) => getComputedStyle(element).filter),
+          earned ? 'none' : 'grayscale(1)');
+        const accessible = await row.ariaSnapshot();
+        assert.match(accessible, new RegExp(`\\b${name}\\b`));
+        assert.match(accessible, earned ? /\bEarned\b/ : /\bUnearned\b/);
+        assert.doesNotMatch(accessible, /★|✓/);
+      }
+    };
     const createFile = async (slot, name) => {
       await button(`Slot ${slot}, New game`).tap();
       await page.getByLabel('Player name').fill(name);
@@ -4004,6 +4038,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await page.locator('canvas').count(), 0);
     assert.equal(await page.locator('#briefing-title').textContent(), 'First Flurry');
     assert.match(await page.locator('#briefing-medals').textContent(), /Bronze ≤ 20 s.*Silver ≤ 10 s.*Gold ≤ 5 s/);
+    await assertBriefingMedals(0);
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
 
     await playLevel.tap();
@@ -4024,19 +4059,28 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.match(await result.locator('#result-score').textContent(), /Main fir hit.*Total score/);
     assert.match(await result.locator('#result-records').textContent(), /First medal.*Fastest clear.*High score/);
     assert.match(await result.locator('#result-medals li').first().textContent(), /Gold ≤ 5 s.*under.*Earned/);
+    await assertResultActionsAtEdges(page);
+    await page.keyboard.press('Tab');
+    assert.equal(await button('Retry Level').evaluate((retry) => retry === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await button('Continue').evaluate((next) => next === document.activeElement), true);
     await button('Continue').tap();
     assert.equal(await pins.count(), 2);
-    assert.equal(await page.locator('#briefing-medals [data-earned="true"]').count(), 3);
+    await assertBriefingMedals(3);
     assert.match(await page.locator('#briefing-record').textContent(), /Best score [\d,]+/);
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('#briefing-title').textContent(), 'Tinsel Drop');
+    await assertBriefingMedals(0);
 
     await playLevel.tap();
+    // Advance eight simulated seconds so Tinsel Drop can still earn Silver.
+    await page.evaluate(() => window.advanceFrames(96, 100));
     await field.press('Enter');
     await page.evaluate(() => window.advanceFrames(25));
-    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Silver medal');
     await button('Continue').tap();
     assert.equal(await pins.count(), 3);
+    await assertBriefingMedals(2);
     await pins.last().tap();
     assert.equal(await page.locator('#briefing-title').textContent(), 'Rip the Ribbon');
 
@@ -4185,6 +4229,16 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     assert.equal(await page.locator('#attempt-clock').textContent(), '0:20');
     assert.equal(await page.locator('#attempt-goals li').textContent(), 'Hit the main fir once, anywhere.');
 
+    const goals = page.locator('.attempt-goals');
+    const assertMenuClearsGoals = async (size) => {
+      await button('Game menu').tap();
+      const openMenu = await page.locator('#game-menu-panel').boundingBox();
+      assert.ok(openMenu.y + openMenu.height < (await goals.boundingBox()).y, `Menu clears Goals at ${size}`);
+      await button('Game menu').tap();
+    };
+    await page.setViewportSize({ width: 390, height: 410 });
+    await assertMenuClearsGoals('390 × 410');
+
     await page.setViewportSize({ width: 280, height: 200 });
     await page.waitForFunction(() => {
       const grab = document.querySelector('.ornament-grab-target').getBoundingClientRect();
@@ -4192,6 +4246,14 @@ test('the campaign keeps playing after the medal window and offers a clean retry
       const timer = document.querySelector('.attempt-timer').getBoundingClientRect();
       return goals.right < grab.left && grab.right < timer.left;
     }, undefined, { polling: 20 });
+    await assertMenuClearsGoals('280 × 200');
+
+    await field.press('ArrowLeft');
+    const draw = await page.locator('.draw-readout').boundingBox();
+    const compactScore = await page.locator('#chaos-score-value').boundingBox();
+    assert.ok(draw.y + draw.height < (await goals.boundingBox()).y);
+    assert.ok(draw.x + draw.width < compactScore.x);
+    await field.press('Escape');
     await page.setViewportSize({ width: 320, height: 640 });
 
     await page.locator('#effects').evaluate((button) => {
@@ -4219,7 +4281,9 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
 
     await page.evaluate(() => window.advanceFrames(250));
+    await page.setViewportSize({ width: 280, height: 200 });
     await finishLate();
+    await assertResultActionsAtEdges(page);
     await button('Back to Map').tap();
     assert.equal(await page.locator('#atlas-locations button').count(), 1);
     assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
