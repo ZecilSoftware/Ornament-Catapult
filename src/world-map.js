@@ -32,11 +32,16 @@ export function bindWorldMap({ onPlay, onFreePlay, onFiles, signal }) {
     document.querySelector('#briefing-record').textContent = record
       ? `Best score ${numbers.format(record.score)} · ${(record.ticks / ticksPerSecond).toFixed(2)} s fastest`
       : 'Best score —';
+    const bestMedalIndex = medals.indexOf(record?.medal);
     document.querySelector('#briefing-medals').replaceChildren(...medals.map((medal, index) => {
       const item = document.createElement('li');
-      const earned = index <= medals.indexOf(record?.medal);
+      const earned = index <= bestMedalIndex;
       item.dataset.medal = medal;
       item.dataset.earned = earned;
+      const icon = document.createElement('span');
+      icon.className = 'briefing-medal-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      item.append(icon);
       if (earned) {
         const check = document.createElement('span');
         check.setAttribute('aria-hidden', 'true');
