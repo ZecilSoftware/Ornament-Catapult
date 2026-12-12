@@ -785,11 +785,10 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const score = () => scoreValue.textContent;
       const fliers = () => [...document.querySelectorAll('.score-flights > span')];
       const points = (label) => Number(label.textContent.split('+').at(-1).replaceAll(',', ''));
-      const distanceToScore = (label) => {
+      const distanceToScoreEdge = (label) => {
         const from = label.getBoundingClientRect();
         const to = scoreValue.getBoundingClientRect();
-        return Math.hypot(from.x + from.width / 2 - to.x - to.width / 2,
-          from.y + from.height / 2 - to.y - to.height / 2);
+        return Math.hypot(from.x + from.width / 2 - to.x - to.width / 2, from.top - to.bottom);
       };
       const advance = (frames) => {
         // Batch up to four fixed steps within the runtime's catch-up limit.
@@ -830,7 +829,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const hitScore = score();
       const hitFliers = fliers();
       const launchAward = hitFliers[0];
-      const launchDistance = distanceToScore(launchAward);
+      const launchDistance = distanceToScoreEdge(launchAward);
       for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
       const swaying = window.ornamentFrame;
       const scoreBeforeArrival = score();
@@ -838,6 +837,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const chainAwards = [];
       const comboLabels = [];
       const arrivalMismatches = [];
+      const scoreOverlapFrames = [];
       let firstArrivalScore;
       let lastFlightDistance;
       let afterCollision;
@@ -846,7 +846,13 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         const beforeScore = Number(score());
         window.advanceFrame();
         const after = fliers();
-        if (after.includes(launchAward)) lastFlightDistance = distanceToScore(launchAward);
+        const hud = scoreValue.getBoundingClientRect();
+        if (after.some((label) => {
+          const bounds = label.getBoundingClientRect();
+          return bounds.left < hud.right && bounds.right > hud.left &&
+            bounds.top < hud.bottom && bounds.bottom > hud.top;
+        })) scoreOverlapFrames.push(frame);
+        if (after.includes(launchAward)) lastFlightDistance = distanceToScoreEdge(launchAward);
         const delta = Number(score()) - beforeScore;
         if (delta > 0) firstArrivalScore ??= score();
         const arrived = before.filter((label) => !after.includes(label)).reduce((sum, label) => sum + points(label), 0);
@@ -897,7 +903,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         afterCollision, flightFrames, maxDecorationDrift, canRelaunch, secondHit, secondHitScoreDelta, afterSecondHit, replay,
         flightStatus, flightScore, afterAbortedFlight, hitScore, hitAwards: hitFliers.map(points),
         launchDistance, lastFlightDistance, scoreBeforeArrival, firstArrivalScore, chainAwards, arrivalMismatches,
-        chainScore, afterRepeatContacts, secondHitAward, comboLabels,
+        chainScore, afterRepeatContacts, secondHitAward, comboLabels, scoreOverlapFrames,
         settledScore, restingScore, resetScore, replayScore, finalScore: score(),
         finalStatus: status.textContent, finalPosition: window.ornamentFrame.worldPosition,
         bindings, finalBindings: window.controlBindings, launches: window.ornamentShots };
@@ -943,6 +949,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.deepEqual(result.comboLabels, ['Combo +5,000']);
     assert.ok(result.launchDistance > 100 && result.lastFlightDistance < 25);
     assert.deepEqual(result.arrivalMismatches, []);
+    assert.deepEqual(result.scoreOverlapFrames, []);
     assert.deepEqual([result.hitScore, result.scoreBeforeArrival, result.firstArrivalScore, result.chainScore,
       result.settledScore], ['000000', '000000', '010000', '045000', '045000']);
     assert.equal(result.afterRepeatContacts, result.settledScore);
@@ -976,6 +983,56 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         1 + decorations.length + presents.length);
     }
   }, [renderProbe]);
+});
+
+test('the standard combo survives two 283 ms frame replays with FX on', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 800, height: 450 });
+    await page.addInitScript(() => {
+      let callback;
+      let timestamp = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceSlowFrame = (milliseconds = 283) => callback(timestamp += milliseconds);
+    });
+    await openPlayfield(page, url);
+
+    const result = await page.evaluate(() => {
+      const launch = document.querySelector('#launch');
+      const reset = document.querySelector('#reset');
+      const score = document.querySelector('#chaos-score-value');
+      const effects = document.querySelector('#effects');
+      const fxOn = effects.getAttribute('aria-pressed') === 'true';
+      const rounds = [];
+      const scoreTraces = [];
+      window.advanceSlowFrame();
+      for (let replay = 0; replay < 2; replay += 1) {
+        const initialScore = score.textContent;
+        launch.click();
+        const combos = new Set();
+        const scoreTrace = [];
+        for (let frame = 0; frame < 80; frame += 1) {
+          // The replay keeps a 283 ms median, with a stretch of slower frames during the reaction.
+          window.advanceSlowFrame(replay && frame >= 4 && frame < 14 ? 383 : 283);
+          document.querySelectorAll('.combo-award').forEach((label) => combos.add(label));
+          scoreTrace.push(score.textContent);
+        }
+        scoreTraces.push(scoreTrace);
+        rounds.push({
+          initialScore,
+          settledScore: score.textContent,
+          combos: [...combos].map((label) => label.textContent),
+          pending: document.querySelectorAll('.score-flights > span').length,
+        });
+        reset.click();
+      }
+      return { fxOn, rounds, scoreTraces };
+    });
+    assert.equal(result.fxOn, true);
+    assert.deepEqual(result.rounds, Array.from({ length: 2 }, () => ({
+      initialScore: '000000', settledScore: '045000', combos: ['Combo +5,000'], pending: 0,
+    })));
+    assert.deepEqual(result.scoreTraces[0], result.scoreTraces[1]);
+  });
 });
 
 test('the FX control adds localized bloom and unsupported HDR uses the direct render path', async () => {

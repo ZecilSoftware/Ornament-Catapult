@@ -3,7 +3,7 @@ import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
 import { launchOrigin, testVelocity, treeZ } from './layout.js';
-import { createRoundPhysics } from './physics.js';
+import { createRoundPhysics, fixedStep } from './physics.js';
 import { createSantaVisit } from './santa-visit.js';
 import { createScene } from './scene.js';
 import { createScoreFlights } from './score-flights.js';
@@ -17,7 +17,7 @@ const ricochetMultiplier = 10;
 const detachedOrnamentPoints = 5_000;
 const secondaryContactPoints = 1_000;
 const comboBonusPoints = 5_000;
-const comboWindowMs = 3_000;
+const comboWindowTicks = 3 / fixedStep;
 const santaHitPoints = 15_000;
 const reactionDuration = 5;
 const arenaHalfWidth = 25;
@@ -240,16 +240,9 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     onScoreChange(score);
   }
 
-  function scoreReaction(firstImpact, treeImpact, secondaryImpacts, santaImpacts, sideTreeImpacts, movedProps, now) {
-    const awards = santaImpacts.map(({ point }) => ({ points: santaHitPoints, point }));
-    const comboImpacts = new Set();
-    if (firstImpact) awards.push({ points: firstTreeHitPoints, point: firstImpact.point });
-    for (const { point, ricochet } of sideTreeImpacts) {
-      const multiplier = ricochet ? ricochetMultiplier : 1;
-      awards.push({ point, points: sideTreeHitPoints * multiplier, multiplier });
-    }
-    const detachments = round.drainDetachments();
-    for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point });
+  function scoreReactionTick(tick, { detachments, secondaryImpacts, movedProps }, awards, comboImpacts) {
+    for (const point of detachments) awards.push({ points: detachedOrnamentPoints, point, tick });
+    let contactPoint;
     for (const impact of secondaryImpacts) {
       if (!impact.playerCaused) continue;
       const { source, sourceIndex, target, targetIndex, point } = impact;
@@ -257,20 +250,24 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
       const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
       if (scoredPairs.has(pair)) continue;
       scoredPairs.add(pair);
-      awards.push({ points: secondaryContactPoints, point });
+      awards.push({ points: secondaryContactPoints, point, tick });
       comboImpacts.add(impact);
+      contactPoint = point;
     }
-    if (bloom && !reduceMotion.matches) impactEffects.addComboAwards(detachments.length + comboImpacts.size);
-    if (detachments.length) comboTimes.detachment = now;
-    if (comboImpacts.size) comboTimes.contact = now;
-    if (movedProps.length) comboTimes.travel = now;
-    if (now - Math.min(comboTimes.detachment, comboTimes.contact, comboTimes.travel) <= comboWindowMs) {
-      const point = movedProps.at(-1) ?? [...comboImpacts].at(-1)?.point ?? detachments.at(-1);
-      awards.push({ points: comboBonusPoints, point, combo: true });
+    if (detachments.length) comboTimes.detachment = tick;
+    if (contactPoint) comboTimes.contact = tick;
+    if (movedProps.length) comboTimes.travel = tick;
+    if (tick - Math.min(comboTimes.detachment, comboTimes.contact, comboTimes.travel) <= comboWindowTicks) {
+      const point = movedProps.at(-1) ?? contactPoint ?? detachments.at(-1);
+      awards.push({ points: comboBonusPoints, point, tick, combo: true });
       comboTimes = { detachment: -Infinity, contact: -Infinity, travel: -Infinity };
     }
-    if (treeImpact && detachments.length) comboImpacts.add(treeImpact);
-    detachedCount += detachments.length;
+  }
+
+  function updateReactionEffects(treeImpact, detachments, comboImpacts) {
+    if (bloom && !reduceMotion.matches) impactEffects.addComboAwards(detachments + comboImpacts.size);
+    if (treeImpact && detachments) comboImpacts.add(treeImpact);
+    detachedCount += detachments;
     if (pendingCelebration) {
       if (reduceMotion.matches || reactionTime < reactionDuration - celebrationWindow) {
         pendingCelebration = undefined;
@@ -279,9 +276,6 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
         pendingCelebration = undefined;
       }
     }
-    if (scoreFlights) scoreFlights.add(awards);
-    else setScore(score + awards.reduce((total, { points }) => total + points, 0));
-    return comboImpacts;
   }
 
   function reset() {
@@ -334,11 +328,28 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     giftEffects.update(elapsed, landToy);
     const visitWasActive = visit.active;
     visit.update(elapsed);
-    if (elapsed > 0 && (activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive)) {
+    const simulate = activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive;
+    if (elapsed > 0 && simulate) {
       const activeRound = round;
       const hadTreeHit = activeRound.hasTreeHit;
-      reactionTime -= elapsed;
-      round.step(elapsed);
+      const previousTick = activeRound.tick;
+      const reactionAwards = [];
+      const comboImpacts = new Set();
+      const secondaryImpacts = [];
+      let frameDetachments = 0;
+      activeRound.step(elapsed, {
+        onReactionTick(tick) {
+          const contacts = activeRound.drainSecondaryImpacts();
+          const detachments = activeRound.drainDetachments();
+          const movedProps = activeRound.drainMovedProps();
+          secondaryImpacts.push(...contacts);
+          if (!activeRound.hasTreeHit) return;
+          frameDetachments += detachments.length;
+          scoreReactionTick(tick, { detachments, secondaryImpacts: contacts, movedProps }, reactionAwards, comboImpacts);
+        },
+      });
+      const simulatedElapsed = (activeRound.tick - previousTick) * fixedStep;
+      reactionTime -= simulatedElapsed;
       syncProps();
       const santaImpacts = round.drainSantaImpacts();
       if (santaImpacts.length > 0) visit.hit();
@@ -397,8 +408,6 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
         model.quaternion.copy(shot.body.quaternion);
       }
 
-      const secondaryImpacts = round.drainSecondaryImpacts();
-      const movedProps = round.drainMovedProps();
       const giftBursts = round.drainGiftBursts();
       visit.recordDisturbance(giftBursts);
       for (const burst of giftBursts) {
@@ -411,20 +420,30 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
         loadNext(result);
         if (result === 'missed' && round === activeRound) setScore(score - missPenaltyPoints);
       }
-      let comboImpacts;
       if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length || sideTreeImpacts.length)) {
         if (bloom && treeImpact && !reduceMotion.matches) {
           pendingCelebration = { point: treeImpact.point, detachedBefore: detachedCount };
         }
-        comboImpacts = scoreReaction(hadTreeHit ? undefined : round.firstTreeImpact,
-          treeImpact, secondaryImpacts, santaImpacts, sideTreeImpacts, movedProps, now);
+        updateReactionEffects(treeImpact, frameDetachments, comboImpacts);
+        const awards = santaImpacts.map(({ point, tick }) => ({ points: santaHitPoints, point, tick }));
+        if (!hadTreeHit && activeRound.hasTreeHit) {
+          const { point, tick } = activeRound.firstTreeImpact;
+          awards.push({ points: firstTreeHitPoints, point, tick });
+        }
+        for (const { point, tick, ricochet } of sideTreeImpacts) {
+          const multiplier = ricochet ? ricochetMultiplier : 1;
+          awards.push({ point, tick, points: sideTreeHitPoints * multiplier, multiplier });
+        }
+        awards.push(...reactionAwards);
+        if (scoreFlights) scoreFlights.add(awards);
+        else setScore(score + awards.reduce((total, { points }) => total + points, 0));
       }
       impacts.push(...sideTreeImpacts, ...santaImpacts, ...secondaryImpacts);
       dispatchImpacts(activeRound, impacts, comboImpacts);
       if (round === activeRound && groundImpactSpeed > 0) {
         sound.impact({ source: 'projectile', target: 'ground', speed: groundImpactSpeed });
       }
-    }
+    } else if (elapsed > 0) round.step(elapsed, { simulate: false });
 
     if (disposed) return;
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
@@ -443,7 +462,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     const renderCamera = impactEffects.getCamera();
     if (bloom) bloom.render(renderCamera, elapsed);
     else renderer.render(scene, renderCamera);
-    if (scoreFlights) setScore(score + scoreFlights.update(elapsed, renderCamera, reduceMotion.matches));
+    if (scoreFlights) setScore(score + scoreFlights.update(round.tick, renderCamera, reduceMotion.matches));
     if (disposed) return;
     frameId = requestAnimationFrame(frame);
   }

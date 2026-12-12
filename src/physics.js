@@ -6,7 +6,7 @@ import {
   sideTreeTrunk, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 
-const fixedStep = 1 / 60;
+export const fixedStep = 1 / 60;
 const maxSubsteps = 5;
 const maxCollisionSubsteps = 8;
 const hangerBreakForce = 8;
@@ -216,6 +216,7 @@ export function createRoundPhysics() {
   let nextToyIndex = gifts.length + extraGifts.length;
 
   let accumulated = 0;
+  let tick = 0;
   let firstTreeImpact;
   const pendingHits = new Map();
   let treeImpacts = [];
@@ -324,6 +325,7 @@ export function createRoundPhysics() {
             point: contactPoint(santa, contact),
             speed,
             branchIndex: null,
+            tick,
           };
           santaImpacts.push(shot.santaImpact);
         }
@@ -587,6 +589,7 @@ export function createRoundPhysics() {
     }
 
     for (const [shot, { body, impact, attachment, support, rebound }] of pendingHits) {
+      impact.tick = tick;
       if (body === tree) {
         // The rigid trunk passes a short, off-center jolt to the lowest tier.
         const offset = new Vec3(impact.point.x, 0.65, impact.point.z - treeZ);
@@ -724,10 +727,15 @@ export function createRoundPhysics() {
     removeShot(shot) {
       world.removeBody(shot.body);
     },
-    step(elapsed) {
+    get tick() {
+      return tick;
+    },
+    step(elapsed, { simulate = true, onReactionTick } = {}) {
       accumulated += Math.min(elapsed, maxSubsteps * fixedStep);
       while (accumulated + 1e-9 >= fixedStep) {
         accumulated -= fixedStep;
+        tick += 1;
+        if (!simulate) continue;
         let fastestShot = 0;
         for (const body of world.bodies) {
           if (body.collisionFilterGroup === projectileGroup) {
@@ -737,6 +745,7 @@ export function createRoundPhysics() {
         const substeps = collisionSubsteps(fastestShot);
         reportedPairs.clear();
         for (let substep = 0; substep < substeps; substep += 1) simulateStep(fixedStep / substeps);
+        if (secondaryImpacts.length || detachments.length || movedProps.length) onReactionTick?.(tick);
       }
     },
     drainSecondaryImpacts() {

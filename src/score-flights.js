@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import { fixedStep } from './physics.js';
 
 const flightDuration = 0.65;
 const awardSpacing = 0.045;
@@ -29,9 +30,11 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
   viewport.append(layer, announcement);
   const projected = new Vector3();
   let flights = [];
+  let previousTick = 0;
 
   function clear() {
     flights = [];
+    previousTick = 0;
     layer.replaceChildren();
     announcement.replaceChildren();
   }
@@ -39,7 +42,11 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
   return {
     add(awards) {
       const announcements = [];
-      awards.forEach(({ points, point, multiplier = 1, combo = false }, index) => {
+      let awardTick;
+      let index = 0;
+      for (const { points, point, tick, multiplier = 1, combo = false } of awards.sort((a, b) => a.tick - b.tick)) {
+        index = tick === awardTick ? index + 1 : 0;
+        awardTick = tick;
         const label = document.createElement('span');
         label.textContent = `+${formatPoints.format(points)}`;
         if (combo) {
@@ -56,33 +63,38 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
           label,
           points,
           point,
-          age: -1,
-          duration: (combo || multiplier > 1 ? 1.25 : flightDuration) + awardSpacing * Math.min(index, 6),
+          tick,
+          durationTicks: Math.ceil(((combo || multiplier > 1 ? 1.25 : flightDuration) +
+            awardSpacing * Math.min(index, 6)) / fixedStep),
           offsetY: 0,
         });
-      });
+      }
       if (announcements.length) announcement.replaceChildren(announcements.join(' '));
     },
-    update(elapsed, camera, reducedMotion) {
+    update(tick, camera, reducedMotion) {
+      const elapsed = (tick - previousTick) * fixedStep;
+      previousTick = tick;
       if (!flights.length) return 0;
       const { left, top, width, height } = layer.getBoundingClientRect();
       const target = scoreTarget.getBoundingClientRect();
       const targetX = target.left - left + target.width / 2;
-      const targetY = target.top - top + target.height / 2;
       const notice = scoreNotice && !scoreNotice.hidden ? scoreNotice.getBoundingClientRect() : null;
+      const hudLeft = Math.min(target.left, notice?.left ?? target.left) - left;
+      const hudRight = Math.max(target.right, notice?.right ?? target.right) - left;
+      const hudBottom = Math.max(target.bottom, notice?.bottom ?? target.bottom) - top;
       const placed = [];
       let arrived = 0;
 
       for (const flight of flights) {
-        flight.age = flight.age < 0 ? 0 : flight.age + elapsed;
         flight.width = flight.label.offsetWidth;
         flight.height = flight.label.offsetHeight;
       }
       // Give the next label to arrive the clearest path to the score.
-      if (!reducedMotion) flights.sort((a, b) => (a.duration - a.age) - (b.duration - b.age));
+      if (!reducedMotion) flights.sort((a, b) => (a.tick + a.durationTicks) - (b.tick + b.durationTicks));
       flights = flights.filter((flight) => {
-        const { label, point, points, duration } = flight;
-        const progress = flight.age / duration;
+        const { label, point, points, durationTicks } = flight;
+        const ageTicks = tick - flight.tick;
+        const progress = ageTicks / durationTicks;
         if (progress >= 1) {
           arrived += points;
           label.remove();
@@ -98,17 +110,17 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
         const startX = MathUtils.clamp((projected.x + 1) * width / 2, insetX, width - insetX);
         const startY = (1 - projected.y) * height / 2;
         const arc = reducedMotion ? 0 : Math.sin(Math.PI * progress);
-        const x = MathUtils.lerp(startX, targetX, travel);
+        const x = MathUtils.clamp(MathUtils.lerp(startX, targetX, travel), insetX, width - insetX);
         const insetY = Math.min(halfHeight + labelGap, height / 2);
         const maxY = height - insetY;
         let minY = insetY;
-        if (notice && x + halfWidth + labelGap > Math.min(notice.left, target.left) - left &&
-            x - halfWidth - labelGap < Math.max(notice.right, target.right) - left) {
-          // Keep even the closest award below the HUD until the miss notice clears.
-          minY = Math.min(maxY, Math.max(notice.bottom, target.bottom) - top + halfHeight + labelGap);
+        const arrivalY = hudBottom + halfHeight + labelGap;
+        if (x + halfWidth + labelGap > hudLeft && x - halfWidth - labelGap < hudRight) {
+          // Leave room for the total and any visible miss notice through arrival.
+          minY = Math.min(maxY, arrivalY);
         }
-        const naturalY = MathUtils.clamp(MathUtils.lerp(startY, targetY, travel) - arc * 26, insetY, height - insetY);
-        const settleTime = Math.min(0.08, duration - flight.age);
+        const naturalY = MathUtils.clamp(MathUtils.lerp(startY, arrivalY, travel) - arc * 26, insetY, maxY);
+        const settleTime = Math.min(0.08, (durationTicks - ageTicks) * fixedStep);
         const offset = reducedMotion ? flight.offsetY : flight.offsetY * Math.max(0, 1 - elapsed / settleTime);
         const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, minY, maxY, placed);
         flight.offsetY = y - naturalY;
