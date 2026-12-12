@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decorations, presents, santaDecorations, santaPath, testVelocity } from '../src/layout.js';
+import { decorations, presents, santaDecorations, santaPath, testVelocity, treeZ } from '../src/layout.js';
 import { createRoundPhysics } from '../src/physics.js';
 import { createSantaVisit } from '../src/santa-visit.js';
 
@@ -230,4 +230,55 @@ test('Santa placement and hanging reactions stay unscored after an earlier playe
   assert.equal(round.santaOrnaments[1].hanger, null);
   assert.ok(round.drainDetachments().length > 0);
   assert.ok(round.drainSecondaryImpacts().some(({ playerCaused }) => playerCaused));
+});
+
+test('Santa cues follow completed actions across a recovery and a repeat visit', () => {
+  const round = createRoundPhysics();
+  const cues = [];
+  const visit = createSantaVisit(round, () => 0, (...cue) => cues.push(cue));
+  round.gifts[0].position.x += 0.6;
+  visit.recordDisturbance([]);
+  visit.update(1);
+  assert.deepEqual(cues, []);
+
+  visit.update(3.5);
+  assert.deepEqual(cues, [['arrival'], ['laugh'], ['present', 3]]);
+  visit.hit();
+  visit.update(1);
+  assert.equal(cues.length, 3);
+  visit.update(8);
+  assert.deepEqual(cues, [
+    ['arrival'], ['laugh'], ['present', 3], ['present', 3], ['toss'], ['hang', 9],
+  ]);
+
+  visit.update(10);
+  round.gifts[1].position.x += 0.6;
+  visit.recordDisturbance([]);
+  visit.update(12);
+  assert.deepEqual(cues.slice(6), [['arrival'], ['present', 3]]);
+});
+
+test('a player trunk or tier hit cannot score a Santa hanger that breaks in the same physics step', () => {
+  const cases = [
+    { position: { x: 0, y: 0.55, z: treeZ + 0.73 }, speed: -14, branchIndex: null },
+    { position: { x: 0, y: 1.9, z: treeZ - 2.25 }, speed: 14, branchIndex: 0 },
+  ];
+  for (const { position, speed, branchIndex } of cases) {
+    const round = createRoundPhysics();
+    round.launch(testVelocity);
+    for (let frame = 0; frame < 720; frame += 1) round.step(1 / 60);
+    assert.ok(round.hasTreeHit);
+    round.drainDetachments();
+
+    round.hangSantaOrnaments([0]);
+    const [ornament] = round.santaOrnaments;
+    ornament.body.position.y += 0.15;
+    // Start at contact range so the shot and hanger break happen in the same solve.
+    const shot = round.launch({ x: 0, y: 0, z: speed }, position);
+    round.step(1 / 60);
+    assert.equal(shot.impact?.target, 'tree');
+    assert.equal(shot.impact.branchIndex, branchIndex);
+    assert.equal(ornament.hanger, null);
+    assert.deepEqual(round.drainDetachments(), []);
+  }
 });

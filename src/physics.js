@@ -10,6 +10,7 @@ const fixedStep = 1 / 60;
 const maxSubsteps = 5;
 const maxCollisionSubsteps = 8;
 const hangerBreakForce = 8;
+const hangerLoadTolerance = 0.005;
 const maxDislodgedSpeed = 6;
 const minimumSecondarySpeed = 0.75;
 const minimumMotionTransfer = 0.05;
@@ -213,6 +214,8 @@ export function createRoundPhysics() {
   let detachments = [];
   const reportedPairs = new Set();
   const motionSource = new WeakMap();
+  const hangerLoadSource = new WeakMap();
+  const strainedHangers = new Map();
   const contactCauses = new Map();
   const motionTransfers = new Map();
   const velocityAtContact = new Vec3();
@@ -425,6 +428,23 @@ export function createRoundPhysics() {
   const branchUp = new Vec3();
   const restoringTorque = new Vec3();
 
+  const tierAnchor = new Vec3();
+  const ornamentAnchor = new Vec3();
+
+  function rememberStrainedHangers() {
+    strainedHangers.clear();
+    for (const { body, hanger } of allOrnaments) {
+      if (!hanger || !body.world || !hangerLoadSource.has(hanger)) continue;
+      const tier = hanger.bodyA;
+      tier.pointToWorldFrame(hanger.pivotA, tierAnchor);
+      body.pointToWorldFrame(hanger.pivotB, ornamentAnchor);
+      // Keep the source of an anchor separation already present before new impulses arrive.
+      if (tierAnchor.distanceSquared(ornamentAnchor) > hangerLoadTolerance ** 2) {
+        strainedHangers.set(hanger, hangerLoadSource.get(hanger));
+      }
+    }
+  }
+
   function simulateStep(dt) {
     for (const branch of branches) {
       branch.quaternion.vmult(up, branchUp);
@@ -436,6 +456,7 @@ export function createRoundPhysics() {
       );
     }
 
+    rememberStrainedHangers();
     contactCauses.clear();
     motionTransfers.clear();
     world.step(dt);
@@ -447,9 +468,6 @@ export function createRoundPhysics() {
     // Apply transfers together so simultaneous contacts read the same pre-step provenance.
     for (const [body, { source }] of motionTransfers) {
       motionSource.set(body, source);
-    }
-    for (const { impact } of pendingHits.values()) {
-      motionSource.set(branches[impact.branchIndex ?? 0], 'player');
     }
     for (const [body, burst] of pendingGiftBursts) {
       world.removeBody(body);
@@ -469,16 +487,22 @@ export function createRoundPhysics() {
     for (const ornament of allOrnaments) {
       const { hanger } = ornament;
       if (!hanger || !ornament.body.world) continue;
+      const { body, branch } = ornament;
+      const directHit = directHits.get(body);
+      const localTransfer = motionTransfers.get(body);
+      const newLoadSource = localTransfer ? localTransfer.source : motionSource.get(branches[branch]);
+      const loadSource = strainedHangers.get(hanger) ?? newLoadSource;
       const tension = Math.hypot(hanger.equationX.multiplier, hanger.equationY.multiplier, hanger.equationZ.multiplier);
-      if (tension < hangerBreakForce && !directHits.has(ornament.body)) continue;
+      if (tension < hangerBreakForce && !directHit) {
+        if (loadSource) hangerLoadSource.set(hanger, loadSource);
+        else hangerLoadSource.delete(hanger);
+        continue;
+      }
       world.removeConstraint(hanger);
       ornament.hanger = null;
-      const { body, branch } = ornament;
-      const fromPlayer = directHits.has(body) || motionSource.get(branches[branch]) === 'player';
-      if (fromPlayer) {
-        motionSource.set(body, 'player');
-        detachments.push(directHits.get(body) ?? body.position.clone());
-      }
+      const breakSource = directHit ? 'player' : loadSource;
+      motionSource.set(body, breakSource);
+      if (breakSource === 'player') detachments.push(directHit ?? body.position.clone());
     }
 
     for (const [shot, { body, impact, attachment }] of pendingHits) {
@@ -486,6 +510,8 @@ export function createRoundPhysics() {
         // The rigid trunk passes a short, off-center jolt to the lowest tier.
         const offset = new Vec3(impact.point.x, 0.65, impact.point.z - treeZ);
         branches[0].applyImpulse(new Vec3(-offset.x, 0, -offset.z).scale(impact.speed * 0.4), offset);
+        // This impulse can load a hanger in the next solve, after this step's breaks.
+        motionSource.set(branches[0], 'player');
       }
       const projectile = shot.body;
       projectile.type = Body.KINEMATIC;
@@ -555,6 +581,7 @@ export function createRoundPhysics() {
         const ornament = santaOrnaments[index];
         const { body, branch } = ornament;
         ornament.hanger ??= makeHanger(body, santaDecorations[index]);
+        hangerLoadSource.set(ornament.hanger, 'santa');
         const { position } = santaDecorations[index];
         const tier = branches[branch];
         motionSource.set(body, 'santa');

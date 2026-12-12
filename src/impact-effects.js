@@ -2,6 +2,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, MathUtils, Points, PointsMaterial,
   Sprite, SpriteMaterial,
 } from 'three';
+import { addParticleSoftening } from './particle-softening.js';
 
 const burstCount = 12;
 const maxSparks = 64;
@@ -42,19 +43,15 @@ export function createImpactEffects(scene, camera, texture) {
     const material = new PointsMaterial({
       map: texture, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: false,
     });
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = `attribute float sparkSizeScale;\n${shader.vertexShader.replace(
-        'gl_PointSize = size;',
-        'gl_PointSize = size * sparkSizeScale;',
-      )}`;
-    };
+    const softening = addParticleSoftening(material, 'sparkSizeScale', 26, 52);
     const points = new Points(geometry, material);
     points.name = isCelebration ? 'celebration-sparks' : 'impact-sparks';
     points.visible = false;
     points.frustumCulled = false;
     scene.add(points);
     return {
-      points, positions, velocities: new Float32Array(maxSparks * 3), age: 0, duration: 0, landing: false, comboBoost: 0,
+      points, softening, positions, velocities: new Float32Array(maxSparks * 3),
+      age: 0, duration: 0, landing: false, comboBoost: 0,
     };
   });
   const pulseMaterial = new SpriteMaterial({
@@ -69,6 +66,7 @@ export function createImpactEffects(scene, camera, texture) {
   let shakeTime = 0;
   let shakeStrength = 0;
   let bloomEnabled = false;
+  let particleSoftening = 0;
   let comboAwards = 0;
   let comboTime = 0;
   let pulseAge = 0;
@@ -93,6 +91,7 @@ export function createImpactEffects(scene, camera, texture) {
     burst.age = 0;
     burst.duration = accent ? 0.42 : MathUtils.lerp(0.24, 0.52, strength);
     burst.landing = landing;
+    burst.softening.value = landing ? 0 : particleSoftening;
     points.position.copy(point);
     points.geometry.setDrawRange(0, count);
     points.material.size = accent ? celebrationSparkSize : MathUtils.lerp(landing ? 1.44 : 1.02, 1.72, strength);
@@ -154,6 +153,12 @@ export function createImpactEffects(scene, camera, texture) {
         const intensity = burst === celebration ? 2.75 : impactBloomIntensity;
         burst.points.material.color.setScalar(enabled ? intensity : 1);
       }
+    },
+    setParticleSoftening(enabled) {
+      const strength = enabled ? 0.24 : 0;
+      if (strength === particleSoftening) return;
+      particleSoftening = strength;
+      for (const burst of bursts) burst.softening.value = burst.landing ? 0 : strength;
     },
     update(elapsed, reducedMotion) {
       shakeTime = reducedMotion ? 0 : Math.max(0, shakeTime - elapsed);

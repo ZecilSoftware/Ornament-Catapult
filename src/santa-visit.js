@@ -2,6 +2,7 @@ import { Quaternion, Vec3 } from 'cannon-es';
 import { groundY, presents, santaDecorations, santaPath, santaPresents, treeLayers, treeZ } from './layout.js';
 
 const arrival = 1.4;
+const laugh = 2.2;
 const tidy = 3.2;
 const deliver = 4.2;
 const toss = 5.1;
@@ -16,7 +17,7 @@ export const santaRecovery = { fall: 0.34, shake: 0.72, stand: 0.62 };
 
 const lerp = (from, to, progress) => from + (to - from) * progress;
 
-export function createSantaVisit(round, random = Math.random) {
+export function createSantaVisit(round, random = Math.random, onCue = () => {}) {
   const disturbed = new Set();
   const carried = [];
   const gifts = [...round.gifts, ...round.extraGifts];
@@ -29,6 +30,7 @@ export function createSantaVisit(round, random = Math.random) {
   let phase = 'waiting';
   let cooldown = 0;
   let recovery = null;
+  let visits = 0;
 
   function disturb(index) {
     if (disturbed.has(index)) return;
@@ -146,6 +148,11 @@ export function createSantaVisit(round, random = Math.random) {
       const previousAge = age;
       age += elapsed;
       if (age < arrival) return;
+      if (previousAge < arrival) {
+        visits += 1;
+        onCue('arrival');
+      }
+      if (previousAge < laugh && age >= laugh && (visits - 1) % 3 === 0) onCue('laugh');
       const { entrance, work, exit } = santaPath;
       if (age < tidy) {
         phase = 'entering';
@@ -160,6 +167,7 @@ export function createSantaVisit(round, random = Math.random) {
         moveGifts(Math.min(1, (age - tidy) / (deliver - tidy)));
         if (age >= deliver) {
           for (const { body } of carried) round.placeGift(body);
+          if (carried.length > 0) onCue('present', carried.length);
           carried.length = 0;
         }
       }
@@ -171,13 +179,18 @@ export function createSantaVisit(round, random = Math.random) {
             round.deliverSantaGift(index);
             disturbed.delete(presents.length + index);
           }
+          if (deliveries.size > 0) onCue('present', deliveries.size);
           deliveries.clear();
         }
       }
-      if (age >= toss && previousAge < toss) startToss();
+      if (age >= toss && previousAge < toss) {
+        startToss();
+        if (baublesInFlight.size > 0) onCue('toss');
+      }
       if (age >= toss && previousAge < hang) {
         if (age >= hang) {
           round.hangSantaOrnaments(baublesInFlight);
+          if (baublesInFlight.size > 0) onCue('hang', baublesInFlight.size);
           baublesInFlight.clear();
         } else {
           throwOrnaments((age - toss) / (hang - toss));

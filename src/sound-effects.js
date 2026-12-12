@@ -8,6 +8,7 @@ export function createSoundEffects() {
   let context;
   let resume;
   let snapBuffer;
+  let hoBuffer;
   let enabled = Boolean(AudioContext);
   let disposed = false;
   let generation = 0;
@@ -24,12 +25,12 @@ export function createSoundEffects() {
     }
   }
 
-  function play(source, duration, volume) {
+  function play(source, duration, volume, delay = 0) {
     const gain = context.createGain();
-    const now = context.currentTime;
-    const end = now + duration;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.004);
+    const start = context.currentTime + delay;
+    const end = start + duration;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.001, end);
     source.connect(gain);
     gain.connect(context.destination);
@@ -45,16 +46,17 @@ export function createSoundEffects() {
     };
     voices.add(stop);
     source.onended = release;
-    source.start(now);
+    source.start(start);
     source.stop(end);
   }
 
-  function tone(type, start, end, duration, volume) {
+  function tone(type, start, end, duration, volume, delay = 0) {
     const oscillator = context.createOscillator();
+    const time = context.currentTime + delay;
     oscillator.type = type;
-    oscillator.frequency.setValueAtTime(start, context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(end, context.currentTime + duration);
-    play(oscillator, duration, volume);
+    oscillator.frequency.setValueAtTime(start, time);
+    oscillator.frequency.exponentialRampToValueAtTime(end, time + duration);
+    play(oscillator, duration, volume, delay);
   }
 
   function playSnap() {
@@ -109,6 +111,71 @@ export function createSoundEffects() {
     }
   }
 
+  function hoSyllable() {
+    const duration = 0.22;
+    const rate = context.sampleRate;
+    const buffer = context.createBuffer(1, Math.ceil(rate * duration), rate);
+    const samples = buffer.getChannelData(0);
+    // Harmonics around 475 Hz and 830 Hz give the low voiced note a rounded vowel.
+    const harmonics = [0.21, 0.12, 0.36, 0.27, 0.08, 0.13, 0.07];
+    let phase = 0;
+    for (let i = 0; i < samples.length; i += 1) {
+      const progress = i / samples.length;
+      const vowel = Math.min(1, progress * 6) * (1 - progress) ** 0.65;
+      phase += 2 * Math.PI * (127 + 24 * Math.sin(progress * Math.PI) - 32 * progress) / rate;
+      let voice = 0;
+      for (const [index, weight] of harmonics.entries()) {
+        voice += Math.sin(phase * (index + 1)) * weight;
+      }
+      // A short breath before the vowel helps each repeat sound like a separate syllable.
+      const breath = (Math.random() * 2 - 1) * 0.12 * Math.max(0, 1 - progress * 6);
+      samples[i] = vowel * voice + breath;
+    }
+    return buffer;
+  }
+
+  function santa(cue, count) {
+    if (!enabled || context?.state !== 'running') return;
+
+    switch (cue) {
+      case 'arrival':
+        for (const [index, pitch] of [1460, 1780, 1570, 1930].entries()) {
+          const delay = index * 0.118;
+          tone('sine', pitch, pitch, 0.19, 0.095, delay);
+          tone('sine', pitch * 1.49, pitch * 1.49, 0.1, 0.045, delay);
+        }
+        break;
+      case 'laugh':
+        hoBuffer ??= hoSyllable();
+        for (const [index, rate] of [1.08, 1, 0.91].entries()) {
+          const source = context.createBufferSource();
+          source.buffer = hoBuffer;
+          source.playbackRate.value = rate;
+          play(source, hoBuffer.duration / rate, 0.37 - index * 0.04, index * 0.2);
+        }
+        break;
+      case 'present':
+        for (let index = 0; index < count; index += 1) {
+          const delay = index * 0.055;
+          tone('triangle', 120 + index * 13, 51, 0.1, 0.13, delay);
+          tone('sine', 440 + index * 43, 170, 0.045, 0.025, delay);
+        }
+        break;
+      case 'toss':
+        tone('triangle', 420, 1400, 0.18, 0.075);
+        break;
+      case 'hang': {
+        const pitches = [1047, 1319, 1568];
+        for (let index = 0; index < Math.min(count, pitches.length); index += 1) {
+          const pitch = pitches[index];
+          tone('sine', pitch, pitch, 0.17, 0.08, index * 0.04);
+          tone('sine', pitch * 2.41, pitch * 2.41, 0.09, 0.026, index * 0.04);
+        }
+        break;
+      }
+    }
+  }
+
   function reset() {
     generation += 1;
     for (const stop of voices) stop();
@@ -126,6 +193,7 @@ export function createSoundEffects() {
     unlock,
     launch,
     impact,
+    santa,
     reset,
     dispose() {
       disposed = true;
@@ -134,6 +202,7 @@ export function createSoundEffects() {
       context = undefined;
       resume = undefined;
       snapBuffer = undefined;
+      hoBuffer = undefined;
     },
   };
 }

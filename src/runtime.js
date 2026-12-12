@@ -17,6 +17,9 @@ const secondaryContactPoints = 1_000;
 const santaHitPoints = 15_000;
 const reactionDuration = 5;
 const celebrationWindow = 0.35;
+const occlusionFrameBudget = 1 / 45;
+const occlusionWarmup = 0.5;
+const occlusionSlowLimit = 1;
 const celebrationDetachments = 3;
 
 export const missPenaltyPoints = 1_000;
@@ -45,6 +48,8 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
   const supportsEnhancedEffects = renderer.extensions.has('EXT_color_buffer_float');
   const aimSight = createAimSight(scene);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const coarsePointer = window.matchMedia('(any-pointer: coarse)');
   const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice);
   const sound = createSoundEffects();
   const impactHandlers = new Set();
@@ -61,6 +66,12 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
   let detachedCount;
   let pendingCelebration;
   let bloom;
+  let ambientOcclusion = false;
+  let occlusionOverBudget = false;
+  let occlusionWarmupRemaining = 0;
+  let slowOcclusionTime = 0;
+  let playfieldWidth;
+  let playfieldHeight;
   let previousFrame;
   let frameId;
   let disposed = false;
@@ -86,8 +97,8 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
   });
 
   function resize() {
-    const width = viewport.clientWidth;
-    const height = viewport.clientHeight;
+    const width = playfieldWidth = viewport.clientWidth;
+    const height = playfieldHeight = viewport.clientHeight;
     if (width === 0 || height === 0) {
       aim.clear();
       return;
@@ -100,19 +111,32 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     aim.resize(width, height);
   }
 
+  function wantsAmbientOcclusion() {
+    return playfieldWidth >= 900 && desktopPointer.matches && !coarsePointer.matches &&
+      !reduceMotion.matches && !occlusionOverBudget;
+  }
+
+  function configureComposer() {
+    bloom?.dispose();
+    ambientOcclusion = wantsAmbientOcclusion();
+    occlusionWarmupRemaining = occlusionWarmup;
+    slowOcclusionTime = 0;
+    bloom = createBloom(renderer, scene, camera, ambientOcclusion);
+    if (playfieldWidth && playfieldHeight) bloom.resize(playfieldWidth, playfieldHeight);
+  }
+
   function setEnhancedEffects(enabled) {
     if (disposed) return false;
     if (enabled && supportsEnhancedEffects) {
       if (bloom) return true;
-      bloom = createBloom(renderer, scene, camera);
+      occlusionOverBudget = false;
+      configureComposer();
       playfield.setComposerLighting(true);
-      if (viewport.clientWidth && viewport.clientHeight) {
-        bloom.resize(viewport.clientWidth, viewport.clientHeight);
-      }
     } else {
       bloom?.dispose();
       bloom = undefined;
       playfield.setComposerLighting(false);
+      playfield.setParticleSoftening(false);
       pendingCelebration = undefined;
     }
     return Boolean(bloom);
@@ -249,7 +273,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     landedToys.clear();
     activeShots.clear();
     round = createRoundPhysics();
-    visit = createSantaVisit(round);
+    visit = createSantaVisit(round, Math.random, sound.santa);
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;
@@ -372,6 +396,16 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
     aim.update();
     aimSight.setReducedMotion(reduceMotion.matches);
+    if (ambientOcclusion && bloom && !document.hidden) {
+      if (occlusionWarmupRemaining > 0) {
+        occlusionWarmupRemaining -= elapsed;
+      } else {
+        slowOcclusionTime = elapsed > occlusionFrameBudget ? slowOcclusionTime + elapsed : 0;
+        occlusionOverBudget = slowOcclusionTime >= occlusionSlowLimit;
+      }
+    }
+    if (bloom && ambientOcclusion !== wantsAmbientOcclusion()) configureComposer();
+    playfield.setParticleSoftening(Boolean(bloom) && !reduceMotion.matches);
     const renderCamera = impactEffects.getCamera();
     if (bloom) bloom.render(renderCamera, elapsed);
     else renderer.render(scene, renderCamera);
