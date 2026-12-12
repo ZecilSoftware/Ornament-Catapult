@@ -50,6 +50,7 @@ function updateGoals(list, level, goals, summary = false) {
 export function createCampaignUI() {
   const hud = document.querySelector('#campaign-hud');
   const goalsList = document.querySelector('#attempt-goals');
+  const goalsScroll = document.querySelector('#attempt-goals-scroll');
   const clock = document.querySelector('#attempt-clock');
   const details = document.querySelector('#attempt-details');
   const overtime = document.querySelector('#attempt-overtime');
@@ -72,6 +73,7 @@ export function createCampaignUI() {
       if (overtime.textContent !== status) overtime.textContent = status;
       if (details.textContent !== attemptStatus) details.textContent = attemptStatus;
       updateGoals(goalsList, level, goals);
+      if (ticks === 0) goalsScroll.scrollTop = 0;
     },
     showResult(level, { ticks, goals, result }, saved, sessionOnly) {
       const { medal, abandoned, failure, score, breakdown } = result;
