@@ -777,7 +777,11 @@ export function createRoundPhysics() {
       if (breakSource?.player) {
         const { reactionId } = breakSource;
         if (reactionId !== undefined && !scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
-        detachments.push({ point: directHit?.point ?? body.position.clone(), reactionId });
+        detachments.push({
+          point: directHit?.point ?? body.position.clone(),
+          reactionId,
+          starting: ornaments.includes(ornament),
+        });
       }
     }
 
