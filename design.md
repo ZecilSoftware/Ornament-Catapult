@@ -192,8 +192,12 @@ Hit the reindeer with a launched ornament during the crossing to hear a cartoon 
 
 ## ZEC-375 Frosty crossings
 
-Frosty walks across the launch lane from either side after a 13–21 second wait. A regular hit earns 10,000 points and makes him dance from side to side. Knocking off his black top hat also earns 10,000 points. He becomes a stationary snowman while the hat tumbles onto the snow.
+Frosty walks across the launch lane from either side after a 13–21 second wait. His top hat sits brim-down against his head, with the crown above it. A regular hit earns 10,000 points and makes him dance from side to side. A hit to the hat also earns 10,000 points. The hat tumbles onto the snow and leaves him standing still.
 
-Choose **Ice** in the Game menu to load a blue bauble that freezes Frosty and knocks his hat off on contact. Freeze earns 50,000 points. A second snowman wearing a teal scarf walks in, picks up the hat, and places it back on Frosty's head. Frosty comes to life and resumes his crossing. If he was frozen, the rescue deducts exactly 50,000 points. The rescue shows a callout for either kind of hat loss.
+About 4.5 seconds after a hat loss, a snowman in a scarf and his own top hat enters at a walk. He fetches the hat and puts it back on the owner's head. Frosty resumes his crossing. A rescued helper heads back out of the clearing.
+
+Rescuers can dance, lose their hats, or freeze under the same rules as Frosty. If the current rescuer loses his hat, he drops any hat he was carrying. Another helper arrives after the same delay and works through the stranded snowmen in the order they lost their hats. The rescued snowmen keep their own hats. Ordinary hat rescues show a callout and leave the hit points in the score.
+
+Choose **Ice** in the Game menu to load a blue bauble that freezes a snowman and knocks off his hat on contact. Each freeze earns 50,000 points. Returning that snowman's hat thaws him and deducts exactly his 50,000-point bonus. Each snowman has his own freeze and rescue award.
 
 Ice uses standard launch physics elsewhere in the clearing. Ice stays selected on reload and Reset. While it is selected, the launcher skips the Super Bauble roll. Turning Ice off loads a standard ornament. Reset clears any rescue in progress, removes its score awards, and starts a fresh crossing timer.

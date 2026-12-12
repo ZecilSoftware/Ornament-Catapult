@@ -25,7 +25,15 @@ export function buildFrosty(scene, sphere) {
     return part;
   }
 
-  function snowman(name, helper) {
+  const { halfWidth, halfHeight, y: hatHeight } = frostyShape.hat;
+  const brim = new CylinderGeometry(halfWidth, halfWidth, 0.075, 24);
+  const crown = new CylinderGeometry(0.225, 0.278, 0.37, 24);
+  const band = new CylinderGeometry(0.267, 0.281, 0.09, 24);
+  const models = [];
+
+  function makeSnowman(index) {
+    const helper = index > 0;
+    const name = index === 0 ? 'frosty' : index === 1 ? 'frosty-rescuer' : `frosty-rescuer-${index}`;
     const root = new Group();
     const body = new Group();
     const balls = frostyShape.body.map(({ y, radius }) => ball(body, snow, radius, 0, y, 0));
@@ -46,14 +54,33 @@ export function buildFrosty(scene, sphere) {
       arm.rotation.z = -side * 1.05;
       return arm;
     });
+    const cloth = helper && index % 2 === 1 ? scarf : ribbon;
     if (helper) {
-      mesh(body, new CylinderGeometry(0.33, 0.38, 0.13, 20), scarf, 0, 1.53, 0);
-      const tail = mesh(body, new CylinderGeometry(0.055, 0.09, 0.38, 10), scarf, 0.15, 1.36, 0.33);
+      mesh(body, new CylinderGeometry(0.33, 0.38, 0.13, 20), cloth, 0, 1.53, 0);
+      const tail = mesh(body, new CylinderGeometry(0.055, 0.09, 0.38, 10), cloth, 0.15, 1.36, 0.33);
       tail.rotation.z = 0.23;
     }
 
+    const mount = new Group();
+    mount.position.y = hatHeight;
+    body.add(mount);
+
+    // The broad brim seats against the snow, with the ribbon at the base of the crown.
+    const hat = new Group();
+    hat.name = `${name}-top-hat`;
+    hat.visible = false;
+    mesh(hat, brim, coal, 0, -halfHeight + 0.0375, 0).name = 'hat-brim';
+    mesh(hat, crown, coal, 0, 0.025, 0).name = 'hat-crown';
+    mesh(hat, band, cloth, 0, -0.107, 0).name = 'hat-band';
+    scene.add(hat);
+
     return {
       root,
+      hat,
+      readHatMount(position, orientation) {
+        mount.getWorldPosition(position);
+        mount.getWorldQuaternion(orientation);
+      },
       setFrozen(frozen) {
         for (const part of balls) part.material = frozen ? ice : snow;
       },
@@ -68,15 +95,9 @@ export function buildFrosty(scene, sphere) {
     };
   }
 
-  const frosty = snowman('frosty', false);
-  const helper = snowman('frosty-rescuer', true);
-  const hat = new Group();
-  const { halfWidth, halfHeight } = frostyShape.hat;
-  hat.name = 'frosty-top-hat';
-  hat.visible = false;
-  mesh(hat, new CylinderGeometry(halfWidth, halfWidth, 0.075, 24), coal, 0, -halfHeight + 0.04, 0);
-  mesh(hat, new CylinderGeometry(0.285, 0.26, 0.37, 24), coal, 0, 0.05, 0);
-  mesh(hat, new CylinderGeometry(0.268, 0.265, 0.09, 24), ribbon, 0, -0.069, 0);
-  scene.add(hat);
-  return { frosty, helper, hat };
+  return {
+    get(index) {
+      return models[index] ??= makeSnowman(index);
+    },
+  };
 }
