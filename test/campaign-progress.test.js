@@ -6,29 +6,59 @@ import { createAttempt, discoveredLevels, medalFor, recordResult, ticksPerSecond
 test('campaign data has 30 distinct locations and strictly increasing medal limits', () => {
   assert.deepEqual(campaignLevels.map(({ id }) => id), Array.from({ length: 30 }, (_, index) => index + 1));
   assert.equal(new Set(campaignLevels.map(({ goals }) => goals.join(' '))).size, 30);
-  for (const { x, y, goals, limits } of campaignLevels) {
+  for (const { x, y, goals, limits, objectives } of campaignLevels) {
     assert.ok(x > 0 && x < 100 && y > 0 && y < 100);
     assert.ok(goals.every(Boolean));
+    if (objectives) assert.equal(objectives.length, goals.length);
     assert.ok(0 < limits.gold && limits.gold < limits.silver && limits.silver < limits.bronze);
   }
 });
 
-test('medal limits include the finish tick, and a clear on the deadline beats expiry', () => {
+test('a clear on the Bronze tick earns a medal and later completions still finish', () => {
   const [level] = campaignLevels;
-  for (const [medal, seconds] of Object.entries(level.limits)) {
-    assert.equal(medalFor(level, seconds * ticksPerSecond), medal);
+  for (const [medal, time] of Object.entries(level.limits)) {
+    assert.equal(medalFor(level, time * ticksPerSecond), medal);
   }
-  const attempt = createAttempt(level);
-  const expired = createAttempt(level);
+  const onTime = createAttempt(level);
+  const late = createAttempt(level);
   const deadline = level.limits.bronze * ticksPerSecond;
   for (let tick = 1; tick < deadline; tick += 1) {
-    assert.equal(attempt.advance({}, 0).result, undefined);
-    expired.advance({}, 0);
+    assert.equal(onTime.advance({}, 0).result, undefined);
+    assert.equal(late.advance({}, 0).result, undefined);
   }
-  assert.deepEqual(attempt.advance({ treeHit: 1 }, 10_000).result,
-    { medal: 'bronze', ticks: deadline, score: 10_000 });
-  assert.equal(attempt.advance({ treeHit: 1 }, 20_000), undefined);
-  assert.deepEqual(expired.advance({}, 0).result, { medal: undefined, ticks: deadline, score: 0 });
+  onTime.addPoints('mainTree', 10_000);
+  assert.deepEqual(onTime.advance({ treeHit: 1 }, 10_000).result, {
+    medal: 'bronze', ticks: deadline, score: 10_000, abandoned: false, breakdown: { mainTree: 10_000 },
+  });
+  assert.equal(onTime.advance({ treeHit: 1 }, 20_000), undefined);
+  assert.equal(late.advance({}, 0).result, undefined);
+  assert.equal(late.advance({}, 0).result, undefined);
+  late.addPoints('misses', -1_000);
+  late.addPoints('mainTree', 10_000);
+  const finished = late.advance({ treeHit: 1 }, 9_000);
+  assert.deepEqual(finished.result, {
+    medal: undefined, ticks: deadline + 2, score: 9_000, abandoned: false,
+    breakdown: { misses: -1_000, mainTree: 10_000 },
+  });
+  assert.deepEqual(finished.goals, [{ count: 1, target: 1 }]);
+  assert.equal(recordResult(undefined, level.id, finished.result), undefined);
+});
+
+test('each goal tracks its own progress, and abandoning keeps a snapshot without recording a medal', () => {
+  const [level] = campaignLevels;
+  const attempt = createAttempt({
+    ...level,
+    objectives: [{ event: 'treeHit', target: 1 }, { event: 'startingBauble', target: 3 }],
+  });
+  const partial = attempt.advance({ treeHit: 1, startingBauble: 2 }, 10_000);
+  assert.deepEqual(partial.goals, [{ count: 1, target: 1 }, { count: 2, target: 3 }]);
+  assert.equal(partial.result, undefined);
+  const abandoned = attempt.abandon(10_000);
+  assert.deepEqual(abandoned.goals, partial.goals);
+  assert.equal(abandoned.result.abandoned, true);
+  assert.equal(abandoned.result.medal, undefined);
+  assert.equal(recordResult(undefined, level.id, abandoned.result), undefined);
+  assert.equal(attempt.advance({ startingBauble: 1 }, 15_000), undefined);
 });
 
 test('a successful replay merges independent records and reveals one new location', () => {
@@ -38,4 +68,5 @@ test('a successful replay merges independent records and reveals one new locatio
   const replay = recordResult(first, 1, { ticks: 200, score: 10_000 });
   assert.deepEqual(replay[1], { medal: 'gold', ticks: 200, score: 21_000 });
   assert.deepEqual(discoveredLevels(replay).map(({ id }) => id), [1, 2]);
+  assert.equal(recordResult(replay, 1, { ticks: 601, score: 20_000 }), replay);
 });

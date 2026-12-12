@@ -137,7 +137,9 @@ export function createSaveFiles(document) {
       const file = read(index);
       if (file?.id !== id) return;
       const campaign = recordResult(file.campaign, levelId, result);
-      if (campaign !== file.campaign) write(index, { ...file, campaign });
+      if (campaign === file.campaign) return;
+      write(index, { ...file, campaign });
+      return { previous: file.campaign?.[levelId], record: campaign[levelId] };
     },
     erase(index, id) {
       if (read(index)?.id === id) write(index, null);
