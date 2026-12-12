@@ -2,6 +2,8 @@
 
 ZEC-342 verified the single-scene demo on `main` at `788b340` with Node 26.13.0, npm 11.20.0, and Playwright 1.65.2 on Linux x86-64.
 
+The results below describe that revision. The current Game menu offers **Exit to main menu** to save the round and return to the file selector. For the preset replay on current builds, run `node --test --test-name-pattern="the preset scores its chain reaction" test/runtime.test.js`.
+
 ## Run locally
 
 ```sh
