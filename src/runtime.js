@@ -330,7 +330,7 @@ export function createRuntime({
     round = createRoundPhysics();
     visit = createSantaVisit(round, Math.random, sound.santa);
     crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
-    frostyCrossing = createFrostyCrossing({ round, models: frosty, camera });
+    frostyCrossing = createFrostyCrossing({ round, models: frosty, camera, playCue: sound.frosty });
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;

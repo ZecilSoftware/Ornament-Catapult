@@ -294,6 +294,18 @@ export function createSoundEffects({ music = false } = {}) {
     }
   }
 
+  function frosty() {
+    if (!enabled || context?.state !== 'running') return;
+
+    const melody = [784, 988, 1175, 1319, 1175, 988, 880, 1047];
+    melody.forEach((pitch, index) => {
+      const delay = index * 0.26;
+      const duration = index === melody.length - 1 ? 0.52 : 0.32;
+      tone('sine', pitch, pitch, duration, 0.13, delay);
+      tone('sine', pitch * 2.41, pitch * 2.41, 0.14, 0.04, delay);
+    });
+  }
+
   function reset() {
     generation += 1;
     for (const stop of voices) stop();
@@ -332,6 +344,7 @@ export function createSoundEffects({ music = false } = {}) {
     impact,
     santa,
     reindeer,
+    frosty,
     reset,
     dispose() {
       disposed = true;

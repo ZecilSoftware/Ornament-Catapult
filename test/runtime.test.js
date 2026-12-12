@@ -3187,6 +3187,68 @@ test('a real mouse drag sticks to the visible left, right, and far grove trees',
   }, [renderProbe]);
 });
 
+test('Frosty plays one short victory melody with Music off and Reset cuts it', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      const AudioContext = window.AudioContext;
+      const OscillatorNode = window.OscillatorNode;
+      window.frostyNotes = [];
+      window.frostyCuts = 0;
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.frostyAudio = this;
+        }
+        createOscillator() {
+          const node = super.createOscillator();
+          node.start = (time) => {
+            if (node.type === 'sine') window.frostyNotes.push({ start: time });
+            OscillatorNode.prototype.start.call(node, time);
+          };
+          node.stop = (...args) => {
+            if (node.type === 'sine') {
+              if (args.length) window.frostyNotes.at(-1).end = args[0];
+              else window.frostyCuts += 1;
+            }
+            OscillatorNode.prototype.stop.apply(node, args);
+          };
+          return node;
+        }
+      };
+      Math.random = () => 0;
+      let callback;
+      let now = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(now += 75);
+    });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Music', exact: true }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(() => window.frostyAudio?.state === 'running', undefined, { polling: 10 });
+    const result = await page.evaluate(async () => {
+      const fx = document.querySelector('#effects');
+      if (fx.getAttribute('aria-pressed') === 'true') fx.click();
+      const { Scene } = await import('/ornament-render-probe.js');
+      Scene.prototype.onBeforeRender = function (renderer, scene, camera) {
+        camera.layers.disableAll();
+      };
+      for (let frame = 0; frame < 300 && !window.frostyNotes.length; frame += 1) window.advanceFrame();
+      const notes = window.frostyNotes.slice();
+      document.querySelector('#reset').click();
+      const cuts = window.frostyCuts;
+      document.querySelector('#sound').click();
+      for (let frame = 0; frame < 300; frame += 1) window.advanceFrame();
+      return { notes, cuts, afterMute: window.frostyNotes.length };
+    });
+    assert.equal(result.notes.length, 16);
+    const duration = Math.max(...result.notes.map(({ end }) => end)) - result.notes[0].start;
+    assert.ok(duration >= 2.3 && duration <= 2.5);
+    assert.ok(result.cuts > 0);
+    assert.equal(result.afterMute, result.notes.length);
+    assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
+  }, [renderProbe]);
+});
+
 test('Frosty escapes 50% faster and reacts to fired ammo through repeat rescues', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
