@@ -1,11 +1,34 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Body, Quaternion, Vec3 } from 'cannon-es';
-import { createRoundPhysics } from '../src/physics.js';
+import { createRoundPhysics, fixedStep } from '../src/physics.js';
 import {
-  decorations, groundY, launchOrigin, presents, projectileRadius, sideTrees, testVelocity,
+  decorations, frostyShape, groundY, launchOrigin, presents, projectileRadius, sideTrees, testVelocity,
   treeLayers, treeScale, treeStar, treeZ, trunk,
 } from '../src/layout.js';
+
+test('a qualifying hat contact wins when the same shot also hits Frosty’s head that tick', () => {
+  const round = createRoundPhysics();
+  const hatHeight = frostyShape.hat.y;
+  round.moveFrosty({ x: 0, y: groundY, z: 0 }, { x: 0, y: groundY + hatHeight, z: 0 });
+  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 2.2, z: 2.8 });
+  const contacts = [];
+  shot.body.addEventListener('collide', ({ body, contact }) => {
+    if (contact.getImpactVelocityAlongNormal() >= 0.75) {
+      contacts.push({ tick: round.tick, hat: body.position.y === groundY + hatHeight });
+    }
+  });
+
+  round.step(5 * fixedStep);
+
+  const impact = round.takeFrostyImpact();
+  assert.deepEqual(contacts, [{ tick: 3, hat: false }, { tick: 3, hat: true }]);
+  assert.equal(impact.tick, 3);
+  assert.equal(impact.hatHit, true);
+  assert.equal(impact.freeze, false);
+  assert.equal(shot.frostyImpact, impact);
+  assert.equal(round.takeFrostyImpact(), undefined);
+});
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {
   const round = createRoundPhysics();

@@ -239,18 +239,26 @@ export function createLauncherOrnaments() {
   const goldShell = ball(1, 0xffbc35);
   goldShell.material.metalness = 0.45;
   const goldRim = piece(new THREE.TorusGeometry(0.98, 0.065, 8, 28), 0xffe399);
-  const heavyGold = ornament('Heavy gold bauble', 1, goldShell, goldRim);
+  const heavyGold = ornament('Super Bauble', 1, goldShell, goldRim);
+
+  const iceShell = ball(1, 0x79d8ff);
+  iceShell.material.roughness = 0.2;
+  const iceShot = ornament('Ice bauble', 1, iceShell,
+    piece(new THREE.TorusGeometry(0.965, 0.09, 8, 28), 0xe6fcff),
+    piece(new THREE.TorusGeometry(0.965, 0.09, 8, 28), 0xb8f0ff));
+  iceShot.model.children.at(-1).rotation.x = Math.PI / 2;
 
   const templates = new THREE.Group();
   templates.visible = false;
   const cap = piece(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 10), 0xffcf68);
   cap.name = 'ornament-cap';
-  templates.add(...variants.map(({ model }) => model), heavyGold.model, cap);
+  templates.add(...variants.map(({ model }) => model), heavyGold.model, iceShot.model, cap);
 
   return {
     templates,
-    loadOrnament(heavyShot = false) {
-      const { model, capAnchor } = heavyShot ? heavyGold : variants[Math.floor(Math.random() * variants.length)];
+    loadOrnament(heavyShot = false, freezeShot = false) {
+      const selected = freezeShot ? iceShot : heavyShot ? heavyGold : variants[Math.floor(Math.random() * variants.length)];
+      const { model, capAnchor } = selected;
       const ornament = new THREE.Group();
       ornament.name = 'launcher-projectile';
       const ornamentCap = cap.clone();
