@@ -23,6 +23,58 @@ async function withBrowserPage(run, plugins = []) {
   }
 }
 
+async function openPlayfield(page, url, options) {
+  await page.goto(url, options);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+}
+
+test('the animated title opens a fresh playfield with the keyboard', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.goto(url);
+    const title = page.getByRole('heading', { name: 'Ornament Catapult' });
+    const play = page.getByRole('button', { name: 'Play', exact: true });
+    const playfield = page.getByRole('region', { name: 'Playfield' });
+    const snowAnimation = () => page.locator('.title-snow').evaluate((element) =>
+      getComputedStyle(element, '::before').animationName);
+
+    assert.equal(await title.isVisible(), true);
+    assert.equal(await playfield.count(), 0);
+    assert.equal(await page.locator('canvas').count(), 0);
+    assert.equal(await snowAnimation(), 'title-snow-drift');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await snowAnimation(), 'none');
+
+    await page.keyboard.press('Tab');
+    assert.equal(await play.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    assert.equal(await title.count(), 0);
+    assert.equal(await playfield.evaluate((region) => region === document.activeElement), true);
+    assert.equal(await playfield.locator('canvas').count(), 1);
+    assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
+
+    await page.reload();
+    assert.equal(await title.isVisible(), true);
+    assert.equal(await playfield.count(), 0);
+  });
+});
+
+test('the title remains usable without WebGL and Play reports the requirement', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : getContext.call(this, type, ...args);
+      };
+    });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    const alert = page.getByRole('alert');
+    assert.match(await alert.textContent(), /WebGL 2 is required/);
+    assert.equal(await alert.evaluate((element) => element === document.activeElement), true);
+  });
+});
+
 async function installChargeClock(page) {
   await page.addInitScript(() => {
     // Control hold time without changing RAF or the physics clock.
@@ -75,7 +127,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
 
     for (const phone of [false, true]) {
       await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1000, height: 800 });
-      await page.goto(url);
+      await openPlayfield(page, url);
       const grab = await page.evaluate(async () => {
         const fx = document.querySelector('#effects');
         if (fx.getAttribute('aria-pressed') === 'true') fx.click();
@@ -138,7 +190,7 @@ test('the game still launches when Web Audio is unavailable', async () => {
       window.AudioContext = undefined;
       window.webkitAudioContext = undefined;
     });
-    await page.goto(url);
+    await openPlayfield(page, url);
     await page.getByRole('button', { name: 'Game menu' }).click();
     assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Test launch' }).click();
@@ -317,7 +369,7 @@ test('disposing from an impact subscriber leaves zero pending animation frames',
 test('short taps, Escape, a second finger, and browser cancellation leave the ornament loaded', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
-    await page.goto(url);
+    await openPlayfield(page, url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
     const { readyPoint: grab, worldPosition: origin, models } = await page.evaluate(() => window.ornamentFrame);
@@ -573,7 +625,7 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
       const phone = viewport.width < 500;
       await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion: phone ? 'reduce' : 'no-preference' });
-      await page.goto(url);
+      await openPlayfield(page, url);
       await page.evaluate(() => import('/ornament-render-probe.js'));
       await page.waitForFunction(() => window.ornamentFrame);
       const { readyPoint, worldPosition: origin } = await page.evaluate(() => window.ornamentFrame);
@@ -721,7 +773,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       window.requestAnimationFrame = (next) => { callback = next; };
       window.advanceFrame = (steps = 1) => callback((frame += steps) * 1000 / 60);
     });
-    await page.goto(url);
+    await openPlayfield(page, url);
     const result = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
       const status = document.querySelector('#round-status');
@@ -933,7 +985,7 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
         };
       }
     });
-    await page.goto(url);
+    await openPlayfield(page, url);
     const menu = page.getByRole('button', { name: 'Game menu' });
     await menu.click();
     const toggle = page.getByRole('button', { name: 'Enhanced effects' });
@@ -971,7 +1023,7 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     await toggle.click();
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
-    await page.goto(new URL('?without-hdr', url).href);
+    await openPlayfield(page, new URL('?without-hdr', url).href);
     const launch = page.getByRole('button', { name: 'Test launch' });
     const reset = page.getByRole('button', { name: 'Reset' });
     assert.equal(await launch.isVisible(), false);
@@ -1016,7 +1068,7 @@ test('simultaneous score labels have room to read on desktop and phone', async (
     ]) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion });
-      await page.goto(url);
+      await openPlayfield(page, url);
       const result = await page.evaluate(async () => {
         await document.fonts.load('13px "Press Start 2P"');
         const status = document.querySelector('#round-status');
@@ -1089,12 +1141,12 @@ test('composer MSAA uses the active depth format and falls back when sample list
           error: gl.getError(),
         };
       });
-      await desktop.goto(url, { waitUntil: 'domcontentloaded' });
+      await openPlayfield(desktop, url, { waitUntil: 'domcontentloaded' });
       assert.deepEqual(await read(), { color: 4, depth24: undefined, depth32: 4, error: 0 });
       await desktop.emulateMedia({ reducedMotion: 'reduce' });
       assert.deepEqual(await read(), { color: 2, depth24: 2, depth32: undefined, error: 0 });
       await desktop.emulateMedia({ reducedMotion: 'no-preference' });
-      await desktop.goto(new URL('?disjoint-msaa', url).href, { waitUntil: 'domcontentloaded' });
+      await openPlayfield(desktop, new URL('?disjoint-msaa', url).href, { waitUntil: 'domcontentloaded' });
       assert.deepEqual(await read(), { color: undefined, depth24: undefined, depth32: undefined, error: 0 });
     } finally {
       await desktop.close();
@@ -1106,7 +1158,7 @@ test('particle softening follows FX and desktop occlusion stays within its textu
   await withBrowserPage(async (phone, url) => {
     const desktop = await phone.context().browser().newPage({ viewport: { width: 1000, height: 800 } });
     async function init(page, withoutHdr = false) {
-      await page.goto(new URL(withoutHdr ? '?reduced-hdr' : '/', url).href, { waitUntil: 'domcontentloaded' });
+      await openPlayfield(page, new URL(withoutHdr ? '?reduced-hdr' : '/', url).href, { waitUntil: 'domcontentloaded' });
       await page.evaluate(async () => {
         const { NormalPass, Scene } = await import('/ornament-render-probe.js');
         let normalSize = null;
@@ -1203,7 +1255,7 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
           window.requestAnimationFrame = (next) => { callback = next; };
           window.advanceFrame = (steps = 1) => callback((frame += steps) * 1000 / 60);
         });
-        await page.goto(url);
+        await openPlayfield(page, url);
         await page.evaluate(async () => {
           await import('/ornament-render-probe.js');
           window.advanceFrame();
@@ -1358,7 +1410,7 @@ test('combo glow and gift pulses leave an immediate second aim readable at deskt
       await t.test(`${width} × ${height}`, async () => {
         const phone = width === 320;
         await page.setViewportSize({ width, height });
-        await page.goto(url);
+        await openPlayfield(page, url);
         await page.evaluate(async () => {
           await import('/ornament-render-probe.js');
           window.advanceFrame();
@@ -1496,7 +1548,7 @@ test('a mouse-fired ornament bursts a gift and a later shot knocks its landed to
       window.requestAnimationFrame = (next) => { callback = next; };
       window.advanceFrame = () => callback(frame++ * 1000 / 60);
     });
-    await page.goto(url);
+    await openPlayfield(page, url);
     const { x, y } = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
       document.querySelector('#effects').click();
@@ -1654,7 +1706,7 @@ test('snow and arena misses cost points once, show brief feedback, and reload', 
       window.requestAnimationFrame = (next) => { callback = next; };
       window.advanceFrame = () => callback(frame++ * 1000 / 60);
     });
-    await page.goto(url);
+    await openPlayfield(page, url);
     const ready = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
       document.querySelector('#effects').click();
@@ -1819,7 +1871,7 @@ test('all 20 random draws load one model and keep it through drag and flight', a
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(url);
+    await openPlayfield(page, url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
     const status = page.locator('#round-status');
@@ -1868,7 +1920,7 @@ test('an off-center touch aims at 320 × 640 with a clear Draw readout', async (
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto(url);
+    await openPlayfield(page, url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
     const { readyPoint } = await page.evaluate(() => window.ornamentFrame);
@@ -1897,7 +1949,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.setViewportSize({ width: 320, height: 200 });
-    await page.goto(url);
+    await openPlayfield(page, url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame);
     const status = page.locator('#round-status');
@@ -1934,7 +1986,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.ok(score.x > canvas.x && score.y - canvas.y < 16);
     assert.ok(canvas.x + canvas.width - score.right < 16);
     assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), 'inset(50%)');
-    assert.equal(await page.locator('h1').count(), 0);
+    assert.equal(await page.getByRole('heading', { level: 1 }).count(), 0);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     assert.equal(await reset.isVisible(), false);
     assert.equal(await launch.isVisible(), false);
@@ -2004,7 +2056,7 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.setViewportSize({ width: 280, height: 200 });
-    await page.goto(url);
+    await openPlayfield(page, url);
     await page.evaluate(() => import('/ornament-render-probe.js'));
     await page.waitForFunction(() => window.ornamentFrame?.readyPoint);
 
@@ -2050,7 +2102,7 @@ test('the compact miss notice clears the open menu and rebound awards at 280 × 
       window.requestAnimationFrame = (next) => { callback = next; };
       window.advanceFrame = () => callback(frame++ * 1000 / 60);
     });
-    await page.goto(url);
+    await openPlayfield(page, url);
     const grab = await page.evaluate(async () => {
       await document.fonts.load('10px "Press Start 2P"');
       await import('/ornament-render-probe.js');
@@ -2275,7 +2327,7 @@ test('side trees catch direct shots and announce a 10x main-tree ricochet', asyn
     for (const ricochet of [false, true]) {
       await page.setViewportSize(ricochet ? { width: 390, height: 844 } : { width: 1000, height: 800 });
       await page.emulateMedia({ reducedMotion: ricochet ? 'reduce' : 'no-preference' });
-      await page.goto(url);
+      await openPlayfield(page, url);
       const grab = await page.evaluate(async () => {
         await import('/ornament-render-probe.js');
         const fx = document.querySelector('#effects');

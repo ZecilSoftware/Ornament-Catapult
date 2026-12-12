@@ -10,7 +10,11 @@ Vite serves native JavaScript modules. Three.js owns rendering and cannon-es own
 
 ## Runtime and coordinates
 
-`src/main.js` binds the page controls to `createRuntime({ viewport, onRoundState, scoreTarget, onScoreChange })`. The runtime owns the sole animation frame, resize observer, round transitions, score, and cleanup. While a shot is active, a delivered gift or landed toy is awake, a Santa visit is pending or active, or the five-second tree reaction is running, the runtime advances cannon-es at 1/60 s with bounded catch-up and synchronizes the simulated transforms into the scene. The same frame loop owns input, effects updates, and rendering.
+The initial document shows the title section and hides the playfield. `src/title-screen.css` lays out the locally bundled cover art and animates two decorative snow layers for five seconds when reduced motion is off. The title screen can render before a WebGL context or physics world exists.
+
+The native Play button has a one-time click binding in `src/main.js`. It reveals the playfield before calling `createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice, onScoreChange })` so initial sizing uses visible dimensions. Successful startup binds the game controls and focuses the playfield. A missing WebGL 2 context shows and focuses the startup alert. The page uses the same viewport for the life of the game, including Reset.
+
+The runtime owns the sole JavaScript animation frame, resize observer, round transitions, score, and cleanup. While a shot is active, a delivered gift or landed toy is awake, a Santa visit is pending or active, or the five-second tree reaction is running, the runtime advances cannon-es at 1/60 s with bounded catch-up and synchronizes the simulated transforms into the scene. The same frame loop owns input, effects updates, and rendering.
 
 Both libraries use Y up and negative Z toward the back of the clearing. The launch lane runs diagonally across X and Z. Distances use the same units in both libraries, and velocity is in units per second. `src/layout.js` contains shared launch and target dimensions so the scene and physics use the same positions. `src/scene.js` builds the visual objects. `src/physics.js` builds a round world with ground, a fixed trunk, hinged tiers, static side trees, hanging baubles, presents, and one dynamic body per launched ornament.
 
@@ -48,6 +52,8 @@ The runtime updates the charge and sight in its existing animation frame, includ
 On resize, the runtime updates the scene framing and camera matrices before the aim binding repositions the circular grab target. Its diameter is at least 32 CSS pixels. CSS applies `touch-action: none` to that region so touches elsewhere on the playfield retain native scrolling. The canvas captures the accepted mouse or touch pointer through release. The scene converts the ornament’s world position into the rotated slingshot’s local coordinates so its bands stay connected to the local fork anchors.
 
 ## Browser regression checks
+
+The title checks cover the initial hidden playfield, reduced-motion styling, keyboard entry and focus, a fresh round at zero, the return to the title after reload, and the WebGL startup alert after a touch activation. Gameplay browser checks enter through Play before exercising the round.
 
 The round checks open the Game menu and activate Reset by keyboard during an active hold and reset a preset shot in flight. Two complete preset launch/reset cycles verify that each round restores its physics body and constraint counts and keeps one set of input and collision listeners. The score checks count one label per preset award, compare score changes against the labels that arrive in each frame, and verify that Reset clears pending labels. They check the first burst for overlapping labels at desktop and phone sizes through arrival, including phone with reduced motion. They also cover repeat contacts, the zero-padded settled score, and continued scoring while the next shot is in flight. The compact touch layout check verifies the named score output, its locally loaded pixel font, the transparent container and layered text shadows, and its position over the playfield.
 

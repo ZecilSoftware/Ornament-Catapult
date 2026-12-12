@@ -1,8 +1,12 @@
 import { createRuntime, missPenaltyPoints } from './runtime.js';
 import './style.css';
+import './title-screen.css';
 
+const titleScreen = document.querySelector('#title-screen');
+const playButton = document.querySelector('#play');
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
+const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
@@ -22,6 +26,9 @@ const roundLabels = {
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
+let runtime;
+const bindings = new AbortController();
+const options = { signal: bindings.signal };
 
 function hideMissPenalty() {
   clearTimeout(missPenaltyTimer);
@@ -30,28 +37,7 @@ function hideMissPenalty() {
 
 missPenalty.textContent = `Miss −${missPenaltyPoints.toLocaleString()}`;
 
-const runtime = createRuntime({
-  viewport,
-  scoreTarget: score,
-  scoreNotice: missPenalty,
-  onRoundState(state) {
-    status.textContent = roundLabels[state];
-    launchButton.disabled = state === 'in-flight';
-    if (state === 'ready' || state === 'missed') hideMissPenalty();
-    if (state === 'missed') {
-      missPenalty.hidden = false;
-      missPenaltyTimer = setTimeout(hideMissPenalty, 1200);
-    }
-  },
-  onScoreChange(value) {
-    const digits = String(Math.abs(value)).padStart(6, '0');
-    score.textContent = value < 0 ? `−${digits}` : digits;
-  },
-});
-
-if (runtime) {
-  const bindings = new AbortController();
-  const options = { signal: bindings.signal };
+function bindGameControls() {
   const setMenuOpen = (open) => {
     menuPanel.hidden = !open;
     menuButton.setAttribute('aria-expanded', String(open));
@@ -115,17 +101,57 @@ if (runtime) {
     runtime.reset();
     dismissMenu();
   }, options);
+}
 
-  if (import.meta.hot) {
-    import.meta.hot.dispose(() => {
-      bindings.abort();
-      hideMissPenalty();
-      runtime.dispose();
-    });
+function startGame() {
+  titleScreen.hidden = true;
+  viewport.hidden = false;
+  runtime = createRuntime({
+    viewport,
+    scoreTarget: score,
+    scoreNotice: missPenalty,
+    onRoundState(state) {
+      status.textContent = roundLabels[state];
+      launchButton.disabled = state === 'in-flight';
+      if (state === 'ready' || state === 'missed') hideMissPenalty();
+      if (state === 'missed') {
+        missPenalty.hidden = false;
+        missPenaltyTimer = setTimeout(hideMissPenalty, 1200);
+      }
+    },
+    onScoreChange(value) {
+      const digits = String(Math.abs(value)).padStart(6, '0');
+      score.textContent = value < 0 ? `−${digits}` : digits;
+    },
+  });
+
+  if (runtime) {
+    bindGameControls();
+    viewport.focus();
+    return;
   }
-} else {
+
   status.textContent = '';
-  const error = document.querySelector('#playfield-error');
   error.hidden = false;
   error.textContent = 'This browser could not start the playfield. WebGL 2 is required.';
+  error.tabIndex = -1;
+  error.focus();
+}
+
+playButton.addEventListener('click', startGame, { ...options, once: true });
+playButton.disabled = false;
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    bindings.abort();
+    hideMissPenalty();
+    runtime?.dispose();
+    viewport.hidden = true;
+    titleScreen.hidden = false;
+    playButton.disabled = true;
+    error.hidden = true;
+    menuPanel.hidden = true;
+    menuButton.setAttribute('aria-expanded', 'false');
+    menuButton.disabled = true;
+  });
 }

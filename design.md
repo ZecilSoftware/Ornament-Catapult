@@ -4,9 +4,15 @@
 
 Before ZEC-336, the default branch tracked only `LICENSE`. There was no browser entry point, gameplay code, or build tooling.
 
+## ZEC-354 title screen
+
+The page opens on **Ornament Catapult** with illustrated cover art featuring the decorated fir, presents, and a loaded slingshot. Two layers of snow drift across the art on arrival and settle into a still composition. Reduced motion displays still art from the start. The title and **Play** button stay readable in desktop, portrait, and compact layouts.
+
+Click, tap, or use the keyboard to activate **Play**. A fresh clearing opens at `000000`, with focus on the playfield and the Ready instructions available to screen readers. If WebGL 2 is unavailable, Play shows the startup message. **Reset** starts another round in the clearing. Reload the page to see the title again.
+
 ## ZEC-336 scaffold
 
-The page opens with a small winter scene and a loaded ornament. **Test launch** fires a preset shot so the squad can verify flight and a tree collision. The round status reads Ready, In flight, Tree hit, or Missed. **Reset** restores the loaded shot immediately, including mid-flight.
+The original scaffold opened with a small winter scene and a loaded ornament. **Test launch** fires a preset shot so the squad can verify flight and a tree collision. The round status reads Ready, In flight, Tree hit, or Missed. **Reset** restores the loaded shot immediately, including mid-flight.
 
 Both actions use native buttons and work with mouse, touch, or keyboard. A polite status region announces round changes. The viewport resizes with the page, and a visible message explains if WebGL 2 is unavailable.
 

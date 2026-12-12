@@ -1,0 +1,147 @@
+#title-screen {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: 1 0 auto;
+  align-items: center;
+  min-height: 12rem;
+  overflow: hidden;
+  border: 1px solid #54746c;
+  border-radius: 1rem;
+  background: radial-gradient(ellipse at 24% 54%, #23483e, #0c2426 72%);
+}
+
+#title-screen[hidden] {
+  display: none;
+}
+
+.title-art {
+  position: absolute;
+  inset: 0 0 0 30%;
+  z-index: -2;
+  background: url('./title-art.webp') center / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 24%);
+}
+
+.title-snow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, #0004, #000 60%);
+}
+
+.title-snow::before,
+.title-snow::after {
+  position: absolute;
+  inset: -9rem -2rem 0 0;
+  background:
+    radial-gradient(circle at 18% 25%, #fff7dc 0.065rem, transparent 0.13rem),
+    radial-gradient(circle at 76% 71%, #d9eaff 0.08rem, transparent 0.15rem),
+    radial-gradient(circle at 54% 38%, #fff7dc 0.035rem, transparent 0.105rem);
+  background-size: 10rem 9rem;
+  opacity: 0.63;
+  content: '';
+}
+
+.title-snow::after {
+  background-size: 16rem 12rem;
+  opacity: 0.35;
+}
+
+.title-copy {
+  justify-self: start;
+  margin: clamp(1rem, 6vw, 7rem);
+}
+
+#game-title {
+  margin: 0 0 clamp(1rem, 3vw, 2.5rem);
+  color: #ffce70;
+  font: 900 clamp(2.4rem, 7.1vw, 8rem)/0.88 Georgia, serif;
+  letter-spacing: -0.058em;
+  text-shadow: 0 0.055em #773e2d, 0 0.1em 0.15em #091e20;
+}
+
+#game-title > span {
+  display: block;
+  margin-bottom: 0.12em;
+  color: #fff4da;
+  font-size: 0.77em;
+  font-style: italic;
+}
+
+#play {
+  display: inline-flex;
+  min-width: clamp(7.25rem, 15vw, 11rem);
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border-color: #ffb497;
+  background: #a52d3e;
+  box-shadow: 0 0.2rem #601a2a, 0 0.4rem 1.1rem #081c1e99;
+  color: #fff4da;
+  font: 1rem 'Press Start 2P', monospace;
+}
+
+#play::before {
+  width: 0.66rem;
+  height: 0.82rem;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  content: '';
+}
+
+#play:hover:enabled {
+  background: #b83548;
+}
+
+@media (orientation: portrait) and (min-height: 30rem) {
+  #title-screen {
+    align-items: end;
+    text-align: center;
+  }
+
+  .title-art {
+    inset: 0 0 auto;
+    height: min(72%, 118vw);
+    background-position: 43% center;
+    mask-image: linear-gradient(#000 77%, transparent);
+  }
+
+  .title-snow {
+    mask-image: linear-gradient(#000 35%, #0004 90%);
+  }
+
+  .title-copy {
+    justify-self: center;
+    margin: 0 0 clamp(1.5rem, 16dvh, 8rem);
+  }
+
+  #game-title {
+    font-size: clamp(3rem, 12vw, 7.5rem);
+  }
+}
+
+@media (max-height: 25rem) {
+  #game-title {
+    font-size: clamp(2rem, 8vw, 4rem);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .title-snow::before {
+    animation: title-snow-drift 5s linear both;
+  }
+
+  .title-snow::after {
+    animation: title-snow-drift 5s linear both;
+    --snow-travel: 4rem;
+  }
+}
+
+@keyframes title-snow-drift {
+  from { transform: translate(0, 0); }
+  to { transform: translate(-1.6rem, var(--snow-travel, 8rem)); }
+}
