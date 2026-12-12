@@ -217,7 +217,7 @@ main {
     0 0 0.4rem #ffb85c;
 }
 
-.score-flights > .ricochet-award {
+.score-flights > :is(.ricochet-award, .combo-award) {
   z-index: 1;
   padding: 0.45em 0.55em;
   border: 1px solid #ffe08a;
@@ -247,14 +247,14 @@ main {
   #game-menu-panel {
     grid-auto-flow: column;
     width: max-content;
-    gap: 0.25rem;
-    padding: 0.25rem;
+    gap: 0.1875rem;
+    padding: 0.1875rem;
   }
 
   #game-menu-panel > button {
     min-width: 2.75rem;
-    padding-inline: 0.25rem;
-    font-size: 0.875rem;
+    padding-inline: 0.125rem;
+    font-size: 0.75rem;
   }
 
   .draw-readout {
@@ -316,7 +316,8 @@ button {
 }
 
 #effects[aria-pressed="true"],
-#sound[aria-pressed="true"] {
+#sound[aria-pressed="true"],
+#gold-shot[aria-pressed="true"] {
   border-color: #ffe08a;
   color: #ffe08a;
 }

@@ -14,6 +14,9 @@ const hangerLoadTolerance = 0.005;
 const maxDislodgedSpeed = 6;
 const minimumSecondarySpeed = 0.75;
 const minimumMotionTransfer = 0.05;
+const propTravelThreshold = 0.65;
+const standardShotMass = 0.5;
+const heavyShotMass = 1.25;
 const projectileLinearDamping = 0.01;
 const treeGroup = 1;
 const projectileGroup = 2;
@@ -233,6 +236,9 @@ export function createRoundPhysics() {
   let santaImpacts = [];
   let secondaryImpacts = [];
   let detachments = [];
+  let movedProps = [];
+  const scoredTravel = new WeakSet();
+  const travelOrigins = new Map();
   const reportedPairs = new Set();
   const motionSource = new WeakMap();
   const hangerLoadSource = new WeakMap();
@@ -246,7 +252,11 @@ export function createRoundPhysics() {
     if (body.type !== Body.DYNAMIC) return;
     const current = motionTransfers.get(body);
     if (!current || strength > current.strength || (strength === current.strength && source === 'player')) {
-      motionTransfers.set(body, { strength, source });
+      const role = roles.get(body)?.role;
+      const movableProp = role === 'present' || role === 'toy' ||
+        (role === 'decoration' && !ornamentsByBody.get(body)?.hanger);
+      const trackTravel = source === 'player' && movableProp && !travelOrigins.has(body) && !scoredTravel.has(body);
+      motionTransfers.set(body, { strength, source, origin: trackTravel ? body.position.clone() : undefined });
     }
   }
 
@@ -278,9 +288,9 @@ export function createRoundPhysics() {
     return cause;
   }
 
-  function launch({ x, y, z }, position = launchOrigin) {
+  function launch({ x, y, z }, position = launchOrigin, heavyShot = false) {
     const projectile = new Body({
-      mass: 0.5,
+      mass: heavyShot ? heavyShotMass : standardShotMass,
       allowSleep: false,
       linearDamping: projectileLinearDamping,
       shape: new Sphere(projectileRadius),
@@ -352,6 +362,7 @@ export function createRoundPhysics() {
         body.type = Body.DYNAMIC;
         dislodgedBodies.add(body);
         motionSource.set(body, 'player');
+        if (!scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
         body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
         detachments.push(contactPoint(body, contact));
       }
@@ -522,8 +533,10 @@ export function createRoundPhysics() {
       if (hanger && transfer) transferMotion(branches[branch], transfer.strength, transfer.source);
     }
     // Apply transfers together so simultaneous contacts read the same pre-step provenance.
-    for (const [body, { source }] of motionTransfers) {
+    for (const [body, { source, origin }] of motionTransfers) {
       motionSource.set(body, source);
+      if (origin) travelOrigins.set(body, origin);
+      if (source !== 'player') travelOrigins.delete(body);
     }
     for (const [body, burst] of pendingGiftBursts) {
       world.removeBody(body);
@@ -531,6 +544,15 @@ export function createRoundPhysics() {
       giftBursts.push(burst);
     }
     pendingGiftBursts.clear();
+    for (const [body, origin] of travelOrigins) {
+      if (!body.world || body.sleepState === Body.SLEEPING) {
+        travelOrigins.delete(body);
+      } else if (Math.hypot(body.position.x - origin.x, body.position.z - origin.z) >= propTravelThreshold) {
+        travelOrigins.delete(body);
+        scoredTravel.add(body);
+        movedProps.push(body.position.clone());
+      }
+    }
     if (pendingHits.size === 0 && !firstTreeImpact) return;
 
     // Keep the released ornament in the clearing after a full-speed hit.
@@ -558,14 +580,18 @@ export function createRoundPhysics() {
       ornament.hanger = null;
       const breakSource = directHit ? 'player' : loadSource;
       motionSource.set(body, breakSource);
-      if (breakSource === 'player') detachments.push(directHit ?? body.position.clone());
+      if (breakSource === 'player') {
+        if (!scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
+        detachments.push(directHit ?? body.position.clone());
+      }
     }
 
     for (const [shot, { body, impact, attachment, support, rebound }] of pendingHits) {
       if (body === tree) {
         // The rigid trunk passes a short, off-center jolt to the lowest tier.
         const offset = new Vec3(impact.point.x, 0.65, impact.point.z - treeZ);
-        branches[0].applyImpulse(new Vec3(-offset.x, 0, -offset.z).scale(impact.speed * 0.4), offset);
+        const impulseScale = 0.4 * (shot.body.mass / standardShotMass);
+        branches[0].applyImpulse(new Vec3(-offset.x, 0, -offset.z).scale(impact.speed * impulseScale), offset);
         // This impulse can load a hanger in the next solve, after this step's breaks.
         motionSource.set(branches[0], 'player');
       }
@@ -603,6 +629,7 @@ export function createRoundPhysics() {
   }
 
   function placeGift(body) {
+    travelOrigins.delete(body);
     motionSource.set(body, 'santa');
     body.velocity.setZero();
     body.angularVelocity.setZero();
@@ -633,6 +660,7 @@ export function createRoundPhysics() {
       santa.collisionFilterMask = hittable ? projectileGroup : 0;
     },
     liftProp(body) {
+      travelOrigins.delete(body);
       if (body.world) world.removeBody(body);
     },
     deliverSantaGift(index) {
@@ -647,6 +675,7 @@ export function createRoundPhysics() {
         const { body, branch } = ornament;
         ornament.hanger ??= makeHanger(body, santaDecorations[index]);
         hangerLoadSource.set(ornament.hanger, 'santa');
+        travelOrigins.delete(body);
         const { position } = santaDecorations[index];
         const tier = branches[branch];
         motionSource.set(body, 'santa');
@@ -718,6 +747,11 @@ export function createRoundPhysics() {
     drainDetachments() {
       const points = detachments;
       detachments = [];
+      return points;
+    },
+    drainMovedProps() {
+      const points = movedProps;
+      movedProps = [];
       return points;
     },
     drainGiftBursts() {

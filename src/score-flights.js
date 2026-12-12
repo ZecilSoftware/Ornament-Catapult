@@ -38,13 +38,18 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
 
   return {
     add(awards) {
-      awards.forEach(({ points, point, multiplier = 1 }, index) => {
+      const announcements = [];
+      awards.forEach(({ points, point, multiplier = 1, combo = false }, index) => {
         const label = document.createElement('span');
         label.textContent = `+${formatPoints.format(points)}`;
-        if (multiplier > 1) {
+        if (combo) {
+          label.className = 'combo-award';
+          label.textContent = `Combo ${label.textContent}`;
+          announcements.push(`Combo bonus. Plus ${formatPoints.format(points)}.`);
+        } else if (multiplier > 1) {
           label.className = 'ricochet-award';
           label.textContent = `${multiplier}x ${label.textContent}`;
-          announcement.replaceChildren(`Ricochet bonus. ${multiplier} times points. Plus ${formatPoints.format(points)}.`);
+          announcements.push(`Ricochet bonus. ${multiplier} times points. Plus ${formatPoints.format(points)}.`);
         }
         layer.append(label);
         flights.push({
@@ -52,10 +57,11 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
           points,
           point,
           age: -1,
-          duration: (multiplier > 1 ? 1.25 : flightDuration) + awardSpacing * Math.min(index, 6),
+          duration: (combo || multiplier > 1 ? 1.25 : flightDuration) + awardSpacing * Math.min(index, 6),
           offsetY: 0,
         });
       });
+      if (announcements.length) announcement.replaceChildren(announcements.join(' '));
     },
     update(elapsed, camera, reducedMotion) {
       if (!flights.length) return 0;
