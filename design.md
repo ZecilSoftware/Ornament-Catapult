@@ -52,7 +52,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
-The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
+The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the Christmas tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
 ## ZEC-337 festive clearing
 
@@ -64,7 +64,7 @@ Snow drifts through the scene during play and stays still when reduced motion is
 
 ## ZEC-349 tree attachments
 
-On the first tree contact, the launched ornament sticks where it hits. A branch hit makes that tier, its lights, and the new ornament wobble. The fixed trunk transfers a jolt to the lowest tier when struck. The ornament stays on the tree when the motion settles. A later direct hit knocks it loose and the new shot sticks in its place. The loose ornament carries the impact into the clearing and can bounce off the snow or strike other props. Ground contact before a tree hit still allows the ornament to bounce.
+A direct hit on the main tree sticks where it hits. A branch hit makes that tier, its lights, and the new ornament wobble. The fixed trunk transfers a jolt to the lowest tier when struck. The ornament stays on the tree when the motion settles. A later direct hit knocks it loose and the new shot sticks in its place. The loose ornament carries the impact into the clearing and can bounce off the snow or strike other props. Ground contact before a tree hit still allows the ornament to bounce.
 
 Reset clears all attached shots and tree motion and loads an ornament at the slingshot for the next round.
 
@@ -122,7 +122,7 @@ Eighteen wrapped gifts fill two staggered rows and spill around both sides of th
 
 ## ZEC-365 miss penalty
 
-When the launcher reloads after a snow landing, arena exit, or timeout, a shot costs 1,000 points if it has missed the tree and the presents and earned no Santa hit. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
+When the launcher reloads after a snow landing, arena exit, or timeout, a shot costs 1,000 points if it reached no tree or present and earned no Santa hit. A gentle present contact counts even when the wrapping stays intact. Once the penalty is applied, bouncing or leaving the arena cannot charge it again. An ornament that reaches the tree on a later rebound can still stick and trigger the usual reaction.
 
 The deduction applies immediately. The score can go below zero, so the first miss in a fresh round displays `−001000`. A red **Miss −1,000** notice appears below the score for 1.2 seconds and the round status announces the deduction. Reset clears the notice and restores zero.
 
@@ -143,3 +143,11 @@ A fired ornament that hits Santa scores 15,000 points once per shot, even before
 A short sleigh-bell jingle plays when Santa appears. A synthesized three-syllable “ho-ho-ho” follows during his first entrance each round and every third entrance thereafter. Presents make soft, staggered thuds as Santa sets down straightened or newly delivered boxes. His bauble throw has a quick rising sound, followed by a glassy chime when the baubles reach the branches. On return visits, the delivery and bauble sounds play only when Santa has presents to add or baubles to rehang.
 
 The **Sound** toggle and **Reset** cut off these cues immediately. Santa's visit works with the sound muted or unavailable.
+
+## ZEC-366 side trees and ricochets
+
+The two smaller snowy evergreens beside the Christmas tree also catch launched ornaments. A direct side-tree hit sticks at the contact, reloads the slingshot, and earns 5,000 points, half the main tree's first-hit award. Ornaments stay on the side trees until Reset.
+
+A fast shot that skims the main trunk or foliage can glance off and keep flying. The main hit still shakes the tree and reloads the slingshot so the player can take another shot while the first ornament is airborne. If that same ornament sticks to a side tree, it earns 50,000 points for the side hit. A high-contrast **10x +50,000** callout appears at the contact and moves toward the score. With reduced motion the callout holds its position before the points post. The bonus is also announced to screen readers.
+
+At a 1000 × 800 viewport, hold to 50% Draw and steer about 82 pixels right and 5 pixels up for a direct side-tree hit. For a ricochet, try about 41 pixels left and 11 pixels down at the same draw. Reset clears attached ornaments, the callout, and its pending award.

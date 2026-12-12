@@ -2,8 +2,8 @@ import {
   Body, Box, Cylinder, ObjectCollisionMatrix, Plane, PointToPointConstraint, Quaternion, RaycastResult, Sphere, Vec3, World,
 } from 'cannon-es';
 import {
-  decorations, groundY, launchOrigin, presents, projectileRadius, santaDecorations, santaPresents,
-  treeLayers, treeScale, treeStar, treeZ, trunk,
+  decorations, evergreenTier, groundY, launchOrigin, presents, projectileRadius, santaDecorations, santaPresents, sideTrees,
+  sideTreeTrunk, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 
 const fixedStep = 1 / 60;
@@ -20,6 +20,9 @@ const projectileGroup = 2;
 const propGroup = 4;
 const groundGroup = 8;
 const santaGroup = 16;
+const maxGlancingApproach = 0.55;
+const minimumRicochetSpeed = 16;
+const ricochetRetention = 0.8;
 
 function collisionSubsteps(speed) {
   const distance = speed * fixedStep;
@@ -59,6 +62,23 @@ export function createRoundPhysics() {
   tree.addShape(new Cylinder(trunk.radius, trunk.radius * 1.18, trunk.height, 12),
     new Vec3(0, trunk.height / 2, 0));
   world.addBody(tree);
+
+  const sideTreeBodies = sideTrees.map(({ x, z, height }) => {
+    const body = new Body({
+      position: new Vec3(x, groundY, z),
+      collisionFilterGroup: treeGroup,
+      collisionFilterMask: projectileGroup,
+    });
+    for (let tier = 0; tier < 3; tier += 1) {
+      const { radius, y, depth } = evergreenTier(height, tier);
+      body.addShape(new Cylinder(0.025, radius, depth, 8), new Vec3(0, y, 0));
+    }
+    body.addShape(new Cylinder(sideTreeTrunk.radius, sideTreeTrunk.radius, sideTreeTrunk.height, 8),
+      new Vec3(0, sideTreeTrunk.height / 2, 0));
+    world.addBody(body);
+    return body;
+  });
+  const sideTreeIndices = new Map(sideTreeBodies.map((body, index) => [body, index]));
 
   const branches = treeLayers.map(({ radius, bottom, height, tipRadius }, index) => {
     const body = new Body({
@@ -195,6 +215,7 @@ export function createRoundPhysics() {
   let accumulated = 0;
   let firstTreeImpact;
   const pendingHits = new Map();
+  let treeImpacts = [];
   const pendingGiftBursts = new Map();
   let giftBursts = [];
   const directHits = new Map();
@@ -272,6 +293,7 @@ export function createRoundPhysics() {
       groundImpactSpeed: 0,
       hitPresent: false,
       impact: null,
+      ricocheted: false,
       santaImpact: null,
       attachment: null,
     };
@@ -339,20 +361,54 @@ export function createRoundPhysics() {
         shot.grounded = true;
         return;
       }
+      const sideTreeIndex = sideTreeIndices.get(body);
+      if (sideTreeIndex !== undefined) {
+        pendingHits.set(shot, {
+          body,
+          support: body,
+          attachment: {
+            position: body.pointToLocalFrame(projectile.position),
+            quaternion: projectile.quaternion.clone(),
+          },
+          impact: {
+            source: 'projectile',
+            target: 'side-tree',
+            targetIndex: sideTreeIndex,
+            point: contactPoint(projectile, contact),
+            speed: Math.abs(contact.getImpactVelocityAlongNormal()),
+            branchIndex: null,
+            ricochet: shot.ricocheted,
+          },
+        });
+        return;
+      }
       const ornament = ornamentsByBody.get(body);
       const branchIndex = attachedShot?.impact.branchIndex ??
         (ornament?.hanger ? ornament.branch : branchIndices.get(body));
       if (!attachedShot && body !== tree && branchIndex === undefined) return;
       // Wake the scene before the first tree contact transfers its impulse.
-      if (!firstTreeImpact && pendingHits.size === 0) {
+      if (!firstTreeImpact) {
         for (const reactionBody of reactionBodies) {
           if (reactionBody.world === world) reactionBody.wakeUp();
         }
       }
       const attachmentBody = branches[branchIndex] ?? tree;
       if (ornament?.hanger) directHits.set(body, contactPoint(body, contact));
+      let rebound;
+      // The first shape is the solid trunk or tier. The topper and loose props still catch shots.
+      const hitShape = contact.bi === body ? contact.si : contact.sj;
+      if (!shot.ricocheted && (body === tree || branchIndices.has(body)) && hitShape === body.shapes[0]) {
+        const normal = contact.bi === body ? contact.ni : contact.ni.negate();
+        const speed = projectile.velocity.length();
+        const approach = -projectile.velocity.dot(normal);
+        if (speed >= minimumRicochetSpeed && approach > 0 && approach <= speed * maxGlancingApproach) {
+          rebound = projectile.velocity.addScaledVector(2 * approach, normal).scale(ricochetRetention);
+        }
+      }
       pendingHits.set(shot, {
         body,
+        rebound,
+        support: attachmentBody,
         attachment: {
           position: replacedAttachment?.position ?? attachmentBody.pointToLocalFrame(projectile.position),
           quaternion: attachmentBody.quaternion.conjugate().mult(projectile.quaternion),
@@ -505,7 +561,7 @@ export function createRoundPhysics() {
       if (breakSource === 'player') detachments.push(directHit ?? body.position.clone());
     }
 
-    for (const [shot, { body, impact, attachment }] of pendingHits) {
+    for (const [shot, { body, impact, attachment, support, rebound }] of pendingHits) {
       if (body === tree) {
         // The rigid trunk passes a short, off-center jolt to the lowest tier.
         const offset = new Vec3(impact.point.x, 0.65, impact.point.z - treeZ);
@@ -514,23 +570,32 @@ export function createRoundPhysics() {
         motionSource.set(branches[0], 'player');
       }
       const projectile = shot.body;
+      if (impact.target === 'tree') {
+        treeImpacts.push(impact);
+        firstTreeImpact ??= impact;
+      }
+      if (rebound) {
+        shot.ricocheted = true;
+        projectile.velocity.copy(rebound);
+        continue;
+      }
       projectile.type = Body.KINEMATIC;
       motionSource.delete(projectile);
       projectile.collisionFilterGroup = propGroup;
-      projectile.collisionFilterMask = projectileGroup;
+      const canBeDislodged = impact.target === 'tree';
+      projectile.collisionFilterMask = canBeDislodged ? projectileGroup : 0;
       projectile.velocity.setZero();
       projectile.angularVelocity.setZero();
       attachedShots.set(projectile, shot);
-      roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
+      if (canBeDislodged) roles.set(projectile, { role: 'decoration', index: nextDecorationIndex++ });
       shot.attachment = attachment;
+      shot.support = support;
       shot.impact = impact;
-      firstTreeImpact ??= impact;
     }
     pendingHits.clear();
     directHits.clear();
 
-    for (const [body, { attachment, impact }] of attachedShots) {
-      const support = branches[impact.branchIndex] ?? tree;
+    for (const [body, { attachment, support }] of attachedShots) {
       support.pointToWorldFrame(attachment.position, body.position);
       support.quaternion.mult(attachment.quaternion, body.quaternion);
       body.aabbNeedsUpdate = true;
@@ -605,6 +670,11 @@ export function createRoundPhysics() {
           body.sleep();
         }
       }
+    },
+    drainTreeImpacts() {
+      const impacts = treeImpacts;
+      treeImpacts = [];
+      return impacts;
     },
     drainSantaImpacts() {
       const impacts = santaImpacts;

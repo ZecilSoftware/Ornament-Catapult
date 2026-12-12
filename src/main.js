@@ -17,6 +17,7 @@ const roundLabels = {
   'in-flight': 'In flight',
   hit: 'Tree hit',
   'present-hit': 'Present hit',
+  'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
