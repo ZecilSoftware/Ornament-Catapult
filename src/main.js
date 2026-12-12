@@ -1,4 +1,5 @@
 import { createRuntime, missPenaltyPoints } from './runtime.js';
+import { bindAppInstallation } from './install-app.js';
 import './style.css';
 import './title-screen.css';
 
@@ -30,6 +31,7 @@ let missPenaltyTimer;
 let runtime;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
+bindAppInstallation(options, dismissMenu);
 
 function hideMissPenalty() {
   clearTimeout(missPenaltyTimer);
@@ -38,16 +40,17 @@ function hideMissPenalty() {
 
 missPenalty.textContent = `Miss −${missPenaltyPoints.toLocaleString()}`;
 
-function bindGameControls() {
-  const setMenuOpen = (open) => {
-    menuPanel.hidden = !open;
-    menuButton.setAttribute('aria-expanded', String(open));
-  };
-  const dismissMenu = () => {
-    if (menuPanel.contains(document.activeElement)) menuButton.focus();
-    setMenuOpen(false);
-  };
+function setMenuOpen(open) {
+  menuPanel.hidden = !open;
+  menuButton.setAttribute('aria-expanded', String(open));
+}
 
+function dismissMenu() {
+  if (menuPanel.contains(document.activeElement)) menuButton.focus();
+  setMenuOpen(false);
+}
+
+function bindGameControls() {
   menuButton.disabled = false;
   menuButton.addEventListener('click', () => setMenuOpen(menuPanel.hidden), options);
   gameMenu.addEventListener('focusout', (event) => {
