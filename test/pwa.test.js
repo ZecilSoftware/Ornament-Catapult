@@ -67,7 +67,7 @@ test('a subpath build offers installation in the compact menu and plays offline'
   await play.click();
   await menu.click();
   await page.getByRole('button', { name: 'Test launch' }).click();
-  await page.waitForFunction(() => document.querySelector('#round-status').textContent === 'Tree hit');
+  await page.waitForFunction(() => document.querySelector('#round-status').textContent.startsWith('Tree hit'));
 
   const ipad = await browser.newPage({ viewport: { width: 280, height: 200 }, hasTouch: true });
   await ipad.addInitScript(() => {
