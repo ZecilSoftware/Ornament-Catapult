@@ -25,11 +25,46 @@ test('a Super Bauble hat contact wins over Frosty’s head contact and keeps its
   assert.deepEqual(contacts, [{ tick: 3, hat: false }, { tick: 3, hat: true }]);
   assert.equal(impact.tick, 3);
   assert.equal(impact.hatHit, true);
+  assert.ok(impact.point.y >= groundY + hatHeight - frostyShape.hat.halfHeight);
   assert.equal(impact.freeze, false);
   assert.equal(impact.superBauble, true);
   assert.equal(shot.frostyImpact, impact);
   assert.equal(duplicate, undefined);
   assert.deepEqual(round.drainSnowmanImpacts(), []);
+});
+
+test('a head hit knocks off the hat even when the projectile misses the brim', () => {
+  const round = createRoundPhysics();
+  const snowman = round.addSnowman();
+  snowman.move({ x: 0, y: groundY, z: 0 }, { x: 0, y: frostyShape.hat.y, z: 0 });
+  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 1.77, z: 2.8 });
+  const colliders = [];
+  shot.body.addEventListener('collide', ({ body }) => colliders.push(body));
+  round.step(5 * fixedStep);
+
+  assert.deepEqual(colliders.map(({ id }) => id), [snowman.body.id]);
+  assert.equal(round.drainSnowmanImpacts()[0].hatHit, true);
+});
+
+test('a head contact takes precedence over an earlier torso contact in the same tick', () => {
+  const round = createRoundPhysics();
+  const snowman = round.addSnowman();
+  snowman.move({ x: 0, y: groundY, z: 0 }, { x: 0, y: frostyShape.hat.y, z: 0 });
+  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 1.61, z: 2.65 });
+  const contacts = [];
+  shot.body.addEventListener('collide', ({ body, contact }) => {
+    if (contact.getImpactVelocityAlongNormal() < 0.75) return;
+    const part = body === snowman.wornHat ? 'hat' :
+      contact.si === snowman.head || contact.sj === snowman.head ? 'head' : 'torso';
+    contacts.push({ part, tick: round.tick });
+  });
+  round.step(5 * fixedStep);
+
+  assert.deepEqual(contacts, [{ part: 'torso', tick: 2 }, { part: 'head', tick: 2 }]);
+  const [impact, duplicate] = round.drainSnowmanImpacts();
+  assert.equal(impact.hatHit, true);
+  assert.equal(impact.tick, 2);
+  assert.equal(duplicate, undefined);
 });
 
 test('Frosty and his rescuer can each accept one hit in the same tick', () => {
