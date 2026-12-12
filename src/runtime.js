@@ -18,6 +18,9 @@ const detachedOrnamentPoints = 5_000;
 const secondaryContactPoints = 1_000;
 const santaHitPoints = 15_000;
 const reactionDuration = 5;
+const arenaHalfWidth = 25;
+const arenaHalfDepth = 27;
+const arenaHeight = 25;
 const celebrationWindow = 0.35;
 const occlusionFrameBudget = 1 / 45;
 const occlusionWarmup = 0.5;
@@ -353,7 +356,9 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
           model.position.copy(shot.body.position);
           model.quaternion.copy(shot.body.quaternion);
           flight.age += elapsed;
-          expired = flight.age > 4 || model.position.lengthSq() > 25 ** 2;
+          const { x, y, z } = model.position;
+          expired = flight.age > 4 || Math.abs(x) > arenaHalfWidth ||
+            Math.abs(z) > arenaHalfDepth || y > arenaHeight;
           if (expired) {
             round.removeShot(shot);
             activeShots.delete(shot);

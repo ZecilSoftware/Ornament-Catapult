@@ -2,7 +2,7 @@ import {
   Body, Box, Cylinder, ObjectCollisionMatrix, Plane, PointToPointConstraint, Quaternion, RaycastResult, Sphere, Vec3, World,
 } from 'cannon-es';
 import {
-  decorations, evergreenTier, groundY, launchOrigin, presents, projectileRadius, santaDecorations, santaPresents, sideTrees,
+  decorations, evergreenLayers, groundY, launchOrigin, presents, projectileRadius, santaDecorations, santaPresents, sideTrees,
   sideTreeTrunk, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 
@@ -69,12 +69,12 @@ export function createRoundPhysics() {
       collisionFilterGroup: treeGroup,
       collisionFilterMask: projectileGroup,
     });
-    for (let tier = 0; tier < 3; tier += 1) {
-      const { radius, y, depth } = evergreenTier(height, tier);
-      body.addShape(new Cylinder(0.025, radius, depth, 8), new Vec3(0, y, 0));
+    for (const layer of evergreenLayers(height)) {
+      // A tiny tip radius keeps Cannon's convex faces well formed at the visible cone tip.
+      body.addShape(new Cylinder(0.01, layer.radius, layer.height, 8), new Vec3(0, layer.y, 0));
     }
-    body.addShape(new Cylinder(sideTreeTrunk.radius, sideTreeTrunk.radius, sideTreeTrunk.height, 8),
-      new Vec3(0, sideTreeTrunk.height / 2, 0));
+    const stem = sideTreeTrunk(height);
+    body.addShape(new Cylinder(stem.radius, stem.radius, stem.height, 8), new Vec3(0, stem.height / 2, 0));
     world.addBody(body);
     return body;
   });
