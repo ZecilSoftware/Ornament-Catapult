@@ -46,14 +46,32 @@ export function buildReindeer(scene, sphere, gold) {
   ball(pose, coat, 0, 1.27, 0, 0.9, 0.47, 0.41);
   ball(pose, chest, 0.6, 1.36, 0, 0.3, 0.39, 0.33);
   ball(pose, coat, -0.88, 1.57, 0, 0.23, 0.095, 0.11).rotation.z = -0.5;
-  ball(pose, coat, 0.65, 1.69, 0, 0.32, 0.55, 0.28).rotation.z = -0.32;
-  ball(pose, scarf, 0.76, 1.87, 0, 0.29, 0.11, 0.29).rotation.z = -0.31;
-  ball(pose, scarf, 0.52, 1.72, 0.19, 0.11, 0.22, 0.055).rotation.z = -0.44;
-  ball(pose, gold, 0.87, 1.77, 0.17, 0.072, 0.077, 0.072);
+  const neck = new Group();
+  neck.position.set(0.6, 1.32, 0);
+  pose.add(neck);
+  ball(neck, coat, 0.05, 0.37, 0, 0.32, 0.55, 0.28).rotation.z = -0.32;
+  ball(neck, scarf, 0.16, 0.55, 0, 0.29, 0.11, 0.29).rotation.z = -0.31;
+  ball(neck, scarf, -0.08, 0.40, 0.19, 0.11, 0.22, 0.055).rotation.z = -0.44;
+
+  const bells = new Group();
+  bells.name = 'reindeer-worn-bells';
+  bells.position.set(0.39, 0.42, 0);
+  bells.rotation.y = Math.PI / 2;
+  neck.add(bells);
+  ball(bells, hooves, 0, 0.085, 0, 0.24, 0.055, 0.051);
+  for (const x of [-0.15, 0, 0.15]) {
+    const y = x === 0 ? -0.047 : 0;
+    ball(bells, gold, x, y, 0, 0.094, 0.102, 0.094);
+    ball(bells, hooves, x, y - 0.036, 0.081, 0.045, 0.014, 0.015);
+  }
 
   const head = new Group();
-  head.position.set(0.71, 1.94, 0);
-  pose.add(head);
+  head.position.set(0.11, 0.62, 0);
+  neck.add(head);
+  const carryMount = new Group();
+  carryMount.position.set(0.52, -0.18, 0);
+  carryMount.rotation.y = Math.PI / 2;
+  head.add(carryMount);
   ball(head, coat, 0.2, 0.15, 0, 0.36, 0.3, 0.28);
   ball(head, chest, 0.45, 0.025, 0, 0.27, 0.17, 0.22);
   ball(head, nose, 0.68, 0.09, 0, 0.12, 0.092, 0.128);
@@ -98,7 +116,18 @@ export function buildReindeer(scene, sphere, gold) {
 
   return {
     root,
-    animate(phase, age, gait, reducedMotion) {
+    bells,
+    carryMount,
+    dropBells() {
+      const loose = bells.clone();
+      loose.name = 'reindeer-loose-bells';
+      bells.getWorldPosition(loose.position);
+      bells.getWorldQuaternion(loose.quaternion);
+      bells.visible = false;
+      scene.add(loose);
+      return loose;
+    },
+    animate(phase, age, gait, reducedMotion, dip = 0) {
       const strength = reducedMotion ? 0.42 : 1;
       const cycle = gait ? age / (gait.footfall * 4) : 0;
       for (const [index, leg] of legs.entries()) {
@@ -110,8 +139,10 @@ export function buildReindeer(scene, sphere, gold) {
       pose.position.y = (gait ? Math.abs(Math.sin(cycle * Math.PI * 2)) * gait.stride * 0.14 : 0.07 * chuckle) * strength;
       pose.rotation.z = flinch * 0.24 * strength;
       head.rotation.z = (laughing ? 0.25 + 0.10 * chuckle : flinch * 0.36) * strength;
-      mouth.visible = laughing || phase === 'hit';
-      for (const target of targets) target.visible = phase === 'crossing';
+      neck.position.y = 1.32 - dip * 0.6;
+      neck.rotation.z = -1.25 * dip;
+      mouth.visible = laughing || phase === 'hit' || phase === 'pickup';
+      for (const target of targets) target.visible = phase === 'crossing' || phase === 'fetching';
     },
   };
 }

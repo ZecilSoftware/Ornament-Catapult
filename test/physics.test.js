@@ -1,11 +1,93 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Body, Quaternion, Vec3 } from 'cannon-es';
-import { createRoundPhysics } from '../src/physics.js';
+import { createRoundPhysics, fixedStep } from '../src/physics.js';
 import {
-  decorations, groundY, launchOrigin, presents, projectileRadius, sideTrees, testVelocity,
+  decorations, frostyShape, groundY, launchOrigin, presents, projectileRadius, sideTrees, testVelocity,
   treeLayers, treeScale, treeStar, treeZ, trunk,
 } from '../src/layout.js';
+
+test('a Super Bauble hat contact wins over Frosty’s head contact and keeps its ammo flag', () => {
+  const round = createRoundPhysics();
+  const hatHeight = frostyShape.hat.y;
+  round.addSnowman().move({ x: 0, y: groundY, z: 0 }, { x: 0, y: groundY + hatHeight, z: 0 });
+  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 2.2, z: 2.8 }, true);
+  const contacts = [];
+  shot.body.addEventListener('collide', ({ body, contact }) => {
+    if (contact.getImpactVelocityAlongNormal() >= 0.75) {
+      contacts.push({ tick: round.tick, hat: body.position.y === groundY + hatHeight });
+    }
+  });
+
+  round.step(5 * fixedStep);
+
+  const [impact, duplicate] = round.drainSnowmanImpacts();
+  assert.deepEqual(contacts, [{ tick: 3, hat: false }, { tick: 3, hat: true }]);
+  assert.equal(impact.tick, 3);
+  assert.equal(impact.hatHit, true);
+  assert.ok(impact.point.y >= groundY + hatHeight - frostyShape.hat.halfHeight);
+  assert.equal(impact.freeze, false);
+  assert.equal(impact.superBauble, true);
+  assert.equal(shot.frostyImpact, impact);
+  assert.equal(duplicate, undefined);
+  assert.deepEqual(round.drainSnowmanImpacts(), []);
+});
+
+test('a head hit knocks off the hat even when the projectile misses the brim', () => {
+  const round = createRoundPhysics();
+  const snowman = round.addSnowman();
+  snowman.move({ x: 0, y: groundY, z: 0 }, { x: 0, y: frostyShape.hat.y, z: 0 });
+  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 1.77, z: 2.8 });
+  const colliders = [];
+  shot.body.addEventListener('collide', ({ body }) => colliders.push(body));
+  round.step(5 * fixedStep);
+
+  assert.deepEqual(colliders.map(({ id }) => id), [snowman.body.id]);
+  assert.equal(round.drainSnowmanImpacts()[0].hatHit, true);
+});
+
+test('a head contact takes precedence over an earlier torso contact in the same tick', () => {
+  const round = createRoundPhysics();
+  const snowman = round.addSnowman();
+  snowman.move({ x: 0, y: groundY, z: 0 }, { x: 0, y: frostyShape.hat.y, z: 0 });
+  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 1.61, z: 2.65 });
+  const contacts = [];
+  shot.body.addEventListener('collide', ({ body, contact }) => {
+    if (contact.getImpactVelocityAlongNormal() < 0.75) return;
+    const part = body === snowman.wornHat ? 'hat' :
+      contact.si === snowman.head || contact.sj === snowman.head ? 'head' : 'torso';
+    contacts.push({ part, tick: round.tick });
+  });
+  round.step(5 * fixedStep);
+
+  assert.deepEqual(contacts, [{ part: 'torso', tick: 2 }, { part: 'head', tick: 2 }]);
+  const [impact, duplicate] = round.drainSnowmanImpacts();
+  assert.equal(impact.hatHit, true);
+  assert.equal(impact.tick, 2);
+  assert.equal(duplicate, undefined);
+});
+
+test('Frosty and his rescuer can each accept one hit in the same tick', () => {
+  const round = createRoundPhysics();
+  const frosty = round.addSnowman();
+  const helper = round.addSnowman();
+  frosty.move({ x: -2, y: 0, z: 0 }, { x: -2, y: frostyShape.hat.y, z: 0 });
+  helper.move({ x: 2, y: 0, z: 0 }, { x: 2, y: frostyShape.hat.y, z: 0 });
+  const ice = round.launch({ x: 0, y: 0, z: -70 }, { x: -2, y: 2.2, z: 2.8 }, false, true);
+  const superBauble = round.launch({ x: 0, y: 0, z: -70 }, { x: 2, y: 2.2, z: 2.8 }, true);
+  round.step(5 * fixedStep);
+
+  const impacts = round.drainSnowmanImpacts();
+  assert.equal(impacts.length, 2);
+  assert.ok(impacts.every(({ tick, hatHit }) => tick === 3 && hatHit));
+  assert.equal(ice.frostyImpact.targetIndex, frosty.index);
+  assert.equal(ice.frostyImpact.freeze, true);
+  assert.equal(ice.frostyImpact.superBauble, undefined);
+  assert.equal(superBauble.frostyImpact.targetIndex, helper.index);
+  assert.equal(superBauble.frostyImpact.freeze, false);
+  assert.equal(superBauble.frostyImpact.superBauble, true);
+  assert.deepEqual(round.drainSnowmanImpacts(), []);
+});
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {
   const round = createRoundPhysics();

@@ -8,19 +8,20 @@ const titleScreen = document.querySelector('#title-screen');
 const playButton = document.querySelector('#play');
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#round-status');
+const ammoNotice = document.querySelector('#ammo-callout');
+const [ammoTitle, ammoDetail] = ammoNotice.children;
 const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
-const goldShotButton = document.querySelector('#gold-shot');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
 const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
-const titleSoundButton = document.querySelector('#title-sound');
-const titleSoundState = titleSoundButton.querySelector('span');
+const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
+const gameplayMusicVolume = 0.5;
 const sound = createSoundEffects({ music: true });
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
@@ -30,9 +31,19 @@ const roundLabels = {
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
   'reindeer-hit': 'Reindeer hit',
+  'frosty-hit': 'Frosty hit',
+  'frosty-hat-off': 'Frosty lost his hat',
+  'frosty-frozen': 'Frosty frozen',
+  'rescuer-hit': 'Rescuer hit',
+  'rescuer-hat-off': 'Rescuer lost his hat',
+  'rescuer-frozen': 'Rescuer frozen',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
+const ammoCallouts = {
+  super: { name: 'Super Bauble', detail: 'Heavier hit', announcement: 'Super Bauble loaded. Heavier hit.' },
+  ice: { name: 'Ice Bauble', detail: 'Frozen Hit', announcement: 'Ice Bauble loaded. Frozen hit.' },
+};
 let runtime;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
@@ -56,27 +67,45 @@ function dismissMenu() {
 }
 
 function bindAudioControls() {
-  const buttons = [titleSoundButton, soundButton];
-  const update = () => {
-    for (const button of buttons) {
-      button.setAttribute('aria-pressed', String(sound.enabled));
+  const updateMusicButtons = () => {
+    for (const button of musicButtons) {
+      button.setAttribute('aria-pressed', String(sound.musicEnabled));
     }
-    titleSoundState.textContent = sound.enabled ? 'on' : 'off';
   };
-  update();
-
-  for (const button of buttons) {
+  updateMusicButtons();
+  for (const button of musicButtons) {
     button.hidden = !sound.supported;
     button.addEventListener('click', (event) => {
-      sound.setEnabled(!sound.enabled);
-      sound.unlock(event);
-      update();
+      sound.setMusicEnabled(!sound.musicEnabled);
+      if (sound.musicEnabled) sound.unlock(event);
+      updateMusicButtons();
     }, options);
   }
 
-  // Let a Sound button's click apply mute before trying to start audio.
+  soundButton.hidden = !sound.supported;
+  soundButton.setAttribute('aria-pressed', String(sound.enabled));
+  soundButton.addEventListener('click', (event) => {
+    sound.setEnabled(!sound.enabled);
+    if (sound.enabled) sound.unlock(event);
+    soundButton.setAttribute('aria-pressed', String(sound.enabled));
+  }, options);
+
+  let focused = document.hasFocus();
+  const updateMusicActivity = () => sound.setMusicActive(focused && !document.hidden);
+  window.addEventListener('blur', () => {
+    focused = false;
+    updateMusicActivity();
+  }, options);
+  window.addEventListener('focus', () => {
+    focused = true;
+    updateMusicActivity();
+  }, options);
+  document.addEventListener('visibilitychange', updateMusicActivity, options);
+  updateMusicActivity();
+
+  // Apply the new toggle state before attempting to unlock audio from the click.
   const unlock = (event) => {
-    if (event.target instanceof Element && event.target.closest('#title-sound, #sound')) return;
+    if (event.target instanceof Element && event.target.closest('#title-music, #music, #sound')) return;
     sound.unlock(event);
   };
   const capture = { ...options, capture: true };
@@ -126,12 +155,6 @@ function bindGameControls() {
     updateEffectsButton();
   }, options);
   launchButton.addEventListener('click', launch, options);
-  goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
-  goldShotButton.addEventListener('click', () => {
-    if (runtime.setHeavyShot(!runtime.heavyShot)) {
-      goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
-    }
-  }, options);
   resetButton.addEventListener('click', () => {
     runtime.reset();
     dismissMenu();
@@ -139,6 +162,7 @@ function bindGameControls() {
 }
 
 function startGame(event) {
+  sound.setMusicVolume(gameplayMusicVolume);
   sound.unlock(event);
   titleScreen.hidden = true;
   viewport.hidden = false;
@@ -146,11 +170,19 @@ function startGame(event) {
     viewport,
     scoreTarget: score,
     scoreNotice: missPenalty,
+    ammoNotice,
     sound,
-    onRoundState(state) {
-      status.textContent = roundLabels[state];
+    onRoundState(state, loadedAmmo) {
+      const callout = ammoCallouts[loadedAmmo];
+      ammoNotice.hidden = !callout;
+      ammoNotice.dataset.ammo = loadedAmmo;
+      if (callout) {
+        ammoTitle.textContent = `${callout.name}!`;
+        ammoDetail.textContent = callout.detail;
+      }
+      const announcement = callout ? ` ${callout.announcement}` : '';
+      status.textContent = roundLabels[state] + announcement;
       launchButton.disabled = state === 'in-flight';
-      goldShotButton.disabled = state === 'in-flight';
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {
         missPenalty.hidden = false;

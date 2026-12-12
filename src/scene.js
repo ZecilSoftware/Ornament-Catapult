@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGiftEffects } from './gift-effects.js';
+import { buildFrosty } from './frosty-model.js';
 import { buildReindeer } from './reindeer-model.js';
 import { buildSanta } from './santa-model.js';
 import { createImpactEffects } from './impact-effects.js';
@@ -396,6 +397,7 @@ export function createScene() {
   const gifts = groupOfPresents.children;
   const extraGifts = extraPresentGroup.children;
   const santa = buildSanta(scene, sphere, box, gold);
+  const frosty = buildFrosty(scene, sphere);
   const reindeer = buildReindeer(scene, sphere, gold);
   const { slingshot, moveBands } = buildSlingshot(scene, gold, sphere);
   const { templates, loadOrnament } = createLauncherOrnaments();
@@ -408,7 +410,7 @@ export function createScene() {
   const giftEffects = createGiftEffects(scene, [...gifts, ...extraGifts], wraps, box, sphere, gold);
 
   return {
-    scene, camera, templates, tree, branches, decorations, extraDecorations, gifts, extraGifts, santa, reindeer,
+    scene, camera, templates, tree, branches, decorations, extraDecorations, gifts, extraGifts, santa, reindeer, frosty,
     ground, sideTreeModels, slingshot, loadOrnament, moveBands,
     resize(aspect) {
       frameCamera(camera, aspect);

@@ -2,10 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { decorations, groundY, maxPull, presents, projectileRadius, sideTrees, testVelocity, treeLayers, treeZ } from '../src/layout.js';
+import { decorations, frostyShape, groundY, launchForward, launchOrigin, maxPull, presents, projectileRadius, sideTrees, testVelocity, treeLayers, treeZ } from '../src/layout.js';
 
-async function withBrowserPage(run, plugins = []) {
-  const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
+async function withBrowserPage(run, plugins = [], { fixedAmmo = true } = {}) {
+  const ammoFixture = {
+    name: 'test-ammo-random',
+    transform(source, id) {
+      if (!id.endsWith('/src/runtime.js')) return;
+      // Keep existing scoring fixtures on standard ammo unless a test supplies its own rolls.
+      return source.replace('ammoRandom = Math.random', 'ammoRandom = window.ornamentAmmoRandom ?? (() => 0.5)');
+    },
+  };
+  const server = await createServer({
+    plugins: fixedAmmo ? [ammoFixture, ...plugins] : plugins,
+    server: { host: '127.0.0.1', port: 0 },
+  });
   try {
     await server.listen();
     const browser = await chromium.launch({
@@ -75,23 +86,30 @@ test('the title remains usable without WebGL and Play reports the requirement', 
   });
 });
 
-test('music waits for a gesture, loops across Play and Reset, and follows Sound', async () => {
+test('music follows its own toggle, plays at half gain in-game, and resumes after focus returns', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       const AudioContext = window.AudioContext;
-      window.music = { contexts: 0, starts: 0, stops: 0 };
+      window.music = { starts: [], stops: 0 };
+      let hidden = false;
+      Object.defineProperty(document, 'hidden', { get: () => hidden });
+      window.setTabHidden = (value) => {
+        hidden = value;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
       window.AudioContext = class extends AudioContext {
-        constructor() {
-          super();
-          window.music.contexts += 1;
-        }
         createBufferSource() {
           const source = super.createBufferSource();
+          const connect = source.connect.bind(source);
           const start = source.start.bind(source);
           const stop = source.stop.bind(source);
+          source.connect = (node) => {
+            if (source.loop) window.musicGain = node.gain;
+            return connect(node);
+          };
           source.start = (...args) => {
             if (source.loop) {
-              window.music.starts += 1;
+              window.music.starts.push(args[1]);
               window.music.duration = source.buffer.duration;
               window.music.hasSamples = source.buffer.getChannelData(0).some((sample) => sample !== 0);
             }
@@ -108,6 +126,7 @@ test('music waits for a gesture, loops across Play and Reset, and follows Sound'
     const snapshot = () => page.evaluate(() => window.music);
     const play = page.getByRole('button', { name: 'Play', exact: true });
     const sound = page.getByRole('button', { name: 'Sound', exact: true });
+    const music = page.getByRole('button', { name: 'Music', exact: true });
     const menu = page.getByRole('button', { name: 'Game menu' });
     const title = page.getByRole('heading', { name: 'Ornament Catapult' });
 
@@ -115,22 +134,26 @@ test('music waits for a gesture, loops across Play and Reset, and follows Sound'
     await title.evaluate((heading) => heading.dispatchEvent(new PointerEvent('pointerdown', {
       bubbles: true, pointerType: 'mouse',
     })));
-    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
-    await sound.tap();
-    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { starts: [], stops: 0 });
+    assert.equal(await music.getAttribute('aria-pressed'), 'true');
+    await music.tap();
+    assert.equal(await music.getAttribute('aria-pressed'), 'false');
     await play.click();
     await menu.click();
-    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
-    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
+    assert.equal(await music.getAttribute('aria-pressed'), 'false');
+    assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await snapshot(), { starts: [], stops: 0 });
 
     await page.reload();
     await title.tap();
-    await page.waitForFunction(() => window.music.starts === 1);
+    await page.waitForFunction(() => window.music.starts.length === 1);
     assert.equal(await play.isVisible(), true);
     const playing = await snapshot();
     assert.equal(playing.hasSamples, true);
     assert.ok(playing.duration > 17 && playing.duration < 18);
+    assert.equal(await page.evaluate(() => window.musicGain.value), 1);
     await play.click();
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
     assert.deepEqual(await snapshot(), playing);
@@ -138,10 +161,46 @@ test('music waits for a gesture, loops across Play and Reset, and follows Sound'
     await menu.click();
     await sound.click();
     assert.equal(await sound.getAttribute('aria-pressed'), 'false');
-    assert.deepEqual(await snapshot(), { ...playing, stops: 1 });
-    await sound.click();
-    assert.equal(await sound.getAttribute('aria-pressed'), 'true');
-    assert.deepEqual(await snapshot(), { ...playing, starts: 2, stops: 1 });
+    assert.equal(await music.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await snapshot(), playing);
+
+    const blurred = await page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'));
+      return { starts: window.music.starts.length, stops: window.music.stops };
+    });
+    assert.deepEqual(blurred, { starts: 1, stops: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const resumed = await snapshot();
+    assert.equal(resumed.starts.length, 2);
+    assert.ok(resumed.starts[1] > 0 && resumed.starts[1] < playing.duration);
+    assert.equal(resumed.stops, 1);
+    const hidden = await page.evaluate(() => {
+      window.setTabHidden(true);
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      return { starts: window.music.starts.length, stops: window.music.stops };
+    });
+    assert.deepEqual(hidden, { starts: 2, stops: 2 });
+    await page.evaluate(() => window.setTabHidden(false));
+    const visible = await snapshot();
+    assert.equal(visible.starts.length, 3);
+    assert.ok(visible.starts[2] > 0 && visible.starts[2] < playing.duration);
+    assert.equal(visible.stops, 2);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.5) < 0.001);
+
+    await music.click();
+    assert.equal(await music.getAttribute('aria-pressed'), 'false');
+    await page.evaluate(() => {
+      window.setTabHidden(true);
+      window.setTabHidden(false);
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    assert.deepEqual(await snapshot(), { ...visible, stops: 3 });
+    await music.click();
+    assert.equal(await music.getAttribute('aria-pressed'), 'true');
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { ...visible, starts: [...visible.starts, 0], stops: 3 });
   });
 });
 
@@ -264,10 +323,11 @@ test('the game still launches when Web Audio is unavailable', async () => {
     });
     await page.goto(url);
     await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Music', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByRole('button', { name: 'Game menu' }).click();
     assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Music', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Test launch' }).click();
     await page.locator('#round-status').getByText('Tree hit', { exact: true }).waitFor();
   });
@@ -513,16 +573,29 @@ const renderProbe = {
   },
   load(id) {
     if (id === '/ornament-projectile-probe.js') return `
-      import { Box, Cylinder, Plane, World } from 'cannon-es';
-      import { groundY, presents, treeZ } from '/src/layout.js';
+      import { Body, Box, Cylinder, Plane, Sphere, World } from 'cannon-es';
+      import { frostyShape, groundY, presents, treeZ } from '/src/layout.js';
 
       window.ornamentShots = [];
       const collisionTargets = new WeakMap();
+      const snowmanHeads = new WeakMap();
+      const wornHats = new WeakSet();
+      const { halfWidth, halfHeight } = frostyShape.hat;
       const addBody = World.prototype.addBody;
       World.prototype.addBody = function (body) {
         const result = addBody.call(this, body);
         const shape = body.shapes[0];
         const { x, y, z } = body.position;
+        if (body.type === Body.KINEMATIC) {
+          if (shape instanceof Box && shape.halfExtents.x === halfWidth &&
+              shape.halfExtents.y === halfHeight && shape.halfExtents.z === halfWidth) {
+            wornHats.add(body);
+          } else if (body.shapes.length === frostyShape.body.length && body.shapes.every((part, index) =>
+            part instanceof Sphere && part.radius === frostyShape.body[index].radius &&
+            body.shapeOffsets[index].y === frostyShape.body[index].y)) {
+            snowmanHeads.set(body, body.shapes.at(-1));
+          }
+        }
         // Identify layout bodies while they are still at their starting positions.
         if (shape instanceof Box) {
           const index = presents.findIndex((gift) => x === gift.x && z === gift.z && y === groundY + gift.height / 2);
@@ -530,7 +603,7 @@ const renderProbe = {
         } else if (shape instanceof Cylinder && body.mass === 0 && x === 0 && y === 0 && z === treeZ) {
           collisionTargets.set(body, { target: 'trunk' });
         }
-        if (body.velocity.lengthSquared() > 0) {
+        if (shape instanceof Sphere && body.velocity.lengthSquared() > 0) {
           const shot = {
             position: body.position.clone(),
             velocity: body.velocity.clone(),
@@ -542,6 +615,7 @@ const renderProbe = {
             collisionListeners: this.bodies.map((entry) => entry._listeners?.collide?.length ?? 0),
             grounded: false,
             firstCollision: null,
+            snowmanContacts: [],
             get verticalSpeed() { return body.velocity.y; },
             get active() { return body.world !== null; },
             redirect(position, velocity) {
@@ -550,7 +624,10 @@ const renderProbe = {
               body.aabbNeedsUpdate = true;
             },
           };
-          body.addEventListener('collide', ({ body: target }) => {
+          body.addEventListener('collide', ({ body: target, contact }) => {
+            const head = snowmanHeads.get(target);
+            if (wornHats.has(target)) shot.snowmanContacts.push('hat');
+            else if (head) shot.snowmanContacts.push(contact.si === head || contact.sj === head ? 'head' : 'torso');
             if (target.shapes[0] instanceof Plane) {
               shot.grounded = true;
               shot.firstCollision ??= { target: 'snow' };
@@ -624,6 +701,28 @@ const renderProbe = {
         framedCamera.copy(camera).updateProjectionMatrix();
         const projectionShift = Math.hypot(...[8, 9].map((index) =>
           camera.projectionMatrix.elements[index] - framedCamera.projectionMatrix.elements[index]));
+        const frost = scene.getObjectByName('frosty');
+        const topHat = scene.getObjectByName('frosty-top-hat');
+        const rescuer = scene.getObjectByName('frosty-rescuer');
+        window.frostyFrame = {
+          position: frost?.visible ? frost.position.toArray() : null,
+          hat: topHat?.visible ? topHat.position.toArray() : null,
+          rescuer: Boolean(rescuer?.visible),
+          frozen: Boolean(frost?.visible && frost.children[0].children[0].material.color.getHex() === 0x7cd7ff),
+        };
+        const positionOf = (model) => model?.visible ? model.position.toArray() : null;
+        const hatUp = (hat) => hat ? new Vector3(0, 1, 0).applyQuaternion(hat.quaternion).y : null;
+        const helperHat = scene.getObjectByName('frosty-rescuer-top-hat');
+        window.snowmanHats = {
+          frostyUp: hatUp(topHat),
+          brimBelowCrown: topHat ? (
+            topHat.getObjectByName('hat-brim').getWorldPosition(new Vector3()).y <
+              topHat.getObjectByName('hat-crown').getWorldPosition(new Vector3()).y
+          ) : false,
+          rescuerUp: hatUp(helperHat),
+          rescuerHat: positionOf(helperHat),
+          replacement: positionOf(scene.getObjectByName('frosty-rescuer-2')),
+        };
         window.ornamentFrame = {
           readyPoint,
           aimSight,
@@ -674,6 +773,8 @@ const renderProbe = {
           celebrationSize: scene.getObjectByName('celebration-sparks').material.size,
           celebrationPoint: scene.getObjectByName('celebration-sparks').position.toArray(),
           giftPulse: scene.getObjectByName('gift-opening-pulse').visible,
+          superBaubleBursts: scene.getObjectsByProperty('name', 'super-bauble-sparks')
+            .filter(({ visible }) => visible).map(({ position }) => position.toArray()),
           sparkBursts: scene.getObjectsByProperty('name', 'impact-sparks').filter(({ visible }) => visible)
             .map(({ position, geometry, material }) => {
               const count = geometry.drawRange.count;
@@ -832,8 +933,28 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
 });
 
 test('the preset scores its chain reaction and replays two complete rounds without duplicate bodies or listeners', async () => {
+  const lateReindeerCrossing = {
+    name: 'test-late-reindeer-crossing',
+    enforce: 'pre',
+    resolveId(id) {
+      if (id === './reindeer-crossing.js') return '\0test-late-reindeer-crossing';
+    },
+    load(id) {
+      if (id !== '\0test-late-reindeer-crossing') return;
+      // Use the late end of the crossing's delay range so the replay ends before it starts.
+      return `
+        import { createReindeerCrossing as createCrossing } from '/src/reindeer-crossing.js';
+        export function createReindeerCrossing(options) {
+          return createCrossing({ ...options, random: () => 0.99 });
+        }
+      `;
+    },
+  };
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
+      // Keep random character visits outside this fixture's body-count checkpoints.
+      const random = Math.random;
+      Math.random = () => 0.5 + random() / 2;
       const addEventListener = EventTarget.prototype.addEventListener;
       window.controlBindings = [];
       EventTarget.prototype.addEventListener = function (type, listener, options) {
@@ -1035,7 +1156,8 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.match(result.finalStatus, /^Ready/);
     assert.deepEqual(result.finalPosition, result.ready.worldPosition);
 
-    assert.equal(result.bindings.length, 8);
+    assert.equal(result.bindings.length, 9);
+    assert.equal(result.bindings.filter((type) => type === 'blur').length, 2);
     assert.deepEqual(result.finalBindings, result.bindings);
     assert.equal(result.launches.length, 4);
     const [aborted, first, consecutive, replay] = result.launches;
@@ -1057,7 +1179,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       assert.equal(launch.collisionListeners.filter((count) => count === 1).length,
         1 + decorations.length + presents.length);
     }
-  }, [renderProbe]);
+  }, [renderProbe, lateReindeerCrossing]);
 });
 
 test('the standard combo survives a two-second stall after impact at a 283 ms FX-on cadence', async () => {
@@ -1197,6 +1319,9 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     const sound = page.getByRole('button', { name: 'Sound', exact: true });
     await page.keyboard.press('Tab');
     assert.equal(await sound.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    const music = page.getByRole('button', { name: 'Music', exact: true });
+    assert.equal(await music.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Tab');
     assert.equal(await launch.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Enter');
@@ -2153,78 +2278,302 @@ test('all 20 random draws load one model and keep it through drag and flight', a
   }, [renderProbe]);
 });
 
-test('the Gold toggle changes impact strength and survives reset and replay', async () => {
+test('Super Bauble reloads announce the heavier shot and keep its flourish through impact', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      const rolls = [0.099, 0.2, 0.02];
+      window.ammoRollCount = 0;
+      window.ornamentAmmoRandom = () => rolls[window.ammoRollCount++];
       let callback;
       let elapsed = 0;
       window.requestAnimationFrame = (next) => { callback = next; };
       window.advanceFrame = () => callback((elapsed += 1000 / 60));
     });
-    await openPlayfield(page, url);
-    const menu = page.getByRole('button', { name: 'Game menu' });
-    const gold = page.getByRole('button', { name: 'Heavy gold shot' });
-    const launch = page.getByRole('button', { name: 'Test launch' });
-    const reset = page.getByRole('button', { name: 'Reset' });
-    await page.evaluate(async () => {
-      await import('/ornament-render-probe.js');
-      window.advanceFrame();
-    });
 
-    async function fireAndReset(expectedMass, goldSelected) {
-      await menu.click();
-      assert.equal(await gold.getAttribute('aria-pressed'), String(goldSelected));
-      await launch.click();
-      const reaction = await page.evaluate(() => {
-        const gold = document.querySelector('#gold-shot');
-        const disabledInFlight = gold.disabled;
+    for (const reducedMotion of [false, true]) {
+      await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
+      await page.setViewportSize(reducedMotion ? { width: 280, height: 200 } : { width: 800, height: 450 });
+      await openPlayfield(page, url);
+      const result = await page.evaluate(async () => {
+        await import('/ornament-render-probe.js');
+        const launch = document.querySelector('#launch');
+        const reset = document.querySelector('#reset');
+        const message = document.querySelector('#ammo-callout');
         const status = document.querySelector('#round-status');
-        let frames = 0;
-        while (status.textContent === 'In flight' && frames < 60) {
-          window.advanceFrame();
-          frames += 1;
-        }
-        const { mass, speed } = window.ornamentShots.at(-1);
-        const { attached, models } = window.ornamentFrame;
-        return { mass, speed, disabledInFlight, status: status.textContent,
-          tilt: attached.parentTilt, loaded: models[0].name };
-      });
-      assert.equal(reaction.status, 'Tree hit');
-      assert.equal(reaction.disabledInFlight, true);
-      assert.equal(reaction.mass, expectedMass);
-      assert.ok(Math.abs(reaction.speed - 60) < 1e-9);
-      assert.equal(reaction.loaded === 'Heavy gold bauble', goldSelected);
+        const snapshot = () => ({
+          model: window.ornamentFrame.models[0].name,
+          hidden: message.hidden,
+          announcement: status.textContent,
+          animation: getComputedStyle(message).animationName,
+          flourishes: window.ornamentFrame.superBaubleBursts,
+          rolls: window.ammoRollCount,
+        });
+        const hit = () => {
+          for (let frame = 0; frame < 60 && status.textContent === 'In flight'; frame += 1) {
+            window.advanceFrame();
+          }
+        };
 
-      await menu.click();
-      await reset.click();
-      const restored = await page.evaluate(() => {
         window.advanceFrame();
-        return {
+        const opening = snapshot();
+        launch.click();
+        hit();
+        const superReload = snapshot();
+        const { mass: standardMass, speed: standardSpeed } = window.ornamentShots.at(-1);
+
+        launch.click();
+        window.advanceFrame();
+        const superLaunch = snapshot();
+        hit();
+        const superImpact = snapshot();
+        const { mass: superMass, speed: superSpeed } = window.ornamentShots.at(-1);
+        const impactPoints = window.ornamentFrame.sparkBursts.map(({ point }) => point);
+
+        launch.click();
+        hit();
+        const secondSuperReload = snapshot();
+        reset.click();
+        window.advanceFrame();
+        const restored = {
+          ...snapshot(),
           score: document.querySelector('#chaos-score-value').textContent,
           fired: window.ornamentFrame.firedCount,
-          loaded: window.ornamentFrame.models[0].name,
-          pendingAwards: document.querySelectorAll('.score-flights > span').length,
+        };
+        launch.click();
+        const resetReplayMass = window.ornamentShots.at(-1).mass;
+
+        return { opening, superReload, superLaunch, superImpact, impactPoints, secondSuperReload,
+          restored, standardMass, standardSpeed, superMass, superSpeed, resetReplayMass,
+          goldToggle: Boolean(document.querySelector('#gold-shot')) };
+      });
+
+      assert.equal(result.goldToggle, false);
+      assert.notEqual(result.opening.model, 'Super Bauble');
+      assert.equal(result.opening.rolls, 0);
+      assert.equal(result.opening.hidden, true);
+      assert.equal(result.standardMass, 0.5);
+      assert.equal(result.superReload.model, 'Super Bauble');
+      assert.equal(result.superReload.hidden, false);
+      assert.match(result.superReload.announcement, /^Tree hit.*Super Bauble/);
+      assert.equal(result.superReload.animation, reducedMotion ? 'none' : 'ammo-reveal');
+      assert.deepEqual(result.superReload.flourishes, []);
+      assert.equal(result.superLaunch.hidden, true);
+      assert.equal(result.superLaunch.flourishes.length, reducedMotion ? 0 : 1);
+      assert.equal(result.superMass, 1.25);
+      assert.ok(Math.abs(result.standardSpeed - 60) < 1e-9);
+      assert.equal(result.standardSpeed, result.superSpeed);
+
+      assert.equal(result.superImpact.announcement, 'Tree hit');
+      assert.notEqual(result.superImpact.model, 'Super Bauble');
+      assert.equal(result.superImpact.hidden, true);
+      if (reducedMotion) assert.deepEqual(result.superImpact.flourishes, []);
+      else assert.ok(result.superImpact.flourishes.some((point) =>
+        point[2] < -7 && result.impactPoints.some((impact) =>
+          point.every((axis, index) => axis === impact[index]))), 'Impact flourish survives a standard reload');
+
+      assert.equal(result.secondSuperReload.model, 'Super Bauble');
+      assert.notEqual(result.restored.model, 'Super Bauble');
+      assert.equal(result.restored.hidden, true);
+      assert.deepEqual(result.restored.flourishes, []);
+      assert.equal(result.restored.rolls, 3);
+      assert.equal(result.restored.score, '000000');
+      assert.equal(result.restored.fired, 0);
+      assert.equal(result.resetReplayMass, 0.5);
+    }
+  }, [renderProbe]);
+});
+
+test('flying awards clear both rare ammo callouts at 1280 × 720', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      window.ornamentAmmoRandom = () => window.ammoRoll;
+      let callback;
+      let frame = -1;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(++frame * 1000 / 60);
+    });
+    await openPlayfield(page, url);
+    for (const [roll, ammo] of [[0.099, 'super'], [0.1, 'ice']]) {
+      const result = await page.evaluate(async (reloadRoll) => {
+        await document.fonts.load('14px "Press Start 2P"');
+        window.ammoRoll = reloadRoll;
+        document.querySelector('#reset').click();
+        const callout = document.querySelector('#ammo-callout');
+        const score = document.querySelector('#chaos-score-value');
+        const labels = () => [...document.querySelectorAll('.score-flights > span')];
+        const overlapFrames = [];
+        const arrivalMismatches = [];
+        let detachmentFrames = 0;
+        window.advanceFrame();
+        document.querySelector('#launch').click();
+        for (let frame = 0; frame < 240; frame += 1) {
+          const before = labels();
+          const previousScore = Number(score.textContent);
+          window.advanceFrame();
+          const after = labels();
+          const landed = before.filter((label) => !label.isConnected)
+            .reduce((total, label) => total + Number(label.textContent.split('+').at(-1).replaceAll(',', '')), 0);
+          if (Number(score.textContent) - previousScore !== landed) arrivalMismatches.push(frame);
+          if (callout.hidden) continue;
+          if (after.some((label) => label.textContent === '+5,000')) detachmentFrames += 1;
+          const card = callout.getBoundingClientRect();
+          if (after.some((label) => {
+            const bounds = label.getBoundingClientRect();
+            return bounds.left < card.right && bounds.right > card.left &&
+              bounds.top < card.bottom && bounds.bottom > card.top;
+          })) overlapFrames.push(frame);
+        }
+        return { detachmentFrames, overlapFrames, arrivalMismatches, score: score.textContent, pending: labels().length, ammo: callout.dataset.ammo };
+      }, roll);
+      assert.equal(result.ammo, ammo);
+      assert.ok(result.detachmentFrames > 0);
+      assert.deepEqual(result.overlapFrames, []);
+      assert.deepEqual(result.arrivalMismatches, []);
+      assert.equal(result.score, '045000');
+      assert.equal(result.pending, 0);
+    }
+  });
+});
+
+test('the Ice Bauble callout leaves room for touch controls on compact and portrait screens', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      window.ornamentAmmoRandom = () => 0.1;
+      let callback;
+      let frame = -1;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(++frame * 1000 / 60);
+    });
+    for (const [width, height] of [[280, 200], [320, 640], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      const reducedMotion = width === 390;
+      await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
+      await openPlayfield(page, url);
+      const initial = await page.evaluate(async () => {
+        await import('/ornament-render-probe.js');
+        await document.fonts.load('9px "Press Start 2P"');
+        window.advanceFrame();
+        document.querySelector('#launch').click();
+        window.ornamentShots.at(-1).redirect({ x: 7, y: 0.32, z: 0 }, { x: 0, y: -8, z: 0 });
+        window.advanceFrame();
+        window.advanceFrame();
+        document.querySelector('#game-menu-toggle').click();
+        window.calloutOverlaps = (selectors) => {
+          const card = document.querySelector('#ammo-callout').getBoundingClientRect();
+          return selectors.filter((selector) => {
+            const bounds = document.querySelector(selector).getBoundingClientRect();
+            return card.left < bounds.right && card.right > bounds.left &&
+              card.top < bounds.bottom && card.bottom > bounds.top;
+          });
+        };
+        return {
+          grab: window.ornamentFrame.readyPoint,
+          announcement: document.querySelector('#round-status').textContent,
+          missVisible: !document.querySelector('#miss-penalty').hidden,
+          card: document.querySelector('#ammo-callout').getBoundingClientRect().toJSON(),
+          grabBounds: document.querySelector('.ornament-grab-target').getBoundingClientRect().toJSON(),
+          overlaps: window.calloutOverlaps([
+            '#game-menu-panel', '#chaos-score-value', '#miss-penalty', '.ornament-grab-target',
+          ]),
         };
       });
-      assert.equal(restored.score, '000000');
-      assert.equal(restored.fired, 0);
-      assert.equal(restored.pendingAwards, 0);
-      assert.equal(restored.loaded === 'Heavy gold bauble', goldSelected);
-      return reaction.tilt;
+      assert.match(initial.announcement, /^Missed\..*Ice Bauble loaded\. Frozen hit\.$/);
+      assert.equal(initial.missVisible, true);
+      assert.deepEqual(initial.overlaps, [], JSON.stringify({ card: initial.card, grab: initial.grabBounds }));
+      const callout = page.locator('#ammo-callout');
+      assert.equal(await callout.getByText('Ice Bauble!', { exact: true }).isVisible(), true);
+      assert.equal(await callout.getByText('Frozen Hit', { exact: true }).isVisible(), true);
+      assert.equal(await callout.evaluate((element) => getComputedStyle(element).animationName),
+        reducedMotion ? 'none' : 'ammo-reveal');
+      const touch = await touchInput(page);
+      await touch('touchStart', [initial.grab]);
+      await advanceCharge(page, 500);
+      await page.evaluate(() => window.advanceFrame());
+      assert.equal(await page.getByText('Draw 50%', { exact: true }).isVisible(), true);
+      assert.deepEqual(await page.evaluate(() => window.calloutOverlaps([
+        '.draw-readout', '#chaos-score-value', '.ornament-grab-target',
+      ])), [], `Draw HUD clearance at ${width} × ${height}`);
+      await touch('touchCancel');
+      assert.equal(await callout.isVisible(), true);
     }
+  }, [renderProbe]);
+});
 
-    const standardTilt = await fireAndReset(0.5, false);
-    assert.equal(await fireAndReset(0.5, false), standardTilt);
-    await menu.click();
-    await gold.click();
-    await menu.press('Escape');
-    const goldTilt = await fireAndReset(1.25, true);
-    assert.ok(Math.abs(goldTilt) > Math.abs(standardTilt));
-    assert.equal(await fireAndReset(1.25, true), goldTilt);
-    await menu.click();
-    await gold.click();
-    await menu.press('Escape');
-    assert.equal(await fireAndReset(0.5, false), standardTilt);
+test('the compact HUD stays clear with six score digits, an Ice Bauble, and flying combos', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      window.ornamentAmmoRandom = () => 0.1;
+      let callback;
+      let frame = -1;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(++frame * 1000 / 60);
+    });
+    await openPlayfield(page, url);
+    const grab = await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      await document.fonts.load('16px "Press Start 2P"');
+      window.advanceFrame();
+      document.querySelector('#launch').click();
+      const callout = document.querySelector('#ammo-callout');
+      for (let frame = 0; frame < 60 && callout.hidden; frame += 1) window.advanceFrame();
+      return window.ornamentFrame.readyPoint;
+    });
+    assert.equal(await page.getByText('Ice Bauble!', { exact: true }).isVisible(), true);
+    const touch = await touchInput(page);
+    await touch('touchStart', [grab]);
+    await advanceCharge(page, 500);
+    const result = await page.evaluate(() => {
+      const score = document.querySelector('#chaos-score-value');
+      const draw = document.querySelector('.draw-readout');
+      const hint = draw.querySelector('small');
+      const card = document.querySelector('#ammo-callout');
+      const range = document.createRange();
+      const viewport = document.querySelector('#viewport').getBoundingClientRect();
+      let scoreProblems = 0;
+      let badgeFrames = 0;
+      let hintOverlaps = 0;
+      let drawGap = Infinity;
+      for (let frame = 0; frame < 140; frame += 1) {
+        // Reproduce the accumulated HUD total while the real points from the preset fly in.
+        score.textContent = '145000';
+        window.advanceFrame();
+        score.textContent = '145000';
+        range.selectNodeContents(score);
+        const digits = range.getBoundingClientRect();
+        if (range.getClientRects().length !== 1 || digits.left < viewport.left || digits.right > viewport.right) {
+          scoreProblems += 1;
+        }
+        drawGap = Math.min(drawGap, card.getBoundingClientRect().top - draw.getBoundingClientRect().bottom);
+        const hintBounds = hint.getBoundingClientRect();
+        for (const badge of document.querySelectorAll('.combo-award')) {
+          badgeFrames += 1;
+          const bounds = badge.getBoundingClientRect();
+          if (bounds.left < hintBounds.right && bounds.right > hintBounds.left &&
+              bounds.top < hintBounds.bottom && bounds.bottom > hintBounds.top) hintOverlaps += 1;
+        }
+      }
+      return {
+        scoreProblems, badgeFrames, hintOverlaps, drawGap,
+        drawVisible: !draw.hidden && hint.getBoundingClientRect().height > 0,
+        hint: hint.textContent,
+      };
+    });
+    await touch('touchCancel');
+    assert.equal(result.hint, 'Two fingers cancel');
+    assert.equal(result.drawVisible, true);
+    assert.ok(result.badgeFrames > 0);
+    assert.deepEqual({ scoreProblems: result.scoreProblems, hintOverlaps: result.hintOverlaps },
+      { scoreProblems: 0, hintOverlaps: 0 });
+    assert.ok(result.drawGap >= 8, `Expected at least 8 CSS px of Draw clearance, got ${result.drawGap}`);
   }, [renderProbe]);
 });
 
@@ -2378,12 +2727,13 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     const reset = await page.getByRole('button', { name: 'Reset' }).boundingBox();
     const effects = await page.getByRole('button', { name: 'Enhanced effects' }).boundingBox();
     const sound = await page.getByRole('button', { name: 'Sound' }).boundingBox();
+    const music = await page.getByRole('button', { name: 'Music' }).boundingBox();
     const launch = await page.getByRole('button', { name: 'Test launch' }).boundingBox();
+    assert.equal(await page.getByRole('button', { name: 'Ice shot (freeze Frosty)' }).count(), 0);
     const panel = await page.locator('#game-menu-panel').boundingBox();
     const canvas = await page.locator('canvas').boundingBox();
     assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
-    const gold = await page.getByRole('button', { name: 'Heavy gold shot' }).boundingBox();
-    const actions = [reset, effects, sound, launch, gold];
+    const actions = [reset, effects, sound, music, launch];
     for (const [index, bounds] of actions.entries()) {
       const previous = actions[index - 1];
       assert.equal(bounds.y, reset.y);
@@ -2833,4 +3183,323 @@ test('a real mouse drag sticks to the visible left, right, and far grove trees',
       assert.equal(result.resetAttachments, 0);
     }
   }, [renderProbe]);
+});
+
+test('Frosty escapes 50% faster and reacts to fired ammo through repeat rescues', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      let callback;
+      let frameTime = 0;
+      Math.random = () => 0;
+      window.ammoRoll = 0.1;
+      window.ornamentAmmoRandom = () => window.ammoRoll;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = (step = 1000 / 60) => callback((frameTime += step));
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPlayfield(page, url);
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    const reset = page.getByRole('button', { name: 'Reset' });
+    await menu.click();
+    const fx = page.getByRole('button', { name: 'Enhanced effects' });
+    if (await fx.isVisible() && await fx.getAttribute('aria-pressed') === 'true') await fx.click();
+    await menu.press('Escape');
+    await page.evaluate(async () => {
+      const { Scene } = await import('/ornament-render-probe.js');
+      const probe = Scene.prototype.onBeforeRender;
+      Scene.prototype.onBeforeRender = function (...args) {
+        probe.apply(this, args);
+        // Fast-forward the round without drawing clearing geometry on every synthetic frame.
+        args[2].layers.disableAll();
+      };
+    });
+
+    async function takeShot(targetY, expectedStatus) {
+      const { target, grab, size, walkSpeed } = await page.evaluate(() => {
+        let previous;
+        for (let i = 0; i < 360; i += 1) {
+          window.advanceFrame(75);
+          const position = window.frostyFrame.position;
+          if (previous && position && position[0] >= -1.8 && position[0] < -1.4) {
+            const { width, height } = document.querySelector('canvas').getBoundingClientRect();
+            const target = position.map((value, axis) => value + (value - previous[axis]) * 0.165 / 0.075);
+            const walkSpeed = Math.hypot(...position.map((value, axis) => value - previous[axis])) / 0.075;
+            return { target, grab: window.ornamentFrame.readyPoint, size: Math.min(width, height), walkSpeed };
+          }
+          previous = position;
+        }
+        throw new Error('Frosty did not cross the aim lane');
+      });
+      const dx = target[0] - (launchOrigin.x - launchForward.x * maxPull);
+      const dz = target[2] - (launchOrigin.z - launchForward.z * maxPull);
+      const distance = Math.hypot(dx, dz);
+      const yaw = Math.atan2(dx * -launchForward.z + dz * launchForward.x,
+        dx * launchForward.x + dz * launchForward.z);
+      const pitch = Math.atan2(targetY - launchOrigin.y + 0.5 * 9.81 * (distance / 90) ** 2, distance);
+      const pixelsPerRadian = 1.5 * size / Math.PI;
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      await advanceCharge(page, 1000);
+      await page.mouse.move(grab.x + yaw * pixelsPerRadian, grab.y - pitch * pixelsPerRadian);
+      await page.mouse.up();
+      const contact = await page.evaluate(() => {
+        const status = document.querySelector('#round-status');
+        for (let i = 0; i < 60 && status.textContent === 'In flight'; i += 1) window.advanceFrame();
+        const shot = window.ornamentShots.at(-1);
+        // Keep later rebounds from adding unrelated tree points to the Frosty totals.
+        if (status.textContent.startsWith('Frosty')) shot.redirect({ x: -26, y: 1, z: 0 }, { x: -5, y: 0, z: 0 });
+        return { state: status.textContent, mass: shot.mass, origin: shot.position, velocity: shot.velocity,
+          firstCollision: shot.firstCollision, frosty: window.frostyFrame };
+      });
+      assert.equal(contact.state, expectedStatus, JSON.stringify({ target, grab, yaw, pitch, contact }));
+      assert.equal(contact.mass, 0.5);
+      return walkSpeed;
+    }
+
+    const sample = (frames) => page.evaluate((count) => {
+      for (let i = 0; i < count; i += 1) window.advanceFrame();
+      const score = document.querySelector('#chaos-score-value').textContent;
+      const overlay = document.querySelector('.score-flights').textContent;
+      return { score, overlay, frosty: window.frostyFrame, hats: window.snowmanHats,
+        ammo: window.ornamentFrame.models[0].name };
+    }, frames);
+
+    async function hitWornHat(owner, expectedStatus) {
+      await menu.click();
+      await page.getByRole('button', { name: 'Test launch' }).click();
+      const result = await page.evaluate((hatOwner) => {
+        const [x, y, z] = hatOwner === 'Frosty' ? window.frostyFrame.hat : window.snowmanHats.rescuerHat;
+        const shot = window.ornamentShots.at(-1);
+        // Use a controlled flight from the loaded ammo to target the moving hat at close range.
+        shot.redirect({ x, y: y + 0.13, z: z + 1.2 }, { x: 0, y: 0, z: -45 });
+        const status = document.querySelector('#round-status');
+        for (let i = 0; i < 20 && status.textContent === 'In flight'; i += 1) window.advanceFrame();
+        shot.redirect({ x: -26, y: 1, z: 0 }, { x: -5, y: 0, z: 0 });
+        return status.textContent;
+      }, owner);
+      assert.equal(result, expectedStatus);
+    }
+
+    const loadIceViaMiss = () => page.evaluate(() => {
+      window.ammoRoll = 0.199;
+      document.querySelector('#launch').click();
+      window.ornamentShots.at(-1).redirect({ x: 7, y: 0.32, z: 0 }, { x: 0, y: -8, z: 0 });
+      window.advanceFrame();
+      window.advanceFrame();
+      window.ammoRoll = 0.2;
+      return window.ornamentFrame.models[0].name;
+    });
+
+    async function interruptRescuer(expectedStatus) {
+      await page.evaluate(() => {
+        // Wait until the first rescuer has lifted Frosty's hat clear of the snow.
+        for (let i = 0; i < 720; i += 1) {
+          window.advanceFrame();
+          if (window.snowmanHats.rescuerHat && window.frostyFrame.hat[1] > 1.15) return;
+        }
+        throw new Error('The first rescuer did not pick up Frosty’s hat');
+      });
+      await hitWornHat('rescuer', expectedStatus);
+    }
+
+    const observeCallout = (phrase) => page.evaluate((message) => {
+      const flights = document.querySelector('.score-flights');
+      for (let i = 0; i < 1_200; i += 1) {
+        window.advanceFrame();
+        if (flights.textContent.includes(message)) {
+          return { text: flights.textContent, frosty: window.frostyFrame, hats: window.snowmanHats };
+        }
+      }
+      throw new Error('Expected rescue callout was not shown');
+    }, phrase);
+
+    // The ordinary hit still dances and scores normally while the next ornament is Ice.
+    await takeShot(1.18, 'Frosty hit Ice Bauble loaded. Frozen hit.');
+    const start = await sample(1);
+    assert.equal(start.ammo, 'Ice bauble');
+    assert.equal(start.frosty.frozen, false);
+    assert.ok(start.hats.frostyUp > 0.99 && start.hats.brimBelowCrown);
+    const danced = await sample(11);
+    assert.ok(Math.abs(start.frosty.position[0] - danced.frosty.position[0]) > 0.08);
+    assert.equal((await sample(50)).score, '010000');
+
+    await menu.click();
+    await reset.click();
+    assert.notEqual((await sample(1)).ammo, 'Ice bauble');
+    await page.evaluate(() => { window.ammoRoll = 0.2; });
+    const walkSpeed = await takeShot(frostyShape.hat.y + 0.13, 'Frosty lost his hat');
+    const dropped = await sample(110);
+    assert.ok(dropped.frosty.hat[1] < 0.6);
+    assert.equal(dropped.score, '010000');
+    assert.equal(dropped.frosty.rescuer, false);
+    assert.equal((await sample(135)).frosty.rescuer, false);
+    await interruptRescuer('Rescuer lost his hat');
+    const interrupted = await sample(110);
+    assert.equal(interrupted.score, '020000');
+    assert.ok(interrupted.frosty.hat[1] < 0.6);
+    assert.ok(interrupted.hats.rescuerHat[1] < 0.6);
+    assert.equal(interrupted.hats.replacement, null);
+
+    const rescued = await observeCallout('Frosty rescued');
+    assert.ok(rescued.frosty.hat[1] >= 2.2 && rescued.hats.frostyUp > 0.99 && rescued.hats.brimBelowCrown);
+    assert.ok(rescued.hats.replacement);
+    const escaping = await sample(8);
+    const escapeSpeed = Math.hypot(...escaping.frosty.position.map((value, axis) =>
+      value - rescued.frosty.position[axis])) / (8 / 60);
+    assert.ok(Math.abs(escapeSpeed / walkSpeed - 1.5) < 1e-6, `Escape speed ratio was ${escapeSpeed / walkSpeed}`);
+    assert.ok(escaping.frosty.position[0] > rescued.frosty.position[0]);
+    await hitWornHat('Frosty', 'Frosty lost his hat');
+    const strandedAgain = await sample(60);
+    assert.ok(strandedAgain.frosty.hat[1] < 0.6);
+    assert.equal(strandedAgain.score, '030000');
+
+    const helperRescued = await observeCallout('Rescuer rescued');
+    assert.ok(helperRescued.hats.rescuerHat[1] >= 2.2 && helperRescued.hats.rescuerUp > 0.99);
+    const rescuedAgain = await observeCallout('Frosty rescued');
+    assert.ok(rescuedAgain.frosty.hat[1] >= 2.2);
+    const afterExit = await sample(360);
+    assert.equal(afterExit.score, '030000');
+    assert.equal(afterExit.frosty.position, null);
+
+    await menu.click();
+    await reset.click();
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    // The Ice hit still freezes Frosty while the next ornament is standard.
+    await takeShot(1.18, 'Frosty frozen');
+    const frozen = await sample(90);
+    assert.equal(frozen.score, '049000');
+    assert.notEqual(frozen.ammo, 'Ice bauble');
+    assert.equal(frozen.frosty.frozen, true);
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    await interruptRescuer('Rescuer frozen');
+    assert.equal((await sample(90)).score, '098000');
+    const reversal = await observeCallout('Frosty thawed');
+    assert.match(reversal.text, /Frosty thawed −50,000/);
+    assert.equal((await sample(90)).score, '048000');
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    await hitWornHat('Frosty', 'Frosty frozen');
+    const refrozen = await sample(90);
+    // A third reload miss costs 1,000, and Frosty's repeat freeze earns 50,000.
+    assert.equal(refrozen.score, '097000');
+    assert.equal(refrozen.frosty.frozen, true);
+    assert.notEqual(refrozen.ammo, 'Ice bauble');
+    const helperReversal = await observeCallout('Rescuer thawed');
+    assert.match(helperReversal.text, /Rescuer thawed −50,000/);
+    const repeatReversal = await observeCallout('Frosty thawed');
+    assert.match(repeatReversal.text, /Frosty thawed −50,000/);
+    assert.equal((await sample(150)).score, '−003000');
+
+    await menu.click();
+    await reset.click();
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    await takeShot(1.18, 'Frosty frozen');
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    await interruptRescuer('Rescuer frozen');
+    await menu.click();
+    await reset.click();
+    const cleared = await sample(360);
+    assert.equal(cleared.score, '000000');
+    assert.equal(cleared.overlay, '');
+    assert.deepEqual(cleared.frosty, { position: null, hat: null, rescuer: false, frozen: false });
+    assert.notEqual(cleared.ammo, 'Ice bauble');
+    assert.equal(cleared.hats.rescuerHat, null);
+    assert.equal(cleared.hats.replacement, null);
+  }, [renderProbe]);
+});
+
+test('a real-time pointer shot just below Frosty’s brim knocks off his hat', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 640, height: 480 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPlayfield(page, url);
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    await menu.click();
+    const fx = page.getByRole('button', { name: 'Enhanced effects' });
+    if (await fx.isVisible() && await fx.getAttribute('aria-pressed') === 'true') await fx.click();
+    await menu.press('Escape');
+    await page.evaluate(async () => {
+      const { Scene } = await import('/ornament-render-probe.js');
+      const probe = Scene.prototype.onBeforeRender;
+      Scene.prototype.onBeforeRender = function (renderer, scene, camera) {
+        probe.call(this, renderer, scene, camera);
+        const previous = window.frostyAimSample;
+        const position = window.frostyFrame.position;
+        const now = performance.now();
+        const dt = Math.min(0.08, (now - previous?.now) / 1000);
+        const velocity = position && previous?.position && dt > 0 ?
+          position.map((axis, index) => (axis - previous.position[index]) / dt) : null;
+        const reindeer = scene.getObjectByName('reindeer');
+        window.frostyAimSample = { position, velocity, now, reindeerX: reindeer.visible ? reindeer.position.x : Infinity };
+      };
+    });
+
+    const pointer = await page.context().newCDPSession(page);
+
+    async function fireAtHead() {
+      await page.waitForFunction(() => {
+        const frame = window.frostyAimSample;
+        return Math.abs(frame?.position?.[0]) < 4 && Math.abs(frame.reindeerX) > 6;
+      }, null, { timeout: 65_000 });
+      const grab = await page.evaluate(() => window.ornamentFrame.readyPoint);
+      await page.mouse.move(grab.x, grab.y);
+      const earlierShots = await page.evaluate(() => window.ornamentShots.length);
+      await page.mouse.down();
+      const draw = page.getByRole('meter', { name: 'Draw' });
+      await draw.waitFor();
+      const drawAtRelease = await page.waitForFunction(() => {
+        const charge = document.querySelector('meter').value / 100;
+        if (charge < 0.87) return;
+        const { velocity } = window.frostyAimSample;
+        if (!velocity?.[0]) return;
+        const { width, height } = document.querySelector('canvas').getBoundingClientRect();
+        return { hat: window.frostyFrame.hat, velocity, width, height, charge };
+      });
+      const aim = await drawAtRelease.jsonValue();
+      const origin = [launchOrigin.x - launchForward.x * aim.charge * maxPull,
+        launchOrigin.z - launchForward.z * aim.charge * maxPull];
+      const flightTime = Math.hypot(aim.hat[0] - origin[0], aim.hat[2] - origin[1]) / (90 * aim.charge);
+      const dx = aim.hat[0] + aim.velocity[0] * (flightTime + 0.03) - origin[0];
+      const dz = aim.hat[2] + aim.velocity[2] * (flightTime + 0.03) - origin[1];
+      const yaw = Math.atan2(dx * -launchForward.z + dz * launchForward.x,
+        dx * launchForward.x + dz * launchForward.z);
+      const pitch = Math.atan2(aim.hat[1] - 0.54 - launchOrigin.y + 0.5 * 9.81 * flightTime ** 2, Math.hypot(dx, dz));
+      const pixelsPerRadian = 1.5 * Math.min(aim.width, aim.height) / Math.PI;
+      await pointer.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: grab.x + yaw * pixelsPerRadian,
+        y: grab.y - pitch * pixelsPerRadian,
+        button: 'left',
+        clickCount: 1,
+      });
+
+      const result = await page.waitForFunction((earlierShots) => {
+        const status = document.querySelector('#round-status').textContent;
+        if (window.ornamentShots.length > earlierShots && status !== 'In flight') return {
+          status, shot: window.ornamentShots.at(-1), frosty: window.frostyFrame,
+        };
+      }, earlierShots);
+      return { aim, impact: await result.jsonValue() };
+    }
+
+    const attempts = [];
+    let result;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt) {
+        await menu.click();
+        await page.getByRole('button', { name: 'Reset' }).click();
+      }
+      const shot = await fireAtHead();
+      attempts.push(shot);
+      const contacts = shot.impact.shot.snowmanContacts;
+      // Only a head hit with no direct hat contact exercises the new rule.
+      if (contacts.includes('head') && !contacts.includes('hat')) {
+        result = shot;
+        break;
+      }
+    }
+    assert.ok(result, `No head contact without a hat contact: ${JSON.stringify(attempts)}`);
+    assert.match(result.impact.status, /^Frosty lost his hat/, JSON.stringify(result));
+    await page.waitForFunction(() => window.frostyFrame.hat?.[1] < 0.7);
+  }, [renderProbe], { fixedAmmo: false });
 });

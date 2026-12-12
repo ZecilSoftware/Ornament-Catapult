@@ -141,6 +141,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   }, options);
 
   return {
+    drawReadout,
     update,
     clear,
     resize(width, height) {
