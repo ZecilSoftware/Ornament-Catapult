@@ -38,6 +38,7 @@ async function createTestFile(page) {
   await page.getByRole('button', { name: 'Slot 1, New game' }).click();
   await page.getByLabel('Player name').fill('Tester');
   await page.getByRole('button', { name: 'Start game' }).click();
+  await page.getByRole('button', { name: 'Free Play', exact: true }).click();
 }
 
 async function openPlayfield(page, url, options) {
@@ -72,6 +73,8 @@ test('the animated title opens a fresh playfield with the keyboard', async () =>
     await page.keyboard.press('Enter');
     await page.keyboard.type('Tester');
     await page.keyboard.press('Enter');
+    assert.equal(await page.getByRole('heading', { name: 'The North Pole Atlas' }).isVisible(), true);
+    await page.getByRole('button', { name: 'Free Play' }).press('Enter');
     assert.equal(await playfield.evaluate((region) => region === document.activeElement), true);
     assert.equal(await playfield.locator('canvas').count(), 1);
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
@@ -119,6 +122,7 @@ test('three save files keep independent cookie checkpoints and can be erased and
       await button('Slot ' + slot + ', New game').tap();
       await nameInput.fill(name);
       await button('Start game').tap();
+      await button('Free Play').tap();
     };
 
     await page.goto(url);
@@ -150,6 +154,7 @@ test('three save files keep independent cookie checkpoints and can be erased and
     await page.reload();
     await button('Play').tap();
     await button('Slot 1, Élise & 雪').tap();
+    await button('Free Play').tap();
     assert.equal(await score.textContent(), earned);
     await menu.tap();
     await button('Reset').tap();
@@ -194,6 +199,7 @@ test('root and nested installations create and erase independent cookie saves', 
       await button('Slot 1, New game').click();
       await page.getByLabel('Player name').fill(name);
       await button('Start game').click();
+      await button('Free Play').click();
       await button('Back to files').click();
     };
     const erase = async (name) => {
@@ -300,6 +306,7 @@ test('music follows its own toggle, plays at half gain in-game, and resumes afte
     assert.equal(await page.evaluate(() => window.musicGain.value), 1);
     await play.click();
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    await page.getByRole('button', { name: 'Free Play', exact: true }).click();
     await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
@@ -411,6 +418,7 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
         document.cookie = 'ornament_save_v2_%2F_1=' + encodeURIComponent(JSON.stringify(file)) + '; Path=/';
         document.querySelector('#play').click();
         document.querySelector('.file-slot').click();
+        document.querySelector('#free-play').click();
       });
       const grab = await page.evaluate(async () => {
         const fx = document.querySelector('#effects');
@@ -2070,6 +2078,7 @@ test('leaving a new file before any shot preserves the loaded ornament', async (
     await page.evaluate(() => { Math.random = () => 0.99; });
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    await page.getByRole('button', { name: 'Free Play', exact: true }).click();
     assert.equal(await loadedOrnament(), 'Round bauble');
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
   }, [renderProbe]);
@@ -2118,6 +2127,7 @@ test('reopening a file restores the damaged clearing and spends the first-tree a
     await page.reload();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    await page.getByRole('button', { name: 'Free Play', exact: true }).click();
     const restored = await page.evaluate(async () => {
       await import('/ornament-render-probe.js');
       const fx = document.querySelector('#effects');
@@ -3960,4 +3970,100 @@ test('pointer shots can freeze a hatless snowman and strand rescuers during appr
     });
     assert.equal(Number((await sample(100)).score), beforeThaw - 50_000);
   }, [renderProbe]);
+});
+
+test('the atlas uncovers locations, saves campaign clears by slot, and retains Free Play', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      let callback;
+      let now = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrames = (count) => {
+        for (let frame = 0; frame < count; frame += 1) callback(now += 75);
+      };
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const field = page.getByRole('region', { name: 'Playfield' });
+    const pins = page.getByRole('group', { name: 'Discovered locations' }).getByRole('button');
+    const result = page.getByRole('dialog');
+    const playLevel = button('Play level');
+    const createFile = async (slot, name) => {
+      await button(`Slot ${slot}, New game`).tap();
+      await page.getByLabel('Player name').fill(name);
+      await button('Start game').tap();
+    };
+    const disableFX = async () => {
+      const effects = page.locator('#effects');
+      if (await effects.getAttribute('aria-pressed') === 'true') await effects.evaluate((element) => element.click());
+    };
+
+    await page.goto(url);
+    await button('Play').tap();
+    await createFile(1, 'Tester');
+    assert.equal(await pins.count(), 1);
+    assert.equal(await page.locator('canvas').count(), 0);
+    assert.equal(await page.locator('#briefing-title').textContent(), 'First Flurry');
+    assert.match(await page.locator('#briefing-medals').textContent(), /Bronze ≤ 20 s.*Silver ≤ 10 s.*Gold ≤ 5 s/);
+    assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
+
+    await playLevel.tap();
+    await disableFX();
+    await field.press('Enter');
+    await page.evaluate(() => window.advanceFrames(15));
+    assert.equal(await result.getByRole('heading').textContent(), 'GOLD medal');
+    await button('Back to map').tap();
+    assert.equal(await pins.count(), 2);
+    assert.equal(await page.locator('#briefing-medals [data-earned="true"]').count(), 3);
+    assert.match(await page.locator('#briefing-record').textContent(), /Best score [\d,]+/);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#briefing-title').textContent(), 'Tinsel Drop');
+
+    await playLevel.tap();
+    await field.press('Enter');
+    await page.evaluate(() => window.advanceFrames(25));
+    assert.equal(await result.getByRole('heading').textContent(), 'GOLD medal');
+    await button('Back to map').tap();
+    assert.equal(await pins.count(), 3);
+    await pins.last().tap();
+    assert.equal(await page.locator('#briefing-title').textContent(), 'Rip the Ribbon');
+
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await playLevel.click();
+    const fireAtGift = async (dx, dy) => {
+      const grab = await page.locator('.ornament-grab-target').boundingBox();
+      const x = Math.round(grab.x + grab.width / 2);
+      const y = Math.round(grab.y + grab.height / 2);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy);
+      await advanceCharge(page, 290);
+      await page.mouse.up();
+      await page.evaluate(() => window.advanceFrames(20));
+    };
+    await fireAtGift(-35, 17);
+    const giftProgress = await page.locator('#attempt-count').textContent();
+    assert.match(giftProgress, /^Goal [12] \/ 2$/);
+    if (giftProgress === 'Goal 1 / 2') await fireAtGift(55, 8);
+    assert.equal(await result.getByRole('heading').textContent(), 'GOLD medal');
+    await button('Back to map').tap();
+    await pins.last().tap();
+    assert.equal(await pins.count(), 4);
+    assert.equal(await page.locator('#briefing-title').textContent(), 'Special Delivery');
+    assert.equal(await button('Coming soon').isDisabled(), true);
+
+    await page.reload();
+    await button('Play').tap();
+    await button('Slot 1, Tester').tap();
+    assert.equal(await pins.count(), 4);
+    await button('Free Play').tap();
+    assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
+    await button('Game menu').tap();
+    await button('Files').tap();
+    await createFile(2, 'Other player');
+    assert.equal(await pins.count(), 1);
+    assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
+  });
 });

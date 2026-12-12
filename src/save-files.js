@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
+import { recordResult } from './campaign-progress.js';
 
 export const slotCount = 3;
 export const maxNameLength = 18;
@@ -131,6 +132,12 @@ export function createSaveFiles(document) {
       if (file?.id !== id || !Number.isSafeInteger(score)) return;
       if (file.score === score && JSON.stringify(file.checkpoint) === JSON.stringify(checkpoint)) return;
       write(index, { ...file, score, best: Math.max(file.best, score), checkpoint });
+    },
+    saveResult(index, id, levelId, result) {
+      const file = read(index);
+      if (file?.id !== id) return;
+      const campaign = recordResult(file.campaign, levelId, result);
+      if (campaign !== file.campaign) write(index, { ...file, campaign });
     },
     erase(index, id) {
       if (read(index)?.id === id) write(index, null);

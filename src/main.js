@@ -1,10 +1,13 @@
 import { createRuntime, missPenaltyPoints } from './runtime.js';
 import { bindAppInstallation } from './install-app.js';
 import { bindFileSelect } from './file-select.js';
+import { ticksPerSecond } from './campaign-progress.js';
+import { bindWorldMap } from './world-map.js';
 import { createSoundEffects } from './sound-effects.js';
 import './style.css';
 import './title-screen.css';
 import './file-select.css';
+import './world-map.css';
 
 const titleScreen = document.querySelector('#title-screen');
 const playButton = document.querySelector('#play');
@@ -21,6 +24,13 @@ const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
 const filesButton = document.querySelector('#files');
+const mapButton = document.querySelector('#level-map');
+const campaignHud = document.querySelector('#campaign-hud');
+const attemptClock = document.querySelector('#attempt-clock');
+const attemptCount = document.querySelector('#attempt-count');
+const resultDialog = document.querySelector('#attempt-result');
+const attemptHeading = document.querySelector('#attempt-heading');
+const attemptSummary = document.querySelector('#attempt-summary');
 const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
@@ -49,10 +59,17 @@ const ammoCallouts = {
 };
 let runtime;
 let activeSlot;
+let activeLevel;
 let enhancedEffects = true;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
-const files = bindFileSelect({ onPlay: startGame, onBack: showTitle, signal: bindings.signal });
+const files = bindFileSelect({ onPlay: openFileMap, onBack: showTitle, signal: bindings.signal });
+const worldMap = bindWorldMap({
+  onPlay: (level, event) => startGame(activeSlot, files.read(activeSlot), event, level),
+  onFreePlay: (event) => startGame(activeSlot, files.read(activeSlot), event),
+  onFiles: showFiles,
+  signal: bindings.signal,
+});
 bindAppInstallation(options, dismissMenu);
 
 function hideMissPenalty() {
@@ -160,6 +177,17 @@ function bindGameControls() {
     dismissMenu();
   }, options);
   filesButton.addEventListener('click', showFiles, options);
+  mapButton.addEventListener('click', returnToMap, options);
+  document.querySelector('#attempt-map').addEventListener('click', returnToMap, options);
+  document.querySelector('#attempt-retry').addEventListener('click', () => {
+    resultDialog.close();
+    runtime?.reset();
+    viewport.focus();
+  }, options);
+  resultDialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    returnToMap();
+  }, options);
   document.querySelector('#error-files').addEventListener('click', showFiles, options);
 }
 
@@ -169,7 +197,8 @@ function showTitle() {
   playButton.focus();
 }
 
-function showFiles() {
+function leavePlayfield() {
+  resultDialog.close();
   runtime?.saveCheckpoint();
   runtime?.dispose();
   runtime = undefined;
@@ -180,11 +209,38 @@ function showFiles() {
   error.hidden = true;
   titleScreen.hidden = true;
   sound.setMusicVolume(1);
+}
+
+function showFiles() {
+  leavePlayfield();
+  worldMap.hide();
   files.show(activeSlot);
 }
 
-function startGame(index, file, event) {
+function openFileMap(index, file) {
   activeSlot = index;
+  activeLevel = undefined;
+  files.hide();
+  worldMap.show(file);
+}
+
+function returnToMap() {
+  leavePlayfield();
+  const file = files.read(activeSlot);
+  if (file) worldMap.show(file, activeLevel?.id);
+  else showFiles();
+}
+
+function startGame(index, file, event, level) {
+  if (!file) {
+    showFiles();
+    return;
+  }
+  activeLevel = level;
+  worldMap.hide();
+  campaignHud.hidden = !level;
+  mapButton.hidden = !level;
+  filesButton.hidden = Boolean(level);
   sound.setMusicVolume(gameplayMusicVolume);
   sound.unlock(event);
   files.hide();
@@ -196,10 +252,25 @@ function startGame(index, file, event) {
     ammoNotice,
     sound,
     disposeSound: false,
-    initialScore: file.score,
-    initialCheckpoint: file.checkpoint,
-    onCheckpointChange(value, checkpoint) {
+    level,
+    initialScore: level ? 0 : file.score,
+    initialCheckpoint: level ? undefined : file.checkpoint,
+    onCheckpointChange: level ? undefined : (value, checkpoint) => {
       files.saveCheckpoint(index, file.id, value, checkpoint);
+    },
+    onAttemptChange({ ticks, count, goal, result }) {
+      const seconds = Math.max(0, level.limits.bronze - ticks / ticksPerSecond);
+      const timeLabel = `${level.name} · ${Math.ceil(seconds)} s`;
+      if (attemptClock.textContent !== timeLabel) attemptClock.textContent = timeLabel;
+      const countLabel = `Goal ${count} / ${goal}`;
+      if (attemptCount.textContent !== countLabel) attemptCount.textContent = countLabel;
+      if (!result) return;
+      if (result.medal) files.saveResult(index, file.id, level.id, result);
+      attemptHeading.textContent = result.medal ? `${result.medal.toUpperCase()} medal` : 'Time’s up';
+      const storageWarning = files.isSessionFile(index) ? ' Progress is saved for this session only.' : '';
+      attemptSummary.textContent = `${level.name} · ${(ticks / ticksPerSecond).toFixed(2)} s · ${result.score.toLocaleString()} points.${storageWarning}`;
+      dismissMenu();
+      resultDialog.showModal();
     },
     onRoundState(state, loadedAmmo) {
       const callout = ammoCallouts[loadedAmmo];
@@ -210,7 +281,9 @@ function startGame(index, file, event) {
         ammoDetail.textContent = callout.detail;
       }
       const announcement = callout ? ` ${callout.announcement}` : '';
-      status.textContent = roundLabels[state] + announcement;
+      const challenge = level && state === 'ready'
+        ? ` ${level.goals.join(' ')} Use the arrow keys to aim, plus or minus to adjust draw, and Enter to fire.` : '';
+      status.textContent = roundLabels[state] + announcement + challenge;
       launchButton.disabled = state === 'in-flight';
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {
@@ -257,6 +330,8 @@ if (import.meta.hot) {
     runtime?.dispose();
     sound.dispose();
     files.hide();
+    worldMap.hide();
+    resultDialog.close();
     viewport.hidden = true;
     titleScreen.hidden = false;
     playButton.disabled = true;

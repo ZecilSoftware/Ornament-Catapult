@@ -10,6 +10,7 @@ async function createTestFile(page) {
   await page.getByRole('button', { name: 'Slot 1, New game' }).click();
   await page.getByLabel('Player name').fill('Tester');
   await page.getByRole('button', { name: 'Start game' }).click();
+  await page.getByRole('button', { name: 'Free Play', exact: true }).click();
 }
 
 test('a subpath build offers installation in the compact menu and plays offline', async (t) => {
@@ -73,6 +74,7 @@ test('a subpath build offers installation in the compact menu and plays offline'
   await page.reload();
   await play.click();
   await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+  await page.getByRole('button', { name: 'Free Play', exact: true }).click();
   await menu.click();
   await page.getByRole('button', { name: 'Test launch' }).click();
   await page.waitForFunction(() => document.querySelector('#round-status').textContent.startsWith('Tree hit'));
@@ -97,6 +99,7 @@ test('a subpath build offers installation in the compact menu and plays offline'
   await ipad.goto(`${url}?standalone`);
   await ipadPlay.click();
   await ipad.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+  await ipad.getByRole('button', { name: 'Free Play', exact: true }).click();
   await ipadMenu.click();
   assert.equal(await hint.isVisible(), false);
 });

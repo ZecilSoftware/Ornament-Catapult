@@ -130,6 +130,9 @@ export function bindFileSelect({ onPlay, onBack, signal }) {
       eraseDialog.close();
       screen.hidden = true;
     },
+    read: storage.read,
     saveCheckpoint: storage.saveCheckpoint,
+    saveResult: storage.saveResult,
+    isSessionFile: storage.isSessionFile,
   };
 }

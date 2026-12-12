@@ -51,6 +51,36 @@
           </form>
         </dialog>
       </section>
+      <section id="world-map" aria-labelledby="atlas-heading" hidden>
+        <header class="atlas-header">
+          <button id="map-files" type="button">‹ Files</button>
+          <div>
+            <h2 id="atlas-heading">The North Pole Atlas</h2>
+            <p><bdi id="atlas-player"></bdi><span id="atlas-progress"></span></p>
+          </div>
+          <button id="free-play" type="button">Free Play</button>
+        </header>
+        <div class="atlas-layout">
+          <div class="atlas-map-window">
+            <div class="atlas-map" role="group" aria-label="Discovered locations">
+              <div id="atlas-trail" aria-hidden="true"></div>
+              <div id="atlas-locations"></div>
+            </div>
+          </div>
+          <article class="santa-book" aria-labelledby="briefing-title">
+            <p class="book-title">Santa’s Book of Naughty &amp; Nice</p>
+            <div id="briefing-art" aria-hidden="true"></div>
+            <div id="briefing-details" aria-live="polite">
+              <p id="briefing-number"></p>
+              <h3 id="briefing-title"></h3>
+              <ul id="briefing-goals"></ul>
+              <p id="briefing-record"></p>
+              <ul id="briefing-medals" aria-label="Medal times"></ul>
+            </div>
+            <button id="play-level" type="button">Play level</button>
+          </article>
+        </div>
+      </section>
       <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status" tabindex="-1" hidden>
         <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
         <p id="ammo-callout" aria-hidden="true" hidden>
@@ -66,6 +96,10 @@
           <span id="chaos-score-value">000000</span>
           <span id="miss-penalty" aria-hidden="true" hidden></span>
         </output>
+        <div id="campaign-hud" hidden>
+          <strong id="attempt-clock"></strong>
+          <span id="attempt-count"></span>
+        </div>
         <div class="game-menu">
           <button id="game-menu-toggle" type="button" aria-label="Game menu" aria-expanded="false" aria-controls="game-menu-panel" disabled>
             <span class="hamburger-icon" aria-hidden="true"></span>
@@ -76,12 +110,21 @@
             <button id="sound" type="button" aria-pressed="false" hidden>Sound</button>
             <button id="music" type="button" aria-pressed="false" hidden>Music</button>
             <button id="launch" type="button" disabled>Test launch</button>
+            <button id="level-map" type="button" hidden>Map</button>
             <button id="files" type="button">Files</button>
             <button id="install-app" type="button" hidden>Install app</button>
             <p id="install-hint" hidden>Share → Add to Home Screen</p>
           </div>
         </div>
       </div>
+      <dialog id="attempt-result" aria-labelledby="attempt-heading" aria-describedby="attempt-summary">
+        <h2 id="attempt-heading"></h2>
+        <p id="attempt-summary"></p>
+        <div>
+          <button id="attempt-map" type="button" autofocus>Back to map</button>
+          <button id="attempt-retry" type="button">Retry</button>
+        </div>
+      </dialog>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

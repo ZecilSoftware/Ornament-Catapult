@@ -2,9 +2,10 @@ import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
+import { createAttempt } from './campaign-progress.js';
 import { applyPose } from './checkpoint-pose.js';
 import { createFrostyCrossing } from './frosty-crossing.js';
-import { launchOrigin, testVelocity, treeZ } from './layout.js';
+import { launchOrigin, presents, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics, fixedStep } from './physics.js';
 import { createReindeerCrossing } from './reindeer-crossing.js';
 import { validateRoundCheckpoint } from './round-checkpoint.js';
@@ -48,6 +49,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
 export function createRuntime({
   viewport, onRoundState, scoreTarget, scoreNotice, ammoNotice, onScoreChange = () => {}, sound = createSoundEffects(),
   initialScore = 0, initialCheckpoint, onCheckpointChange, disposeSound = true, ammoRandom = Math.random,
+  level, onAttemptChange = () => {},
 }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
@@ -97,11 +99,14 @@ export function createRuntime({
   let previousFrame;
   let frameId;
   let disposed = false;
+  let attempt;
+  let attemptAccumulator = 0;
 
   const aim = bindAim({
     canvas,
     camera,
-    isReady: () => state !== 'in-flight',
+    isReady: () => state !== 'in-flight' && !attempt?.finished,
+    keyboardTarget: level ? viewport : undefined,
     setAimPosition(position) {
       projectile.position.copy(position);
       moveBands(position);
@@ -179,7 +184,7 @@ export function createRuntime({
   }
 
   function loadNext(nextState, saved) {
-    const roll = nextState === 'ready' ? 1 : ammoRandom();
+    const roll = level || nextState === 'ready' ? 1 : ammoRandom();
     ammo = saved?.[0] ?? (roll < superBaubleCutoff ? 'super' : roll < iceBaubleCutoff ? 'ice' : 'standard');
     projectile = loadOrnament(ammo === 'super', ammo === 'ice', saved?.[1]);
     projectile.position.copy(launchOrigin);
@@ -405,6 +410,9 @@ export function createRuntime({
     activeShots.clear();
     crossing?.clear();
     frostyCrossing?.clear();
+    attempt = level ? createAttempt(level) : undefined;
+    attemptAccumulator = 0;
+    if (level) onAttemptChange({ ticks: 0, count: 0, goal: level.objective.count });
     round = createRoundPhysics();
     visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa);
     crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
@@ -426,7 +434,7 @@ export function createRuntime({
 
   function launch({ velocity, position = launchOrigin }, multiplier) {
     const { x, y, z } = velocity;
-    if (disposed || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
+    if (disposed || attempt?.finished || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
     const scaledVelocity = scaleLaunchVelocity(velocity, multiplier);
@@ -444,16 +452,17 @@ export function createRuntime({
     return true;
   }
 
-  function frame(now) {
-    const elapsed = previousFrame === undefined ? 0 : Math.min((now - previousFrame) / 1000, 0.08);
-    previousFrame = now;
-    impactEffects.update(elapsed, reduceMotion.matches);
+  function updateRound(elapsed) {
+    const events = attempt ? {} : undefined;
     giftEffects.update(elapsed, landToy);
     const visitWasActive = visit.active;
     if (crossing.hasLooseBells || frostyCrossing.hasStrandedSnowmen) roundNeedsSaving = true;
-    visit.update(elapsed);
-    crossing.update(elapsed, reduceMotion.matches);
-    const frostyRescue = frostyCrossing.update(elapsed, reduceMotion.matches);
+    let frostyRescue;
+    if (!attempt) {
+      visit.update(elapsed);
+      crossing.update(elapsed, reduceMotion.matches);
+      frostyRescue = frostyCrossing.update(elapsed, reduceMotion.matches);
+    }
     const simulate = activeShots.size > 0 || reactionTime > 0 || round.hasMovingProps || visitWasActive;
     const frameRound = round;
     if (elapsed > 0 && simulate) {
@@ -465,6 +474,7 @@ export function createRuntime({
       const comboImpacts = new Set();
       const secondaryImpacts = [];
       let frameDetachments = 0;
+      let startingBaubles = 0;
       activeRound.step(elapsed, {
         onReactionTick(tick) {
           const contacts = activeRound.drainSecondaryImpacts();
@@ -472,6 +482,7 @@ export function createRuntime({
           const movedProps = activeRound.drainMovedProps();
           secondaryImpacts.push(...contacts);
           frameDetachments += detachments.length;
+          if (events) startingBaubles += detachments.filter(({ starting }) => starting).length;
           scoreReactionTick(tick, { detachments, secondaryImpacts: contacts, movedProps }, reactionAwards, comboImpacts);
         },
       });
@@ -561,7 +572,11 @@ export function createRuntime({
       if (sideTreeImpacts.length && frameDetachments) reactionTime = reactionDuration;
 
       const giftBursts = round.drainGiftBursts();
-      visit.recordDisturbance(giftBursts);
+      if (events) {
+        events.treeHit = treeImpact ? 1 : 0;
+        events.startingBauble = startingBaubles;
+        events.startingGift = giftBursts.filter(({ impact }) => impact.targetIndex < presents.length).length;
+      } else visit.recordDisturbance(giftBursts);
       for (const burst of giftBursts) {
         giftEffects.burst(burst);
         impactEffects.pulseGift(burst.impact.point, reduceMotion.matches);
@@ -605,7 +620,36 @@ export function createRuntime({
       roundNeedsSaving = true;
       addAwards([{ ...frostyRescue, tick: round.tick }]);
     }
+    if (attempt) {
+      const update = attempt.advance(events, checkpointScore);
+      if (update.result) {
+        aim.clear();
+        aim.setReady(false);
+        scoreFlights?.clear();
+        setScore(checkpointScore);
+      }
+      onAttemptChange(update);
+    }
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
+  }
+
+  function frame(now) {
+    const frameElapsed = previousFrame === undefined ? 0 : (now - previousFrame) / 1000;
+    previousFrame = now;
+    const elapsed = Math.min(frameElapsed, 0.08);
+    impactEffects.update(elapsed, reduceMotion.matches);
+    if (!attempt) {
+      updateRound(elapsed);
+    } else if (!document.hidden && !attempt.finished) {
+      // Commit each objective and score after its own simulation tick, even on a slow frame.
+      attemptAccumulator += Math.min(frameElapsed, 5 * fixedStep);
+      while (!disposed && !attempt.finished && attemptAccumulator + 1e-9 >= fixedStep) {
+        attemptAccumulator -= fixedStep;
+        updateRound(fixedStep);
+      }
+    }
+
+    if (disposed) return;
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
     aim.update();
     aimSight.setReducedMotion(reduceMotion.matches);
@@ -627,6 +671,11 @@ export function createRuntime({
     frameId = requestAnimationFrame(frame);
   }
 
+  const visibility = new AbortController();
+  if (level) document.addEventListener('visibilitychange', () => {
+    previousFrame = undefined;
+    if (document.hidden) aim.clear();
+  }, { signal: visibility.signal });
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
   resize();
@@ -665,6 +714,7 @@ export function createRuntime({
       disposed = true;
       cancelAnimationFrame(frameId);
       observer.disconnect();
+      visibility.abort();
       aim.dispose();
       aimSight.dispose();
       if (disposeSound) sound.dispose();
