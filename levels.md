@@ -40,7 +40,7 @@ Times are **Gold / Silver / Bronze** in seconds. These are first-pass design tar
 | 3 | Rip the Ribbon | Open 2 distinct starting gifts. | 9 / 16 / 28 | Aim low for two gift bursts. A tip or gentle touch gives impact feedback while the burst counter waits for an opening. |
 | 4 | Special Delivery | Open a starting gift to call Santa, then open one gift he delivers on that visit. | 13 / 23 / 38 | The first burst guarantees the visit. Mark the new gifts once they touch down. Teach the difference between a box Santa straightens and a box he delivers. |
 | 5 | Snow Day Score | Reach 40,000 net chaos. | 9 / 17 / 30 | First open-ended score chase. A fresh upper-tier combo provides a reference route. |
-| 6 | Jingle Drop | Hit a walking reindeer and let its dropped bells settle. | 12 / 24 / 40 | Walks at +4, +16, and +28 s. The flank bullseye teaches lead. Count the settled set, with no points required. |
+| 6 | Jingle Drop | Hit a walking reindeer and let its dropped bells settle. | 14 / 26 / 40 | Walks at +4, +16, and +28 s. The flank bullseye teaches lead. Count the settled set, with no points required. |
 | 7 | Hats Off | Knock off Frosty's hat with a Standard head or hat hit, then see a helper return that same hat. | 21 / 33 / 50 | Show the hat and its owner as the two stages. A torso hit demonstrates the dance and leaves the hat in place. |
 | 8 | Evergreen Echo | Stick a shot to a side tree, then knock that same shot off. Repeat on a second tree. | 18 / 30 / 48 | Teaches wide aim and repeat contacts before later bank shots. Mark the closest trees with clear lanes as hints. |
 | 9 | Super Shakedown | Detach 5 distinct starting baubles in the same Super Bauble reaction. | 12 / 21 / 36 | Super reloads. Use the opening Standard shot on a side tree to preserve the fir. Track the initiating shot's type through the reaction. |
@@ -84,6 +84,30 @@ Physics-only runs in the existing layout produced these starting routes. The off
 | 26–30 | Players track simultaneous state and use short recovery windows. | Park two toys together, recover two bell sets, intercept escaping Frosty, and interleave four goals in the finale. |
 
 During implementation, record finish times from first attempts and practiced replays on mouse, touch, and keyboard. Use the same pars across inputs after verifying that each can execute the required aim. Base Gold on a practiced successful route, Silver on a competent retry with room for one or two corrections, and Bronze on a learnable clear with recovery. Time rounds from Start through the final qualifying event, including actor and toy delays. Before shipping, verify a Bronze route and a practiced Gold route for every level in portrait and landscape. Verify both bank routes on level 29, viable post-burst lanes in level 14, the collision-to-slide attribution on level 12, toy placement in levels 13 and 26, and all timed encounter windows at compact sizes. Widen a patch, change an authored setup, adjust a target, or extend a par if those routes prove too sensitive.
+
+### PR #82 timing follow-up
+
+The review replays used Chromium and the in-game 60 Hz clock. The table uses the first local attempt from a fresh round with a preplanned route and no warm-up at 844 × 390. It sends keyboard or mouse input through normal launch controls and advances the clock in batches. Levels 15 and 27 use a read-only actor position probe for aiming. First-time player sessions and recovery routes for the rest of the campaign are still unmeasured.
+
+| Level | First local attempt | Recovery attempt | What changed in recovery |
+| ---: | --- | --- | --- |
+| 4 | 8.03 s Gold | 16.03 s Silver | Two low, wide misses before opening the trigger gift. |
+| 5 | 0.22 s Gold | 8.22 s Gold | Two low, wide misses before the scoring shot. |
+| 6 | 11.45 s Gold | 23.45 s Silver, 35.45 s Bronze | Miss the first pass, or the first two passes, and hit the next reindeer. Both orientations produced the same times. |
+| 9 | 1.72 s Gold | 9.72 s Gold | Two low, wide misses before the Super reaction. |
+| 10 | 1.18 s Gold | 9.18 s Gold | Two low, wide misses before the combo. |
+| 12 | Open | Open | The rounded keyboard aim missed the slide in both runs. Mouse results are below. |
+| 13 | 5.30 s Gold | 13.30 s Gold | Two low, wide misses before opening the marked gift. |
+| 15 | 22.57 s Gold | 48.82 s Bronze | Miss two crossings, drop bells on the third, then let a later reindeer carry them out. |
+| 21 | 0.57 s Gold | 8.57 s Gold | Two low, wide misses before the bank. |
+| 25 | 1.72 s Gold | 9.72 s Gold | Two low, wide misses before the Super reaction below the upper tier. |
+| 26 | 14.85 s Gold | 22.85 s Gold | Two low, wide misses before opening either marked gift. |
+| 27 | 44.82 s Gold | 67.27 s Bronze | Miss the first retriever, let it leave with the bells, then start a fresh pair and recover both. |
+| 29 | 4.13 s Gold | 12.13 s Gold | Spend two of the eight launches on misses before the two banks. |
+
+Jingle Drop now uses **14 / 26 / 40 s**, up from **12 / 24 / 40 s**. The earlier practiced landscape clear of 11.57 s left 0.43 s under Gold. Giving the mouse aim one more second on either of the first two passes produced 12.48 s and 24.48 s, including bell settlement. The updated limits give each route 1.52 s of margin and keep the third crossing a Bronze recovery.
+
+At 390 × 844, level 15 finished in 21.90 s for Gold on the opening route and 48.13 s for Bronze after two missed crossings. Level 27 finished in 42.92 s for Gold on the opening route and 64.62 s for Silver after missing the first retriever. At 1000 × 806, level 12’s documented mouse aim cleared in 3.27 s for Gold after the opening reload shot and 11.27 s for Gold with two additional misses.
 
 ### Implementation acceptance checks
 

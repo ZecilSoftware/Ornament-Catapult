@@ -20,7 +20,7 @@ export const campaignLevels = [
     objectives: [{ event: 'score', target: 40000 }] },
   { id: 6, name: "Jingle Drop", x: 13, y: 24,
     goals: ["Hit a walking reindeer and let its dropped bells settle."],
-    limits: { gold: 12, silver: 24, bronze: 40 },
+    limits: { gold: 14, silver: 26, bronze: 40 },
     objectives: [{ event: 'settledBells', target: 1 }],
     setup: { reindeer: { at: [4, 16, 28] } } },
   { id: 7, name: "Hats Off", x: 27, y: 21,
