@@ -7,11 +7,11 @@ import {
   treeLayers, treeScale, treeStar, treeZ, trunk,
 } from '../src/layout.js';
 
-test('a qualifying hat contact wins when the same shot also hits Frosty’s head that tick', () => {
+test('a Super Bauble hat contact wins over Frosty’s head contact and keeps its ammo flag', () => {
   const round = createRoundPhysics();
   const hatHeight = frostyShape.hat.y;
-  round.moveFrosty({ x: 0, y: groundY, z: 0 }, { x: 0, y: groundY + hatHeight, z: 0 });
-  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 2.2, z: 2.8 });
+  round.addSnowman().move({ x: 0, y: groundY, z: 0 }, { x: 0, y: groundY + hatHeight, z: 0 });
+  const shot = round.launch({ x: 0, y: 0, z: -70 }, { x: 0, y: 2.2, z: 2.8 }, true);
   const contacts = [];
   shot.body.addEventListener('collide', ({ body, contact }) => {
     if (contact.getImpactVelocityAlongNormal() >= 0.75) {
@@ -21,13 +21,37 @@ test('a qualifying hat contact wins when the same shot also hits Frosty’s head
 
   round.step(5 * fixedStep);
 
-  const impact = round.takeFrostyImpact();
+  const [impact, duplicate] = round.drainSnowmanImpacts();
   assert.deepEqual(contacts, [{ tick: 3, hat: false }, { tick: 3, hat: true }]);
   assert.equal(impact.tick, 3);
   assert.equal(impact.hatHit, true);
   assert.equal(impact.freeze, false);
+  assert.equal(impact.superBauble, true);
   assert.equal(shot.frostyImpact, impact);
-  assert.equal(round.takeFrostyImpact(), undefined);
+  assert.equal(duplicate, undefined);
+  assert.deepEqual(round.drainSnowmanImpacts(), []);
+});
+
+test('Frosty and his rescuer can each accept one hit in the same tick', () => {
+  const round = createRoundPhysics();
+  const frosty = round.addSnowman();
+  const helper = round.addSnowman();
+  frosty.move({ x: -2, y: 0, z: 0 }, { x: -2, y: frostyShape.hat.y, z: 0 });
+  helper.move({ x: 2, y: 0, z: 0 }, { x: 2, y: frostyShape.hat.y, z: 0 });
+  const ice = round.launch({ x: 0, y: 0, z: -70 }, { x: -2, y: 2.2, z: 2.8 }, false, true);
+  const superBauble = round.launch({ x: 0, y: 0, z: -70 }, { x: 2, y: 2.2, z: 2.8 }, true);
+  round.step(5 * fixedStep);
+
+  const impacts = round.drainSnowmanImpacts();
+  assert.equal(impacts.length, 2);
+  assert.ok(impacts.every(({ tick, hatHit }) => tick === 3 && hatHit));
+  assert.equal(ice.frostyImpact.targetIndex, frosty.index);
+  assert.equal(ice.frostyImpact.freeze, true);
+  assert.equal(ice.frostyImpact.superBauble, undefined);
+  assert.equal(superBauble.frostyImpact.targetIndex, helper.index);
+  assert.equal(superBauble.frostyImpact.freeze, false);
+  assert.equal(superBauble.frostyImpact.superBauble, true);
+  assert.deepEqual(round.drainSnowmanImpacts(), []);
 });
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {

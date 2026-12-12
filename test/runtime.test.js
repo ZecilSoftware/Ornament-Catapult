@@ -685,10 +685,23 @@ const renderProbe = {
         const topHat = scene.getObjectByName('frosty-top-hat');
         const rescuer = scene.getObjectByName('frosty-rescuer');
         window.frostyFrame = {
-          position: frost.visible ? frost.position.toArray() : null,
-          hat: topHat.visible ? topHat.position.toArray() : null,
-          rescuer: rescuer.visible,
-          frozen: frost.visible && frost.children[0].children[0].material.color.getHex() === 0x7cd7ff,
+          position: frost?.visible ? frost.position.toArray() : null,
+          hat: topHat?.visible ? topHat.position.toArray() : null,
+          rescuer: Boolean(rescuer?.visible),
+          frozen: Boolean(frost?.visible && frost.children[0].children[0].material.color.getHex() === 0x7cd7ff),
+        };
+        const positionOf = (model) => model?.visible ? model.position.toArray() : null;
+        const hatUp = (hat) => hat ? new Vector3(0, 1, 0).applyQuaternion(hat.quaternion).y : null;
+        const helperHat = scene.getObjectByName('frosty-rescuer-top-hat');
+        window.snowmanHats = {
+          frostyUp: hatUp(topHat),
+          brimBelowCrown: topHat ? (
+            topHat.getObjectByName('hat-brim').getWorldPosition(new Vector3()).y <
+              topHat.getObjectByName('hat-crown').getWorldPosition(new Vector3()).y
+          ) : false,
+          rescuerUp: hatUp(helperHat),
+          rescuerHat: positionOf(helperHat),
+          replacement: positionOf(scene.getObjectByName('frosty-rescuer-2')),
         };
         window.ornamentFrame = {
           readyPoint,
@@ -3150,7 +3163,7 @@ test('a real mouse drag sticks to the visible left, right, and far grove trees',
   }, [renderProbe]);
 });
 
-test('Frosty reacts to the launched ammo across reloads and reverses the freeze bonus on rescue', async () => {
+test('Frosty reacts to fired ammo across reloads and each rescue reverses its own bonus', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
@@ -3224,7 +3237,8 @@ test('Frosty reacts to the launched ammo across reloads and reverses the freeze 
       for (let i = 0; i < count; i += 1) window.advanceFrame();
       const score = document.querySelector('#chaos-score-value').textContent;
       const overlay = document.querySelector('.score-flights').textContent;
-      return { score, overlay, frosty: window.frostyFrame, ammo: window.ornamentFrame.models[0].name };
+      return { score, overlay, frosty: window.frostyFrame, hats: window.snowmanHats,
+        ammo: window.ornamentFrame.models[0].name };
     }, frames);
 
     const loadIceViaMiss = () => page.evaluate(() => {
@@ -3237,11 +3251,47 @@ test('Frosty reacts to the launched ammo across reloads and reverses the freeze 
       return window.ornamentFrame.models[0].name;
     });
 
+    async function interruptRescuer(expectedStatus) {
+      await page.evaluate(() => {
+        // Wait until the first rescuer has lifted Frosty's hat clear of the snow.
+        for (let i = 0; i < 720; i += 1) {
+          window.advanceFrame();
+          if (window.snowmanHats.rescuerHat && window.frostyFrame.hat[1] > 1.15) return;
+        }
+        throw new Error('The first rescuer did not pick up Frosty’s hat');
+      });
+      await menu.click();
+      await page.getByRole('button', { name: 'Test launch' }).click();
+      const result = await page.evaluate(() => {
+        const [x, y, z] = window.snowmanHats.rescuerHat;
+        const shot = window.ornamentShots.at(-1);
+        // Use a controlled flight from the loaded ammo to target the moving hat at close range.
+        shot.redirect({ x, y: y + 0.13, z: z + 1.2 }, { x: 0, y: 0, z: -45 });
+        const status = document.querySelector('#round-status');
+        for (let i = 0; i < 20 && status.textContent === 'In flight'; i += 1) window.advanceFrame();
+        shot.redirect({ x: -26, y: 1, z: 0 }, { x: -5, y: 0, z: 0 });
+        return status.textContent;
+      });
+      assert.equal(result, expectedStatus);
+    }
+
+    const observeCallout = (phrase) => page.evaluate((message) => {
+      const flights = document.querySelector('.score-flights');
+      for (let i = 0; i < 1_200; i += 1) {
+        window.advanceFrame();
+        if (flights.textContent.includes(message)) {
+          return { text: flights.textContent, frosty: window.frostyFrame, hats: window.snowmanHats };
+        }
+      }
+      throw new Error('Expected rescue callout was not shown');
+    }, phrase);
+
     // The ordinary hit still dances and scores normally while the next ornament is Ice.
     await takeShot(1.18, 'Frosty hit Ice Bauble loaded. Frozen hit.');
     const start = await sample(1);
     assert.equal(start.ammo, 'Ice bauble');
     assert.equal(start.frosty.frozen, false);
+    assert.ok(start.hats.frostyUp > 0.99 && start.hats.brimBelowCrown);
     const danced = await sample(11);
     assert.ok(Math.abs(start.frosty.position[0] - danced.frosty.position[0]) > 0.08);
     assert.equal((await sample(50)).score, '010000');
@@ -3254,17 +3304,21 @@ test('Frosty reacts to the launched ammo across reloads and reverses the freeze 
     const dropped = await sample(110);
     assert.ok(dropped.frosty.hat[1] < 0.6);
     assert.equal(dropped.score, '010000');
-    assert.equal(dropped.frosty.rescuer, true);
-    const rescued = await page.evaluate(() => {
-      for (let i = 0; i < 540; i += 1) {
-        window.advanceFrame();
-        if (document.querySelector('.score-flights').textContent.includes('Frosty rescued')) {
-          return window.frostyFrame;
-        }
-      }
-    });
-    assert.ok(rescued.hat[1] >= 2.2);
-    assert.equal((await sample(100)).score, '010000');
+    assert.equal(dropped.frosty.rescuer, false);
+    assert.equal((await sample(135)).frosty.rescuer, false);
+    await interruptRescuer('Rescuer lost his hat');
+    const interrupted = await sample(110);
+    assert.equal(interrupted.score, '020000');
+    assert.ok(interrupted.frosty.hat[1] < 0.6);
+    assert.ok(interrupted.hats.rescuerHat[1] < 0.6);
+    assert.equal(interrupted.hats.replacement, null);
+
+    const rescued = await observeCallout('Frosty rescued');
+    assert.ok(rescued.frosty.hat[1] >= 2.2 && rescued.hats.frostyUp > 0.99 && rescued.hats.brimBelowCrown);
+    assert.ok(rescued.hats.replacement);
+    const helperRescued = await observeCallout('Rescuer rescued');
+    assert.ok(helperRescued.hats.rescuerHat[1] >= 2.2 && helperRescued.hats.rescuerUp > 0.99);
+    assert.equal((await sample(100)).score, '020000');
 
     await menu.click();
     await reset.click();
@@ -3275,20 +3329,22 @@ test('Frosty reacts to the launched ammo across reloads and reverses the freeze 
     assert.equal(frozen.score, '049000');
     assert.notEqual(frozen.ammo, 'Ice bauble');
     assert.equal(frozen.frosty.frozen, true);
-    const reversal = await page.evaluate(() => {
-      const flights = document.querySelector('.score-flights');
-      for (let i = 0; i < 540; i += 1) {
-        window.advanceFrame();
-        if (flights.textContent.includes('Frosty thawed')) return flights.textContent;
-      }
-    });
-    assert.match(reversal, /Frosty thawed −50,000/);
-    assert.equal((await sample(150)).score, '−001000');
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    await interruptRescuer('Rescuer frozen');
+    assert.equal((await sample(90)).score, '098000');
+    const reversal = await observeCallout('Frosty thawed');
+    assert.match(reversal.text, /Frosty thawed −50,000/);
+    assert.equal((await sample(90)).score, '048000');
+    const helperReversal = await observeCallout('Rescuer thawed');
+    assert.match(helperReversal.text, /Rescuer thawed −50,000/);
+    assert.equal((await sample(150)).score, '−002000');
 
     await menu.click();
     await reset.click();
     assert.equal(await loadIceViaMiss(), 'Ice bauble');
     await takeShot(1.18, 'Frosty frozen');
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    await interruptRescuer('Rescuer frozen');
     await menu.click();
     await reset.click();
     const cleared = await sample(360);
@@ -3296,5 +3352,7 @@ test('Frosty reacts to the launched ammo across reloads and reverses the freeze 
     assert.equal(cleared.overlay, '');
     assert.deepEqual(cleared.frosty, { position: null, hat: null, rescuer: false, frozen: false });
     assert.notEqual(cleared.ammo, 'Ice bauble');
+    assert.equal(cleared.hats.rescuerHat, null);
+    assert.equal(cleared.hats.replacement, null);
   }, [renderProbe]);
 });
