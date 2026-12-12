@@ -22,6 +22,8 @@ const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
 const filesButton = document.querySelector('#files');
 const effectsButton = document.querySelector('#effects');
+const tuneButton = document.querySelector('#tune-performance');
+const performanceStatus = document.querySelector('#performance-status');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
 const gameplayMusicVolume = 0.5;
@@ -49,7 +51,7 @@ const ammoCallouts = {
 };
 let runtime;
 let activeSlot;
-let enhancedEffects = true;
+let effectsOverride;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
 const files = bindFileSelect({ onPlay: startGame, onBack: showTitle, signal: bindings.signal });
@@ -151,8 +153,13 @@ function bindGameControls() {
   };
 
   effectsButton.addEventListener('click', () => {
-    enhancedEffects = runtime.setEnhancedEffects(!runtime.enhancedEffects);
-    effectsButton.setAttribute('aria-pressed', String(enhancedEffects));
+    effectsOverride = runtime.setEnhancedEffects(!runtime.enhancedEffects);
+    performanceStatus.textContent = '';
+  }, options);
+  tuneButton.addEventListener('click', () => {
+    effectsOverride = undefined;
+    runtime?.tunePerformance();
+    dismissMenu();
   }, options);
   launchButton.addEventListener('click', launch, options);
   resetButton.addEventListener('click', () => {
@@ -173,6 +180,7 @@ function showFiles() {
   runtime?.saveCheckpoint();
   runtime?.dispose();
   runtime = undefined;
+  performanceStatus.textContent = '';
   hideMissPenalty();
   setMenuOpen(false);
   menuButton.disabled = true;
@@ -196,6 +204,13 @@ function startGame(index, file, event) {
     ammoNotice,
     sound,
     disposeSound: false,
+    initialEffects: effectsOverride,
+    onEffectsChange(enabled) {
+      effectsButton.setAttribute('aria-pressed', String(enabled));
+    },
+    onPerformanceStatus(message) {
+      performanceStatus.textContent = message;
+    },
     initialScore: file.score,
     initialCheckpoint: file.checkpoint,
     onCheckpointChange(value, checkpoint) {
@@ -225,7 +240,6 @@ function startGame(index, file, event) {
   });
 
   if (runtime) {
-    if (!enhancedEffects) runtime.setEnhancedEffects(false);
     effectsButton.hidden = !runtime.supportsEnhancedEffects;
     effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));
     menuButton.disabled = false;
