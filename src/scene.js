@@ -349,7 +349,7 @@ function buildSnow(scene, texture) {
   geometry.setAttribute('position', attribute);
   geometry.setAttribute('snowSizeScale', new THREE.BufferAttribute(sizeScales, 1));
   const material = new THREE.PointsMaterial({
-    color: 0xffffff, toneMapped: false, size: 0.15, map: texture, opacity: 0.92, transparent: true, depthWrite: false,
+    color: 0xffffff, toneMapped: false, size: 0.15, map: texture, opacity: 0.7, transparent: true, depthWrite: false,
   });
   const softening = addParticleSoftening(material, 'snowSizeScale', 24, 42);
   const snow = new THREE.Points(geometry, material);
@@ -374,7 +374,9 @@ export function createScene() {
   const scene = new THREE.Scene();
   const sky = 0xa7b4d4;
   scene.background = new THREE.Color(sky);
-  scene.fog = new THREE.Fog(sky, 15, 53);
+  // Portrait framing puts the main tree up to 49 units from the camera.
+  // Keep most of the fog falloff behind the playable clearing in both render paths.
+  scene.fog = new THREE.Fog(sky, 43, 68);
   const camera = new THREE.PerspectiveCamera(31, 1, 0.1, 85);
   scene.add(new THREE.HemisphereLight(0xe4efff, 0xa5aee1, 1.7));
   const key = new THREE.DirectionalLight(0xffe1bd, 2.7);
@@ -422,12 +424,10 @@ export function createScene() {
     },
     setComposerLighting(enabled) {
       // The composer maps the whole HDR frame, including the clear color and fog.
-      // Match the direct sky swatch after ACES and give the tree room to read through the fog.
+      // Match the direct sky swatch after ACES.
       const fogColor = enabled ? 0x93a5da : sky;
       scene.background.setHex(fogColor);
       scene.fog.color.setHex(fogColor);
-      scene.fog.near = enabled ? 20 : 15;
-      scene.fog.far = enabled ? 60 : 53;
       bulbs.forEach(({ color }, index) => {
         color.setHex(warmLights[index]).multiplyScalar(enabled ? 4.5 : 1);
         glows[index].color.setHex(warmLights[index]).multiplyScalar(enabled ? 1.8 : 1);
