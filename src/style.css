@@ -142,6 +142,17 @@ main {
   display: grid;
 }
 
+#install-app {
+  white-space: nowrap;
+}
+
+#install-hint {
+  margin: 0;
+  max-width: 10rem;
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+
 #playfield-error {
   position: absolute;
   top: 50%;
@@ -255,6 +266,28 @@ main {
     min-width: 2.75rem;
     padding-inline: 0.25rem;
     font-size: 0.875rem;
+  }
+
+  #install-app,
+  #install-hint {
+    position: absolute;
+    bottom: calc(100% + 0.375rem);
+    left: 2.75rem;
+  }
+
+  #game-menu-panel > #install-app {
+    font-size: 0.75rem;
+  }
+
+  #install-hint {
+    box-sizing: border-box;
+    width: 4.125rem;
+    padding: 0.1875rem;
+    border: 1px solid #76928a;
+    border-radius: 0.55rem;
+    background: #112421;
+    font-size: 0.625rem;
+    line-height: 1.1;
   }
 
   .draw-readout {

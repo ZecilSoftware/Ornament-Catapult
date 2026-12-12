@@ -24,6 +24,12 @@ The playfield fills the page inside its border. The upper-right arcade readout s
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
+## ZEC-371 app installation
+
+A decorated green fir with a gold star identifies Ornament Catapult in the browser tab and on the home screen. After **Play**, the **Game menu** shows **Install app** when the browser offers an install prompt. Selecting it closes the menu, returns keyboard focus to its trigger, and hands off to the browser's confirmation dialog. The action disappears when the prompt is used or installation is detected. On iPhone and iPad, the menu instead points to **Share → Add to Home Screen**. Installed windows hide both entries. On short, narrow playfields the install entry sits beside the hamburger so the gameplay actions fit on one row above the grab area.
+
+The installed app opens at the same title screen in a standalone window. After the game has loaded online and finished preparing its assets, it can open and play offline.
+
 ## Playable slice
 
 1. Hold the loaded ornament with a mouse or finger to charge. Drag left or right to steer, and drag up or down to raise or lower the shot. Release to fire at the displayed charge. The shot starts level down the lane when the pointer stays still, and releasing outside the canvas still fires a charged shot. Escape or a second touch cancels the aim.

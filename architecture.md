@@ -8,6 +8,14 @@ The starting checkout contained only `LICENSE`. ZEC-336 establishes the browser 
 
 Vite serves native JavaScript modules. Three.js owns rendering and cannon-es owns simulation. Use Node 22.12+ and npm. Run `npm ci`, then `npm run dev` and open the URL Vite prints. `npm run build` writes `dist/`, and `npm run preview` serves that build locally. Deploy `dist/` to a static host over HTTP(S), including a project subpath. The app assumes WebGL 2 and has no backend, asset downloads, or client-side routes.
 
+## ZEC-371 progressive web app
+
+`index.html` links the favicon, Apple touch icon, and `public/manifest.webmanifest`. The manifest identifies a standalone, scope-relative game and provides opaque 192 and 512 pixel icons whose artwork fits inside the maskable safe zone. Keep the manifest, icon links, and worker registration relative to the deployment so a project subpath works as well as the host root.
+
+`src/install-app.js` captures the browser's one-shot `beforeinstallprompt` at page startup, including time spent on the title screen. It invokes the prompt from the menu's click handler, clears the consumed event, and uses `appinstalled` and standalone display detection to hide the install UI. On iPhone and iPad, including iPadOS with a desktop user agent, the menu can offer the Share instructions. A separate Safari tab cannot tell whether the app has already been added to the home screen.
+
+The production Vite build emits `sw.js` with a precache manifest generated from the built files and public assets. The worker precaches a complete release before activation, uses that release for the game shell and static assets, and removes only older caches for its own scope. A waiting update activates after the old release's clients close, keeping a live round on one set of files. Registration runs on HTTPS or localhost in the production build. `test/pwa.test.js` builds and serves the game under `/ornaments/`, checks Chromium installability and compact menu behavior, and reloads and fires a shot offline. To check it manually, use `npm run build` and `npm run preview`, then reload offline after the worker takes control.
+
 ## Runtime and coordinates
 
 The initial document shows the title section and hides the playfield. `src/title-screen.css` lays out the locally bundled cover art and animates two decorative snow layers for five seconds when reduced motion is off. The title screen can render before a WebGL context or physics world exists.
