@@ -1990,7 +1990,7 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
   }, [renderProbe]);
 });
 
-test('penalty and rebound flights clear the compact HUD and open menu at 280 × 200', async () => {
+test('penalty and rebound flights clear each other and the open HUD at 280 × 200', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.setViewportSize({ width: 280, height: 200 });
@@ -2025,24 +2025,37 @@ test('penalty and rebound flights clear the compact HUD and open menu at 280 × 
       window.advanceFrame();
       let penaltyFrames = 0;
       let reboundFrames = 0;
-      const overlapFrames = [];
+      let sharedFrames = 0;
+      const hudOverlapFrames = [];
+      const penaltyOverlapFrames = [];
       for (let step = 0; step < 72; step += 1) {
         const protectedBounds = [menu, panel, score].map((element) => element.getBoundingClientRect());
-        const labels = [...document.querySelectorAll('.score-flights > span')];
-        if (labels.some((label) => label.classList.contains('score-penalty'))) penaltyFrames += 1;
-        if (labels.some((label) => label.textContent.startsWith('+'))) reboundFrames += 1;
-        if (labels.some((label) => protectedBounds.some((bounds) => overlaps(bounds, label.getBoundingClientRect())))) {
-          overlapFrames.push(step);
+        const labels = [...document.querySelectorAll('.score-flights > span')]
+          .filter((label) => label.style.visibility !== 'hidden');
+        const penalties = labels.filter((label) => label.classList.contains('score-penalty'))
+          .map((label) => label.getBoundingClientRect());
+        const awards = labels.filter((label) => !label.classList.contains('score-penalty'))
+          .map((label) => label.getBoundingClientRect());
+        if (penalties.length) penaltyFrames += 1;
+        if (awards.length) reboundFrames += 1;
+        if (penalties.length && awards.length) sharedFrames += 1;
+        if (penalties.some((penalty) => awards.some((award) => overlaps(penalty, award)))) {
+          penaltyOverlapFrames.push(step);
+        }
+        if ([...penalties, ...awards].some((label) => protectedBounds.some((bounds) => overlaps(bounds, label)))) {
+          hudOverlapFrames.push(step);
         }
         window.advanceFrame();
       }
-      return { menuOpen: !panel.hidden, penaltyFrames, reboundFrames, overlapFrames };
+      return { menuOpen: !panel.hidden, penaltyFrames, reboundFrames, sharedFrames, hudOverlapFrames, penaltyOverlapFrames };
     });
 
     assert.ok(result.menuOpen);
     assert.ok(result.penaltyFrames > 0);
     assert.ok(result.reboundFrames > 0, 'The bounced shot still earns awards');
-    assert.deepEqual(result.overlapFrames, []);
+    assert.ok(result.sharedFrames > 0, 'The penalty and rebound awards are visible together');
+    assert.deepEqual(result.hudOverlapFrames, []);
+    assert.deepEqual(result.penaltyOverlapFrames, []);
   }, [renderProbe]);
 });
 

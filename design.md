@@ -126,7 +126,7 @@ When the launcher reloads after a snow landing, arena exit, or timeout, a shot c
 
 A red **−1,000** starts at the snow contact or the ornament's last position on an arena exit or timeout. If the position is off-screen, the label starts at the visible edge. The flying label replaces the static miss notice and the round status still announces the miss. The launcher reloads immediately and the score changes when the label reaches the HUD. The score can go below zero, so a fresh round's first miss displays `−001000` after the flight.
 
-Score labels keep clear of the score digits and the Game menu, including when rebound awards appear at 280 × 200. Reduced motion leaves the penalty near its starting point for the same duration. Reset clears all flights and restores zero.
+Score labels keep clear of the score digits and the Game menu. Gold rebound awards also keep clear of the red penalty, including at 280 × 200. Reduced motion leaves the penalty near its starting point for the same duration. Reset clears all flights and restores zero.
 
 ## ZEC-367 Santa visits
 

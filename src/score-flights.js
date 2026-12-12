@@ -19,8 +19,8 @@ function separateLabel(x, y, halfWidth, halfHeight, minY, maxY, placed, obstacle
   }
   rows.sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY));
   const visibleRows = rows.filter((row) => row >= minY && row <= maxY && clears(row, fixed));
-  // Crowded awards can share space as a last resort. The HUD stays clear.
-  return visibleRows.find((row) => clears(row, neighbors)) ?? visibleRows[0] ?? preferredY;
+  // Crowded gold awards can share space. The HUD and penalties stay clear.
+  return visibleRows.find((row) => clears(row, neighbors)) ?? visibleRows[0];
 }
 
 export function createScoreFlights(viewport, scoreTarget, scoreObstacles = []) {
@@ -76,8 +76,10 @@ export function createScoreFlights(viewport, scoreTarget, scoreObstacles = []) {
         flight.width = flight.label.offsetWidth;
         flight.height = flight.label.offsetHeight;
       }
-      // Give the next label to arrive the clearest path to the score.
-      if (!reducedMotion) flights.sort((a, b) => (a.duration - a.age) - (b.duration - b.age));
+      // Place penalties before gold awards. Within each group, keep arrival order
+      // for moving labels and preserve the previous placement order for reduced motion.
+      flights.sort((a, b) => Number(b.points < 0) - Number(a.points < 0) ||
+        (reducedMotion ? 0 : (a.duration - a.age) - (b.duration - b.age)));
       flights = flights.filter((flight) => {
         const { label, point, points, duration } = flight;
         const progress = flight.age / duration;
@@ -112,8 +114,13 @@ export function createScoreFlights(viewport, scoreTarget, scoreObstacles = []) {
         const settleTime = Math.min(0.08, duration - flight.age);
         const offset = reducedMotion ? flight.offsetY : flight.offsetY * Math.max(0, 1 - elapsed / settleTime);
         const y = separateLabel(x, naturalY + offset, halfWidth, halfHeight, insetY, maxY, placed, obstacles);
+        label.style.visibility = y === undefined ? 'hidden' : '';
+        if (y === undefined) return true;
+
         flight.offsetY = y - naturalY;
-        placed.push({ x, y, halfWidth, halfHeight });
+        const bounds = { x, y, halfWidth, halfHeight };
+        if (points < 0) obstacles.push(bounds);
+        else placed.push(bounds);
         label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`;
         return true;
       });
