@@ -435,6 +435,7 @@ export function createRoundPhysics() {
               hatHit,
               freeze: freezeShot,
               velocity: projectile.velocity.clone(),
+              ...ammoImpact,
             },
           });
         }
