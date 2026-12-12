@@ -59,10 +59,12 @@ Times are **Gold / Silver / Bronze** in seconds. These are first-pass design tar
 | 26 | Aisle Cleanup | Park 2 distinct toys wholly inside one marked snow patch, simultaneously for 0.5 seconds, after directly knocking each toy. | 29 / 47 / 70 | Use two marked gifts with fixed toy setups and a wider shared patch. Opening either gift first works. The second push must leave room for the first toy. |
 | 27 | Dasher's Rush | Hit 2 distinct reindeer crossings. | 26 / 42 / 63 | Gallops at +6 and +18 s, then walks at +32 and +46 s. The earlier pair is the fastest route. The later walks provide recovery. |
 | 28 | Signed, Sealed, Delivered | Open a marked starting gift, then knock a shot off a side tree, then detach 3 distinct starting baubles. | 26 / 43 / 64 | Ordered mix of low, wide, and fir shots. Select a front gift and leave all side trees eligible. Show the next action as soon as the current one completes. |
-| 29 | Two for the Show | Land banks on 2 distinct side trees in at most 8 launches. | 28 / 48 / 72 | Standard. Teach the second route with a tuned hint after the first successful bank. Verify both routes in either order with existing attachments in play. |
+| 29 | Two for the Show | Land banks on 2 distinct side trees in at most 8 launches. | 28 / 48 / 72 | Standard. After the first bank, hint at a route to a different tree. Use the tested physics routes below as starting points. |
 | 30 | Holiday Demolition Derby | Open 3 starting gifts, land 1 bank, earn 1 combo, and reach 110,000 net chaos. | 35 / 56 / 80 | Either ammo. Finale in any order. Gift opening establishes lanes, a bank provides the score jump, and a fresh tier drives the combo. Show all four counters throughout. |
 
 ## Difficulty and timing calibration
+
+In a physics-only run of the existing layout, half-draw Standard shots banked into side-tree indices 0 and 3 in either order in the same world. At the sensitivity of a playfield with a 780 CSS-pixel short side, the first aim offset is 41 pixels left and 11 down. The second is 43 left and 11 up. These are starting points for levels 21 and 29. A full-draw Gold shot with zero aim offset also hit the middle tier and dropped eight starting baubles in a fresh physics world, providing a route for level 25. Check these routes through the campaign input and HUD when implemented.
 
 | Levels | What gets harder | How the player learns it |
 | --- | --- | --- |
