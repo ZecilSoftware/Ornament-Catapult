@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { decorations, groundY, maxPull, presents, testVelocity, treeLayers, treeZ } from '../src/layout.js';
+import { decorations, groundY, maxPull, presents, sideTrees, testVelocity, treeLayers, treeZ } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = []) {
   const server = await createServer({ plugins, server: { host: '127.0.0.1', port: 0 } });
@@ -570,6 +570,7 @@ const renderProbe = {
           firedCount: fired.length,
           attachmentCount: attachments.length,
           looseFiredPositions: fired.filter((model) => model.parent === scene).map((model) => model.position.toArray()),
+          attachedPoint: attached && toScreen(attached.getWorldPosition(new Vector3())),
           attached: attached && {
             parentId: attached.parent.uuid,
             parentName: attached.parent.name,
@@ -960,7 +961,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(consecutive.bodyCount, first.bodyCount + 1);
     assert.ok(consecutive.constraintCount < first.constraintCount);
     for (const launch of [aborted, first, replay]) {
-      const expectedBodies = 3 + treeLayers.length + decorations.length + presents.length;
+      const expectedBodies = 3 + treeLayers.length + decorations.length + presents.length + sideTrees.length;
       assert.equal(launch.bodyCount, expectedBodies);
       assert.equal(launch.uniqueBodyCount, expectedBodies);
       assert.equal(launch.constraintCount, treeLayers.length + decorations.length);
@@ -2310,5 +2311,97 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.ok(afterReset.includes('cut'));
     assert.deepEqual(await advance(650), reset);
     assert.deepEqual(await cues(), afterReset);
+  }, [renderProbe]);
+});
+
+test('side trees catch direct shots and announce a 10x main-tree ricochet', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.addInitScript(() => {
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(frame++ * 1000 / 60);
+    });
+
+    for (const ricochet of [false, true]) {
+      await page.setViewportSize(ricochet ? { width: 390, height: 844 } : { width: 1000, height: 800 });
+      await page.emulateMedia({ reducedMotion: ricochet ? 'reduce' : 'no-preference' });
+      await openPlayfield(page, url);
+      const grab = await page.evaluate(async () => {
+        await import('/ornament-render-probe.js');
+        const fx = document.querySelector('#effects');
+        if (fx.getAttribute('aria-pressed') === 'true') fx.click();
+        window.advanceFrame();
+        return window.ornamentFrame.readyPoint;
+      });
+      const canvas = await page.locator('canvas').boundingBox();
+      const scale = Math.max(200, Math.min(canvas.width, canvas.height)) / 780;
+      // At half draw, aim past the right edge for a direct hit or skim the left foliage.
+      const end = {
+        x: grab.x + (ricochet ? -41 : 83) * scale,
+        y: grab.y + (ricochet ? 11 : -5) * scale,
+      };
+      if (ricochet) {
+        const touch = await touchInput(page);
+        await touch('touchStart', [grab]);
+        await touch('touchMove', [end]);
+        await advanceCharge(page, 500);
+        await touch('touchEnd');
+      } else {
+        await page.mouse.move(grab.x, grab.y);
+        await page.mouse.down();
+        await page.mouse.move(end.x, end.y);
+        await advanceCharge(page, 500);
+        await page.mouse.up();
+      }
+
+      const result = await page.evaluate((ricochet) => {
+        const score = document.querySelector('#chaos-score-value');
+        const award = () => document.querySelector(
+          ricochet ? '.ricochet-award' : '.score-flights > span');
+        for (let step = 0; step < 110 && !award(); step += 1) window.advanceFrame();
+        const label = award();
+        const bounds = label?.getBoundingClientRect();
+        const playfield = document.querySelector('#viewport').getBoundingClientRect();
+        const result = {
+          award: label?.textContent,
+          onScreen: bounds && bounds.width > 0 && bounds.height > 0 &&
+            bounds.left >= playfield.left && bounds.right <= playfield.right &&
+            bounds.top >= playfield.top && bounds.bottom <= playfield.bottom,
+          attached: window.ornamentFrame.attached,
+          attachmentOnScreen: window.ornamentFrame.attachedPoint &&
+            playfield.left < window.ornamentFrame.attachedPoint.x && window.ornamentFrame.attachedPoint.x < playfield.right &&
+            playfield.top < window.ornamentFrame.attachedPoint.y && window.ornamentFrame.attachedPoint.y < playfield.bottom,
+          announcement: document.querySelector('span[role="status"]').textContent,
+          status: document.querySelector('#round-status').textContent,
+        };
+        for (let step = 0; step < 100 && award(); step += 1) {
+          const previousScore = Number(score.textContent);
+          window.advanceFrame();
+          if (!label?.isConnected) result.arrivalPoints = Number(score.textContent) - previousScore;
+        }
+        result.score = Number(score.textContent);
+        result.stillAttached = window.ornamentFrame.attached;
+        document.querySelector('#reset').click();
+        window.advanceFrame();
+        result.resetScore = score.textContent;
+        result.resetAttachments = window.ornamentFrame.attachmentCount;
+        return result;
+      }, ricochet);
+
+      assert.equal(result.award, ricochet ? '10x +50,000' : '+5,000');
+      assert.ok(result.onScreen);
+      assert.ok(result.attachmentOnScreen);
+      assert.equal(result.announcement, ricochet ? 'Ricochet bonus. 10 times points. Plus 50,000.' : '');
+      assert.equal(result.attached?.parentName, ricochet ? 'side-tree-0' : 'side-tree-1');
+      assert.deepEqual(result.stillAttached, result.attached);
+      assert.equal(result.status, ricochet ? 'Tree hit' : 'Side tree hit');
+      assert.equal(result.arrivalPoints, ricochet ? 50_000 : 5_000);
+      if (ricochet) assert.ok(result.score >= 60_000);
+      else assert.equal(result.score, 5_000);
+      assert.equal(result.resetScore, '000000');
+      assert.equal(result.resetAttachments, 0);
+    }
   }, [renderProbe]);
 });

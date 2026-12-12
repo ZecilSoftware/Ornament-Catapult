@@ -23,27 +23,36 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
   const layer = document.createElement('div');
   layer.className = 'score-flights';
   layer.setAttribute('aria-hidden', 'true');
-  viewport.append(layer);
+  const announcement = document.createElement('span');
+  announcement.className = 'visually-hidden';
+  announcement.setAttribute('role', 'status');
+  viewport.append(layer, announcement);
   const projected = new Vector3();
   let flights = [];
 
   function clear() {
     flights = [];
     layer.replaceChildren();
+    announcement.replaceChildren();
   }
 
   return {
     add(awards) {
-      awards.forEach(({ points, point }, index) => {
+      awards.forEach(({ points, point, multiplier = 1 }, index) => {
         const label = document.createElement('span');
         label.textContent = `+${formatPoints.format(points)}`;
+        if (multiplier > 1) {
+          label.className = 'ricochet-award';
+          label.textContent = `${multiplier}x ${label.textContent}`;
+          announcement.replaceChildren(`Ricochet bonus. ${multiplier} times points. Plus ${formatPoints.format(points)}.`);
+        }
         layer.append(label);
         flights.push({
           label,
           points,
           point,
           age: -1,
-          duration: flightDuration + awardSpacing * Math.min(index, 6),
+          duration: (multiplier > 1 ? 1.25 : flightDuration) + awardSpacing * Math.min(index, 6),
           offsetY: 0,
         });
       });
@@ -108,6 +117,7 @@ export function createScoreFlights(viewport, scoreTarget, scoreNotice) {
     dispose() {
       clear();
       layer.remove();
+      announcement.remove();
     },
   };
 }

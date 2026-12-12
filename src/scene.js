@@ -4,8 +4,9 @@ import { createGiftEffects } from './gift-effects.js';
 import { buildSanta } from './santa-model.js';
 import { createImpactEffects } from './impact-effects.js';
 import {
-  canopyProfile, canopyScallop, decorations as decorationLayout, groundY, launchOrigin, presents, projectileRadius,
-  santaDecorations, santaPresents, slingshot as slingshotLayout, slingshotHeightScale, treeLayers, treeScale, treeStar, treeZ, trunk,
+  canopyProfile, canopyScallop, decorations as decorationLayout, evergreenTier, groundY, launchOrigin, presents,
+  projectileRadius, santaDecorations, santaPresents, sideTrees, sideTreeTrunk, slingshot as slingshotLayout,
+  slingshotHeightScale, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 import { createFraming } from './framing.js';
 import { createLauncherOrnaments } from './ornaments.js';
@@ -318,17 +319,27 @@ function buildClearing(scene, texture, sphere) {
     [10.8, 7.1, 3.0], [13.5, 9.3, 4.3], [10.5, 12.0, 3.1], [12.8, 13.7, 4.6],
     [7.8, 12.5, 2.5], [8.9, 14.0, 3.2], [11.7, 16.3, 3.7],
   ];
-  for (const [x, z, height] of grove) {
-    const tree = group(scene, { x, y: groundY, z: treeZ + z });
+  function buildEvergreen({ x, z, height }) {
+    const tree = group(scene, { x, y: groundY, z });
     for (let tier = 0; tier < 3; tier += 1) {
-      const radius = height * (0.24 - tier * 0.045);
-      const y = height * (0.36 + tier * 0.21);
-      mesh(tree, cone, pine, 0, y, 0).scale.set(radius, height * 0.51, radius);
+      const { radius, y, depth } = evergreenTier(height, tier);
+      mesh(tree, cone, pine, 0, y, 0).scale.set(radius, depth, radius);
       mesh(tree, cone, frost, 0, y + height * 0.058, 0)
         .scale.set(radius * 0.89, height * 0.47, radius * 0.89);
     }
+    return tree;
   }
-  return ground;
+
+  for (const [x, z, height] of grove) buildEvergreen({ x, z: treeZ + z, height });
+  const bark = standard(0x635954);
+  const stem = new THREE.CylinderGeometry(sideTreeTrunk.radius, sideTreeTrunk.radius, sideTreeTrunk.height, 8);
+  const sideTreeModels = sideTrees.map((layout, index) => {
+    const tree = buildEvergreen(layout);
+    tree.name = `side-tree-${index}`;
+    mesh(tree, stem, bark, 0, sideTreeTrunk.height / 2, 0);
+    return tree;
+  });
+  return { ground, sideTreeModels };
 }
 
 function buildSnow(scene, texture) {
@@ -396,7 +407,7 @@ export function createScene() {
   const gold = standard(0xf6bb53, { roughness: 0.27, metalness: 0.36 });
   const baubleMaterials = [0xd61035, 0xe3a12f, 0x27a8a9, 0xf2978f, 0x3268b8].map((color) =>
     new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.22, clearcoat: 1 }));
-  const ground = buildClearing(scene, texture, sphere);
+  const { ground, sideTreeModels } = buildClearing(scene, texture, sphere);
   const { tree, branches, decorations, buildExtraDecorations, bulbs, glows, warmLights } = buildTree(scene, texture, gold, baubleMaterials, sphere);
   const { groupOfPresents, extraPresentGroup, wraps } = buildPresents(scene, gold, box);
   const gifts = groupOfPresents.children;
@@ -414,7 +425,7 @@ export function createScene() {
 
   return {
     scene, camera, templates, tree, branches, decorations, extraDecorations, gifts, extraGifts, santa,
-    ground, slingshot, loadOrnament, moveBands,
+    ground, sideTreeModels, slingshot, loadOrnament, moveBands,
     resize(aspect) {
       frameCamera(camera, aspect);
     },

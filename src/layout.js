@@ -54,6 +54,21 @@ function foliageRadiusInBand(minY, maxY) {
 }
 
 export const groundY = 0;
+export const sideTrees = [
+  { x: -5.3, z: treeZ - 2.3, height: 3.8 },
+  { x: 5.2, z: treeZ - 2.7, height: 4.3 },
+];
+
+export const sideTreeTrunk = { radius: 0.15, height: 0.66 };
+
+export function evergreenTier(height, tier) {
+  return {
+    radius: height * (0.24 - tier * 0.045),
+    y: height * (0.36 + tier * 0.21),
+    depth: height * 0.51,
+  };
+}
+
 export const treeStar = {
   position: { x: 0, y: treeLayers.at(-1).bottom + treeLayers.at(-1).height + 0.23 * treeScale, z: 0 },
   points: 5,

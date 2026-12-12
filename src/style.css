@@ -217,6 +217,16 @@ main {
     0 0 0.4rem #ffb85c;
 }
 
+.score-flights > .ricochet-award {
+  z-index: 1;
+  padding: 0.45em 0.55em;
+  border: 1px solid #ffe08a;
+  border-radius: 0.35rem;
+  background: #112421;
+  color: #fff5df;
+  font-size: clamp(13px, 2vw, 22px);
+}
+
 @media (max-height: 30rem) {
   main {
     padding-block: 0.25rem;
