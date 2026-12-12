@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Body, Quaternion } from 'cannon-es';
+import { Body, Quaternion, Vec3 } from 'cannon-es';
 import { createRoundPhysics } from '../src/physics.js';
-import { decorations, groundY, launchOrigin, presents, projectileRadius, sideTrees, testVelocity, treeLayers, treeScale, treeStar, treeZ } from '../src/layout.js';
+import {
+  decorations, groundY, launchOrigin, presents, projectileRadius, sideTrees, testVelocity,
+  treeLayers, treeScale, treeStar, treeZ, trunk,
+} from '../src/layout.js';
 
 test('the aim sight follows free flight and ends at a tree or snow contact', () => {
   const round = createRoundPhysics();
@@ -46,6 +49,36 @@ test('the aim sight stops on a sleeping toy as soon as it lands', () => {
   const toyCount = round.traceAim(origin, velocity, path);
   assert.ok(Math.abs(path[toyCount * 6 - 2] - (groundY + 0.6)) < 1e-6);
   assert.equal(toy.sleepState, Body.SLEEPING);
+});
+
+test('toy travel before a tree hit leaves its one-time reaction credit available', () => {
+  const round = createRoundPhysics();
+  const toy = round.addLandedToy(0, new Vec3(7, 0.45, -5), new Quaternion(), { x: 0.2, y: 0.2, z: 0.2 });
+  const firstShot = round.launch({ x: 14, y: 0, z: 0 }, { x: 6.1, y: 0.45, z: -5 });
+  for (let frame = 0; frame < 60; frame += 1) round.step(1 / 60);
+  assert.ok(toy.position.x > 7.65);
+  assert.equal(round.hasTreeHit, false);
+  assert.deepEqual(round.drainMovedProps(), []);
+  round.removeShot(firstShot);
+
+  // A shallow trunk graze gives the shot a tree reaction while it remains in flight.
+  const ricochet = round.launch({ x: 30, y: 0, z: 0 },
+    { x: -2, y: 1.2, z: treeZ + 0.78 * (trunk.radius + projectileRadius) });
+  for (let frame = 0; frame < 12 && !round.hasTreeHit; frame += 1) round.step(1 / 60);
+  assert.equal(ricochet.ricocheted, true);
+  const { reactionId } = round.firstTreeImpact;
+  assert.ok(reactionId > 0);
+
+  const { x, y, z } = toy.position;
+  ricochet.body.position.set(x - 0.9, y, z);
+  ricochet.body.velocity.set(14, 0, 0);
+  ricochet.body.aabbNeedsUpdate = true;
+  for (let frame = 0; frame < 60; frame += 1) round.step(1 / 60);
+  const travel = round.drainMovedProps();
+  assert.ok(toy.position.x - x >= 0.65);
+  assert.deepEqual(travel.map((event) => event.reactionId), [reactionId]);
+  assert.ok(round.drainSecondaryImpacts().some((impact) =>
+    impact.source === 'toy' && impact.target === 'ground' && impact.reactionId === reactionId));
 });
 
 test('trunk, lower, upper, and side hits move tiers and stop the shot at contact', () => {
@@ -138,11 +171,33 @@ test('a later shot knocks a stuck ornament off a side tree and takes its place',
   assert.ok(first.body.velocity.z < -1);
   assert.ok(first.body.velocity.length() <= 6.01);
   assert.equal(round.hasTreeHit, false);
-  assert.equal(round.drainDetachments().length, 1);
+  const detachments = round.drainDetachments();
+  assert.equal(detachments.length, 1);
+  assert.equal(detachments[0].reactionId, undefined);
+  assert.ok(stuckPosition.distanceTo(detachments[0].point) <= projectileRadius + 1e-6);
 
   for (let frame = 0; frame < 180; frame += 1) round.step(1 / 60);
   assert.ok(Math.abs(first.body.position.y - groundY - projectileRadius) < 0.01);
   assert.deepEqual(second.body.position, stuckPosition);
+
+  const ricochet = round.launch({ x: 30, y: 0, z: 0 },
+    { x: -2, y: 1.2, z: treeZ + 0.78 * (trunk.radius + projectileRadius) });
+  for (let frame = 0; frame < 12 && !round.hasTreeHit; frame += 1) round.step(1 / 60);
+  assert.equal(ricochet.ricocheted, true);
+  const { reactionId } = round.firstTreeImpact;
+  assert.ok(reactionId > 0);
+
+  // Send the ricochet into the replacement to isolate its reaction provenance.
+  ricochet.body.position.set(x, stuckPosition.y, stuckPosition.z + 1);
+  ricochet.body.velocity.copy(velocity);
+  ricochet.body.aabbNeedsUpdate = true;
+  for (let frame = 0; frame < 30 && !ricochet.impact; frame += 1) round.step(1 / 60);
+  assert.equal(ricochet.impact?.target, 'side-tree');
+  assert.equal(ricochet.impact?.ricochet, true);
+  assert.equal(second.attachment, null);
+  assert.deepEqual(round.drainDetachments().map((event) => event.reactionId), [reactionId]);
+  for (let frame = 0; frame < 90; frame += 1) round.step(1 / 60);
+  assert.ok(round.drainMovedProps().some((event) => event.reactionId === reactionId));
 });
 
 test('a shot grazing the star’s upper tip attaches to the top tier', () => {

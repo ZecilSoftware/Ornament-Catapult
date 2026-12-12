@@ -20,7 +20,7 @@ Acceptance for this scaffold is a clean local startup, a visible Three.js scene,
 
 ## Playfield layout
 
-The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, and **Test launch**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
+The playfield fills the page inside its border. The upper-right arcade readout stacks a cream **SCORE** label over softly glowing gold digits directly on the scene. Both use pixel type edged with dark shadows for contrast against the sky and snow. The current round starts at `000000` and uses at least six digits throughout play, so a score of 35,000 reads `035000`. The upper-left hamburger button opens the **Game menu** with **Reset**, **FX**, **Sound**, **Test launch**, and **Gold**. In short, narrow windows such as 320 × 200, the score uses a compact layout. The menu actions sit in one row so the open menu leaves the ornament grab area clear at 280 × 200.
 
 While charging, a fixed HUD readout below the menu trigger shows the Draw percentage, a fill bar, and the cancel gesture. In narrow portrait views such as 320 × 640 it sits below the score. In short views such as 320 × 200, a narrower panel leaves space around the level shot’s contact marker. The Ready announcement tells screen reader users to hold the ornament to charge, drag to aim, and release to fire. A WebGL startup failure displays a visible message. The game title appears in the browser tab.
 
@@ -50,11 +50,15 @@ Release on or off the playfield to fire from the charged position. A tap shorter
 
 ## ZEC-346 launcher ornaments
 
-The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. Each design uses the same shot physics so a familiar pull behaves consistently.
+The launcher draws from 20 equally likely ornaments. The original round bauble, faceted globe, diamond, wreath, cube, and drop are joined by a star, snowflake, candy cane, bell, gift, snowman, Christmas tree, gingerbread cookie, peppermint, striped bauble, pinecone, mitten, Santa hat, and heart. Silhouettes and details such as the candy stripes, gift ribbons, and pinecone scales help distinguish them. Consecutive loads can draw the same ornament. All 20 designs in this default pool use the same shot physics so a familiar pull behaves consistently.
 
-Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and loads another random ornament. The preset launch button also fires the currently loaded ornament.
+Hold the loaded ornament, steer with a drag and release to fire that same ornament from its drawn position. A short tap or cancelled hold restores the loaded pose. Reset during aiming or flight cancels the shot and reloads using the current Gold setting. The preset launch button also fires the currently loaded ornament.
 
 Mouse and touch launch speed increases linearly with draw. Half draw is 45 world units per second and full draw is 90. **Test launch** fires at 60 world units per second, equivalent to two-thirds draw.
+
+## Heavy gold shot
+
+Use **Gold** in the Game menu to swap the loaded ornament for a heavy gold bauble. It takes the same aim and power as a standard ornament and gives the tree a stronger jolt on contact. The setting stays on through automatic reload and Reset. Turn it off to return to the random pool. The game starts with Gold off and the setting is available whenever the launcher has a shot ready.
 
 ## Laser sight
 
@@ -62,7 +66,7 @@ A small gold marker shows the selected heading from the moment the player holds 
 
 ## ZEC-352 automatic reload
 
-The slingshot loads a random ornament on startup, on Reset, and as soon as the current shot first hits the tree or the snow. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
+The slingshot reloads on startup, on Reset, and as soon as the current shot first hits the tree or the snow. It draws a random ornament when Gold is off. The launcher accepts another charged or preset shot immediately. Shots that escape the playfield or time out also reload. The shot result stays in the status until the next launch.
 
 The tree and decorations keep their state between shots, so the next ornament can strike during an ongoing reaction. Ornaments that stick to the Christmas tree stay there until a later shot knocks them loose or the player resets. A shot that touches the snow can keep bouncing and can still stick if it reaches the tree. A bouncing shot clears after four seconds from launch or when it leaves the playfield. Ornaments still in flight pass through each other. Reset clears the previous shots and restores the tree and decorations.
 
@@ -88,11 +92,13 @@ To reproduce the preset reaction, open the **Game menu** and select **Test launc
 
 ## ZEC-340 chaos score and reset
 
-The first tree hit earns 10,000 points. Each ornament knocked loose, including one from an earlier shot, earns 5,000, and each distinct pair of objects in a meaningful secondary collision earns 1,000. The preset earns 35,000 when it hits the upper tier and knocks five baubles loose. In a fresh round, it settles at 40,000 after those baubles hit the snow. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
+The first tree hit earns 10,000 points. Each ornament knocked loose, including one from an earlier shot, earns 5,000, and each distinct pair of objects in a meaningful secondary collision earns 1,000. The default preset earns 35,000 when it hits the upper tier and knocks five baubles loose. In a fresh round it settles at 45,000 after the baubles hit the snow and qualify for a combo. Resting contacts and repeated collisions between the same pair earn no additional points. Points and contact history carry over as the slingshot reloads. The reaction can keep earning points while the next shot is in flight.
 
-Each award puts a gold number near the contact or release point. The overlay separates crowded numbers vertically as they appear and fly toward the score. Numbers disappear as they add their value to the total. Awards from the same frame have slightly staggered arrivals so the preset's opening hit and falling baubles each get a visible beat. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
+A combo earns another 5,000 when three events from the same tree reaction happen within three seconds of game time. A shot starts its reaction when it first hits the main tree. Its moving props can keep contributing after another shot launches. An ornament breaks loose, a distinct pair makes a scoring secondary contact, and a loose ornament, gift, or landed toy travels at least 0.65 world units sideways from a player-caused impulse. Each prop can satisfy the travel requirement once per round. Travel before a tree reaction leaves that credit available. The events that earn a combo are spent, so all three must happen again for another bonus. Santa’s scripted activity earns zero credit toward it.
 
-Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher picks a fresh random ornament for the next shot. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX and Sound when supported, and Test launch when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
+**Combo +5,000** appears near the event that completed the combo and is announced to screen readers. Each award puts a gold number near the contact, release, or travel point. The overlay separates crowded numbers vertically as they appear and fly toward the area below the score digits. Numbers disappear as they add their value to the total. Award flights use game time, and awards from the same simulation tick have slightly staggered arrivals. With reduced motion enabled, the spaced numbers stay near their contacts until the same delay has elapsed. Reset removes any numbers still in transit and clears the score.
+
+Use **Reset** at any time, including while charging, in flight, or after the reaction settles. It cancels the draw readout and any active shot, restores the tree, hanging baubles and presents, and sets the score to zero. The launcher reloads using the current Gold setting. Open the Game menu with a click, tap, Enter, or Space. Tab reaches Reset, FX and Sound when supported, then Test launch and Gold when ready to fire. Escape closes the menu and returns focus to its trigger when focus was inside. Reset and a successful Test launch close the menu and return focus to its trigger when activated from a focused button. FX stays available for repeated toggling while the menu is open. Clicking or beginning a drag outside dismisses the menu while play continues.
 
 ## ZEC-341 impact feedback
 
@@ -116,7 +122,13 @@ Reduced motion and FX off also remove the extra softening and contact shading. O
 
 A charged release or **Test launch** plays a short slingshot snap. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
 
-The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any sound from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
+The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any cues from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
+
+## ZEC-372 background music
+
+An original bell-like melody plays softly over a plucked accompaniment. It begins on the title screen after a browser-recognized gesture and keeps looping through Play and Reset. The mix leaves room for the launch, impact, and Santa cues.
+
+**Sound** beside **Play** and in the **Game menu** controls both music and effects. Muting stops all audio, and turning Sound back on starts the loop from the beginning. The setting carries from the title screen through gameplay and Reset.
 
 ## ZEC-359 gift bursts
 
@@ -169,3 +181,9 @@ At a 1000 × 800 viewport, hold to 50% Draw and steer about 82 pixels right and 
 ## ZEC-374 side-tree ornament knockoffs
 
 A flying shot can knock an ornament off any side tree. The old ornament flies free and bounces in the snow. The new shot takes its place on the evergreen, reloads the slingshot, and earns the side-tree hit award plus 5,000 points for knocking an ornament loose. Reset clears both ornaments.
+
+## ZEC-373 reindeer crossings
+
+A toy reindeer crosses the clearing from a random side after 9–16 seconds of play. Once it leaves, a fresh random wait starts. Each crossing rolls independently for a walk or a gallop. The walk uses a slower four-beat stride and soft hoof crunches. The gallop uses longer strides and quicker clops. A red and cream bullseye on each flank marks the moving target.
+
+Hit the reindeer with a launched ornament during the crossing to hear a cartoon pain yell and see it flinch before running off. The launcher reloads on contact and the reindeer hit carries no point award or miss penalty. If it reaches the far side untouched, it plants its hooves, laughs, and then runs out of view. A viewport rotation redirects the crossing from the reindeer's current position so the stop and laugh stay visible. The bullseye disappears when the crossing ends. Sound, Reset, and reduced motion apply to the crossing through the existing game controls and settings.

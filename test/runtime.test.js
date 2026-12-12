@@ -75,6 +75,76 @@ test('the title remains usable without WebGL and Play reports the requirement', 
   });
 });
 
+test('music waits for a gesture, loops across Play and Reset, and follows Sound', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      const AudioContext = window.AudioContext;
+      window.music = { contexts: 0, starts: 0, stops: 0 };
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.music.contexts += 1;
+        }
+        createBufferSource() {
+          const source = super.createBufferSource();
+          const start = source.start.bind(source);
+          const stop = source.stop.bind(source);
+          source.start = (...args) => {
+            if (source.loop) {
+              window.music.starts += 1;
+              window.music.duration = source.buffer.duration;
+              window.music.hasSamples = source.buffer.getChannelData(0).some((sample) => sample !== 0);
+            }
+            start(...args);
+          };
+          source.stop = (...args) => {
+            if (source.loop) window.music.stops += 1;
+            stop(...args);
+          };
+          return source;
+        }
+      };
+    });
+    const snapshot = () => page.evaluate(() => window.music);
+    const play = page.getByRole('button', { name: 'Play', exact: true });
+    const sound = page.getByRole('button', { name: 'Sound', exact: true });
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    const title = page.getByRole('heading', { name: 'Ornament Catapult' });
+
+    await page.goto(url);
+    await title.evaluate((heading) => heading.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerType: 'mouse',
+    })));
+    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
+    await sound.tap();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    await play.click();
+    await menu.click();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { contexts: 0, starts: 0, stops: 0 });
+
+    await page.reload();
+    await title.tap();
+    await page.waitForFunction(() => window.music.starts === 1);
+    assert.equal(await play.isVisible(), true);
+    const playing = await snapshot();
+    assert.equal(playing.hasSamples, true);
+    assert.ok(playing.duration > 17 && playing.duration < 18);
+    await play.click();
+    await menu.click();
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    assert.deepEqual(await snapshot(), playing);
+
+    await menu.click();
+    await sound.click();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await snapshot(), { ...playing, stops: 1 });
+    await sound.click();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await snapshot(), { ...playing, starts: 2, stops: 1 });
+  });
+});
+
 async function installChargeClock(page) {
   await page.addInitScript(() => {
     // Control hold time without changing RAF or the physics clock.
@@ -102,11 +172,11 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
         const start = node.start.bind(node);
         const stop = node.stop.bind(node);
         node.start = (time) => {
-          window.audioCalls.push(cue);
+          if (!node.loop) window.audioCalls.push(cue);
           start(time);
         };
         node.stop = (...args) => {
-          if (args.length === 0) window.audioCalls.push('cut');
+          if (!node.loop && args.length === 0) window.audioCalls.push('cut');
           stop(...args);
         };
         return node;
@@ -127,7 +197,9 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
 
     for (const phone of [false, true]) {
       await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1000, height: 800 });
-      await openPlayfield(page, url);
+      await page.goto(url);
+      // Leave audio locked so the first mouse or touch shot exercises unlock and launch together.
+      await page.locator('#play').evaluate((button) => button.click());
       const grab = await page.evaluate(async () => {
         const fx = document.querySelector('#effects');
         if (fx.getAttribute('aria-pressed') === 'true') fx.click();
@@ -190,7 +262,10 @@ test('the game still launches when Web Audio is unavailable', async () => {
       window.AudioContext = undefined;
       window.webkitAudioContext = undefined;
     });
-    await openPlayfield(page, url);
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByRole('button', { name: 'Game menu' }).click();
     assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Test launch' }).click();
@@ -459,6 +534,7 @@ const renderProbe = {
           const shot = {
             position: body.position.clone(),
             velocity: body.velocity.clone(),
+            mass: body.mass,
             speed: body.velocity.length(),
             bodyCount: this.bodies.length,
             uniqueBodyCount: new Set(this.bodies).size,
@@ -783,12 +859,11 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const scoreValue = document.querySelector('#chaos-score-value');
       const score = () => scoreValue.textContent;
       const fliers = () => [...document.querySelectorAll('.score-flights > span')];
-      const points = (label) => Number(label.textContent.replaceAll(',', ''));
-      const distanceToScore = (label) => {
+      const points = (label) => Number(label.textContent.split('+').at(-1).replaceAll(',', ''));
+      const distanceToScoreEdge = (label) => {
         const from = label.getBoundingClientRect();
         const to = scoreValue.getBoundingClientRect();
-        return Math.hypot(from.x + from.width / 2 - to.x - to.width / 2,
-          from.y + from.height / 2 - to.y - to.height / 2);
+        return Math.hypot(from.x + from.width / 2 - to.x - to.width / 2, from.top - to.bottom);
       };
       const advance = (frames) => {
         // Batch up to four fixed steps within the runtime's catch-up limit.
@@ -829,13 +904,15 @@ test('the preset scores its chain reaction and replays two complete rounds witho
       const hitScore = score();
       const hitFliers = fliers();
       const launchAward = hitFliers[0];
-      const launchDistance = distanceToScore(launchAward);
+      const launchDistance = distanceToScoreEdge(launchAward);
       for (let frame = 0; frame < 5; frame += 1) window.advanceFrame();
       const swaying = window.ornamentFrame;
       const scoreBeforeArrival = score();
 
       const chainAwards = [];
+      const comboLabels = [];
       const arrivalMismatches = [];
+      const scoreOverlapFrames = [];
       let firstArrivalScore;
       let lastFlightDistance;
       let afterCollision;
@@ -844,12 +921,20 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         const beforeScore = Number(score());
         window.advanceFrame();
         const after = fliers();
-        if (after.includes(launchAward)) lastFlightDistance = distanceToScore(launchAward);
+        const hud = scoreValue.getBoundingClientRect();
+        if (after.some((label) => {
+          const bounds = label.getBoundingClientRect();
+          return bounds.left < hud.right && bounds.right > hud.left &&
+            bounds.top < hud.bottom && bounds.bottom > hud.top;
+        })) scoreOverlapFrames.push(frame);
+        if (after.includes(launchAward)) lastFlightDistance = distanceToScoreEdge(launchAward);
         const delta = Number(score()) - beforeScore;
         if (delta > 0) firstArrivalScore ??= score();
         const arrived = before.filter((label) => !after.includes(label)).reduce((sum, label) => sum + points(label), 0);
         if (delta !== arrived) arrivalMismatches.push({ frame, delta, arrived });
         chainAwards.push(...after.filter((label) => !before.includes(label)).map(points));
+        comboLabels.push(...after.filter((label) => !before.includes(label) && label.matches('.combo-award'))
+          .map((label) => label.textContent));
         before = after;
         if (frame === 59) afterCollision = window.ornamentFrame;
       }
@@ -893,7 +978,7 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         afterCollision, flightFrames, maxDecorationDrift, canRelaunch, secondHit, secondHitScoreDelta, afterSecondHit, replay,
         flightStatus, flightScore, afterAbortedFlight, hitScore, hitAwards: hitFliers.map(points),
         launchDistance, lastFlightDistance, scoreBeforeArrival, firstArrivalScore, chainAwards, arrivalMismatches,
-        chainScore, afterRepeatContacts, secondHitAward,
+        chainScore, afterRepeatContacts, secondHitAward, comboLabels, scoreOverlapFrames,
         settledScore, restingScore, resetScore, replayScore, finalScore: score(),
         finalStatus: status.textContent, finalPosition: window.ornamentFrame.worldPosition,
         bindings, finalBindings: window.controlBindings, launches: window.ornamentShots };
@@ -935,11 +1020,13 @@ test('the preset scores its chain reaction and replays two complete rounds witho
     assert.equal(result.afterAbortedFlight.score, '000000');
     assert.deepEqual(result.afterAbortedFlight.position, result.ready.worldPosition);
     assert.deepEqual(result.hitAwards, [10_000, 5000, 5000, 5000, 5000, 5000]);
-    assert.deepEqual(result.chainAwards, [1000, 1000, 1000, 1000, 1000]);
+    assert.deepEqual(result.chainAwards.sort((a, b) => a - b), [1000, 1000, 1000, 1000, 1000, 5000]);
+    assert.deepEqual(result.comboLabels, ['Combo +5,000']);
     assert.ok(result.launchDistance > 100 && result.lastFlightDistance < 25);
     assert.deepEqual(result.arrivalMismatches, []);
+    assert.deepEqual(result.scoreOverlapFrames, []);
     assert.deepEqual([result.hitScore, result.scoreBeforeArrival, result.firstArrivalScore, result.chainScore,
-      result.settledScore], ['000000', '000000', '010000', '040000', '040000']);
+      result.settledScore], ['000000', '000000', '010000', '045000', '045000']);
     assert.equal(result.afterRepeatContacts, result.settledScore);
     assert.equal(result.restingScore, result.settledScore);
     assert.equal(result.resetScore, '000000');
@@ -971,6 +1058,81 @@ test('the preset scores its chain reaction and replays two complete rounds witho
         1 + decorations.length + presents.length);
     }
   }, [renderProbe]);
+});
+
+test('the standard combo survives a two-second stall after impact at a 283 ms FX-on cadence', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 800, height: 450 });
+    await page.addInitScript(() => {
+      let callback;
+      let timestamp = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceSlowFrame = (milliseconds = 283) => callback(timestamp += milliseconds);
+    });
+    await openPlayfield(page, url);
+
+    const result = await page.evaluate(() => {
+      const launch = document.querySelector('#launch');
+      const reset = document.querySelector('#reset');
+      const score = document.querySelector('#chaos-score-value');
+      const status = document.querySelector('#round-status');
+      const notice = document.querySelector('#miss-penalty');
+      const effects = document.querySelector('#effects');
+      const fxOn = effects.getAttribute('aria-pressed') === 'true';
+      const rounds = [];
+      const scoreTraces = [];
+      const overlapFrames = [];
+      const arrivalMismatches = [];
+      let stalls = 0;
+      const awards = () => [...document.querySelectorAll('.score-flights > span')];
+      window.advanceSlowFrame();
+      for (let replay = 0; replay < 2; replay += 1) {
+        const initialScore = score.textContent;
+        launch.click();
+        const combos = new Set();
+        const scoreTrace = [];
+        let stalled = false;
+        for (let frame = 0; frame < 80; frame += 1) {
+          const before = awards();
+          const beforeScore = Number(score.textContent);
+          const stall = replay === 1 && !stalled && status.textContent === 'Tree hit';
+          if (stall) {
+            stalls += 1;
+            stalled = true;
+          }
+          window.advanceSlowFrame(stall ? 2000 : 283);
+          const landed = before.filter((label) => !label.isConnected)
+            .reduce((sum, label) => sum + Number(label.textContent.split('+').at(-1).replaceAll(',', '')), 0);
+          if (Number(score.textContent) - beforeScore !== landed) arrivalMismatches.push({ replay, frame });
+          const digits = score.getBoundingClientRect();
+          if (notice.hidden && awards().some((label) => {
+            const bounds = label.getBoundingClientRect();
+            return bounds.left < digits.right && bounds.right > digits.left &&
+              bounds.top < digits.bottom && bounds.bottom > digits.top;
+          })) overlapFrames.push({ replay, frame });
+          document.querySelectorAll('.combo-award').forEach((label) => combos.add(label));
+          scoreTrace.push(score.textContent);
+        }
+        scoreTraces.push(scoreTrace);
+        rounds.push({
+          initialScore,
+          settledScore: score.textContent,
+          combos: [...combos].map((label) => label.textContent),
+          pending: document.querySelectorAll('.score-flights > span').length,
+        });
+        reset.click();
+      }
+      return { fxOn, rounds, scoreTraces, stalls, overlapFrames, arrivalMismatches };
+    });
+    assert.equal(result.fxOn, true);
+    assert.equal(result.stalls, 1);
+    assert.deepEqual(result.rounds, Array.from({ length: 2 }, () => ({
+      initialScore: '000000', settledScore: '045000', combos: ['Combo +5,000'], pending: 0,
+    })));
+    assert.deepEqual(result.scoreTraces[0], result.scoreTraces[1]);
+    assert.deepEqual(result.overlapFrames, []);
+    assert.deepEqual(result.arrivalMismatches, []);
+  });
 });
 
 test('the FX control adds localized bloom and unsupported HDR uses the direct render path', async () => {
@@ -1050,7 +1212,7 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
       }
       return { status: status.textContent, score: document.querySelector('#chaos-score-value').textContent };
     });
-    assert.deepEqual(result, { status: 'Tree hit', score: '040000' });
+    assert.deepEqual(result, { status: 'Tree hit', score: '045000' });
     assert.equal(await launch.isEnabled(), true);
   }, [renderProbe]);
 });
@@ -1058,6 +1220,8 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
 test('simultaneous score labels have room to read on desktop and phone', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
+      // This check uses CSS bounds, so keep the software WebGL workload small between navigations.
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
       let callback;
       let frame = -1;
       window.requestAnimationFrame = (next) => { callback = next; };
@@ -1683,9 +1847,9 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
       const hitState = state;
       const hitScore = score;
       // A high shot gives the falling decoration time to hit the snow during flight.
-      runtime.launch({ velocity: { x: 0, y: 8, z: 0 } });
+      runtime.launch({ velocity: { x: 0, y: 3, z: 0 } });
       const launchScore = score;
-      for (let step = 0; step < 30 && state === 'in-flight' && score === hitScore; step += 1) advance();
+      for (let step = 0; step < 30 && state === 'in-flight' && score < 41_000; step += 1) advance();
       const afterReaction = { state, score };
       runtime.dispose();
       return { hitState, hitScore, launchScore, afterReaction };
@@ -1694,8 +1858,80 @@ test('the first tree reaction keeps scoring while the next shot is in flight', a
     assert.equal(result.hitState, 'hit');
     assert.equal(result.hitScore, 35_000);
     assert.equal(result.launchScore, result.hitScore);
-    assert.deepEqual(result.afterReaction, { state: 'in-flight', score: 36_000 });
+    assert.equal(result.afterReaction.state, 'in-flight');
+    // The five snow contacts alone could only bring the score to 40,000.
+    assert.ok(result.afterReaction.score >= 41_000);
   });
+});
+
+test('a separate toy shot cannot complete the combo on a later tree hit', async () => {
+  await withBrowserPage(async (page, url) => {
+    const testUrl = new URL('runtime-test', url).href;
+    await page.route(testUrl, (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><div id="viewport" style="width: 400px; height: 300px"></div>',
+    }));
+    await page.goto(testUrl);
+
+    const result = await page.evaluate(async () => {
+      const { createRuntime } = await import('/src/runtime.js');
+      const { groundY, presents } = await import('/src/layout.js');
+      await import('/ornament-render-probe.js');
+      Math.random = () => 0.45;
+      let callback;
+      let frame = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      const advance = (steps = 1) => callback((frame += steps) * 1000 / 60);
+      let state;
+      let score;
+      const runtime = createRuntime({
+        viewport: document.querySelector('#viewport'),
+        onRoundState: (value) => { state = value; },
+        onScoreChange: (value) => { score = value; },
+      });
+      runtime.setEnhancedEffects(false);
+      const impacts = [];
+      runtime.onImpact((impact) => impacts.push(impact));
+      advance();
+      runtime.launchPreset();
+      for (let step = 0; step < 90; step += 1) advance(4);
+      const settledScore = score;
+
+      // Open a gift away from the tree and wait for its toy to land.
+      runtime.launchPreset();
+      const { x, z, height } = presents[0];
+      window.ornamentShots.at(-1).redirect(
+        { x, y: groundY + height / 2, z: z + 0.9 }, { x: 0, y: 0, z: -90 });
+      for (let step = 0; step < 35; step += 1) advance(4);
+      const [toyX, toyY, toyZ] = window.ornamentFrame.giftToys[0].position;
+
+      const beforeToy = impacts.length;
+      const launchedAtToy = runtime.launchPreset();
+      window.ornamentShots.at(-1).redirect(
+        { x: toyX + 0.6, y: toyY, z: toyZ - 0.6 }, { x: -28, y: 0, z: 28 });
+      for (let step = 0; step < 15; step += 1) advance(4);
+      if (state === 'in-flight') {
+        // End the separate shot in the snow without letting it hit the tree.
+        window.ornamentShots.at(-1).redirect({ x: 7, y: 0.31, z: -4 }, { x: 0, y: -5, z: 0 });
+        advance(4);
+      }
+      const [movedX, , movedZ] = window.ornamentFrame.giftToys[0].position;
+      const toyHitSnow = impacts.slice(beforeToy).some(({ source, target, playerCaused }) =>
+        source === 'toy' && target === 'ground' && playerCaused);
+      const scoreBeforeTree = score;
+      const launched = runtime.launchPreset();
+      for (let step = 0; step < 60 && state === 'in-flight'; step += 1) advance();
+      const laterTree = { launched, state, impactPoints: score - scoreBeforeTree };
+      runtime.dispose();
+      return { settledScore, launchedAtToy, toyHitSnow, travel: Math.hypot(movedX - toyX, movedZ - toyZ), laterTree };
+    });
+
+    assert.equal(result.settledScore, 45_000);
+    assert.equal(result.launchedAtToy, true);
+    assert.equal(result.toyHitSnow, true);
+    assert.ok(result.travel >= 0.65);
+    assert.deepEqual(result.laterTree, { launched: true, state: 'hit', impactPoints: 5_000 });
+  }, [renderProbe]);
 });
 
 test('snow and arena misses cost points once, show brief feedback, and reload', async () => {
@@ -1917,6 +2153,81 @@ test('all 20 random draws load one model and keep it through drag and flight', a
   }, [renderProbe]);
 });
 
+test('the Gold toggle changes impact strength and survives reset and replay', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.addInitScript(() => {
+      let callback;
+      let elapsed = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback((elapsed += 1000 / 60));
+    });
+    await openPlayfield(page, url);
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    const gold = page.getByRole('button', { name: 'Heavy gold shot' });
+    const launch = page.getByRole('button', { name: 'Test launch' });
+    const reset = page.getByRole('button', { name: 'Reset' });
+    await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      window.advanceFrame();
+    });
+
+    async function fireAndReset(expectedMass, goldSelected) {
+      await menu.click();
+      assert.equal(await gold.getAttribute('aria-pressed'), String(goldSelected));
+      await launch.click();
+      const reaction = await page.evaluate(() => {
+        const gold = document.querySelector('#gold-shot');
+        const disabledInFlight = gold.disabled;
+        const status = document.querySelector('#round-status');
+        let frames = 0;
+        while (status.textContent === 'In flight' && frames < 60) {
+          window.advanceFrame();
+          frames += 1;
+        }
+        const { mass, speed } = window.ornamentShots.at(-1);
+        const { attached, models } = window.ornamentFrame;
+        return { mass, speed, disabledInFlight, status: status.textContent,
+          tilt: attached.parentTilt, loaded: models[0].name };
+      });
+      assert.equal(reaction.status, 'Tree hit');
+      assert.equal(reaction.disabledInFlight, true);
+      assert.equal(reaction.mass, expectedMass);
+      assert.ok(Math.abs(reaction.speed - 60) < 1e-9);
+      assert.equal(reaction.loaded === 'Heavy gold bauble', goldSelected);
+
+      await menu.click();
+      await reset.click();
+      const restored = await page.evaluate(() => {
+        window.advanceFrame();
+        return {
+          score: document.querySelector('#chaos-score-value').textContent,
+          fired: window.ornamentFrame.firedCount,
+          loaded: window.ornamentFrame.models[0].name,
+          pendingAwards: document.querySelectorAll('.score-flights > span').length,
+        };
+      });
+      assert.equal(restored.score, '000000');
+      assert.equal(restored.fired, 0);
+      assert.equal(restored.pendingAwards, 0);
+      assert.equal(restored.loaded === 'Heavy gold bauble', goldSelected);
+      return reaction.tilt;
+    }
+
+    const standardTilt = await fireAndReset(0.5, false);
+    assert.equal(await fireAndReset(0.5, false), standardTilt);
+    await menu.click();
+    await gold.click();
+    await menu.press('Escape');
+    const goldTilt = await fireAndReset(1.25, true);
+    assert.ok(Math.abs(goldTilt) > Math.abs(standardTilt));
+    assert.equal(await fireAndReset(1.25, true), goldTilt);
+    await menu.click();
+    await gold.click();
+    await menu.press('Escape');
+    assert.equal(await fireAndReset(0.5, false), standardTilt);
+  }, [renderProbe]);
+});
+
 test('an off-center touch aims at 320 × 640 with a clear Draw readout', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
@@ -2071,7 +2382,8 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     const panel = await page.locator('#game-menu-panel').boundingBox();
     const canvas = await page.locator('canvas').boundingBox();
     assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
-    const actions = [reset, effects, sound, launch];
+    const gold = await page.getByRole('button', { name: 'Heavy gold shot' }).boundingBox();
+    const actions = [reset, effects, sound, launch, gold];
     for (const [index, bounds] of actions.entries()) {
       const previous = actions[index - 1];
       assert.equal(bounds.y, reset.y);

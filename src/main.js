@@ -1,5 +1,6 @@
 import { createRuntime, missPenaltyPoints } from './runtime.js';
 import { bindAppInstallation } from './install-app.js';
+import { createSoundEffects } from './sound-effects.js';
 import './style.css';
 import './title-screen.css';
 
@@ -11,12 +12,16 @@ const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
 const launchButton = document.querySelector('#launch');
+const goldShotButton = document.querySelector('#gold-shot');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
 const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
+const titleSoundButton = document.querySelector('#title-sound');
+const titleSoundState = titleSoundButton.querySelector('span');
+const sound = createSoundEffects({ music: true });
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
@@ -24,6 +29,7 @@ const roundLabels = {
   'present-hit': 'Present hit',
   'side-hit': 'Side tree hit',
   'santa-hit': 'Santa hit',
+  'reindeer-hit': 'Reindeer hit',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
@@ -47,6 +53,43 @@ function setMenuOpen(open) {
 function dismissMenu() {
   if (menuPanel.contains(document.activeElement)) menuButton.focus();
   setMenuOpen(false);
+}
+
+function bindAudioControls() {
+  const buttons = [titleSoundButton, soundButton];
+  const update = () => {
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(sound.enabled));
+    }
+    titleSoundState.textContent = sound.enabled ? 'on' : 'off';
+  };
+  update();
+
+  for (const button of buttons) {
+    button.hidden = !sound.supported;
+    button.addEventListener('click', (event) => {
+      sound.setEnabled(!sound.enabled);
+      sound.unlock(event);
+      update();
+    }, options);
+  }
+
+  // Let a Sound button's click apply mute before trying to start audio.
+  const unlock = (event) => {
+    if (event.target instanceof Element && event.target.closest('#title-sound, #sound')) return;
+    sound.unlock(event);
+  };
+  const capture = { ...options, capture: true };
+  window.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') unlock(event);
+  }, capture);
+  window.addEventListener('pointerup', (event) => {
+    if (event.pointerType !== 'mouse') unlock(event);
+  }, capture);
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') unlock(event);
+    else if (event.key !== 'Escape') sound.unlock(event);
+  }, capture);
 }
 
 function bindGameControls() {
@@ -82,40 +125,32 @@ function bindGameControls() {
     runtime.setEnhancedEffects(!runtime.enhancedEffects);
     updateEffectsButton();
   }, options);
-  soundButton.hidden = !runtime.supportsSound;
-  const updateSoundButton = () => {
-    soundButton.setAttribute('aria-pressed', String(runtime.soundEnabled));
-  };
-  updateSoundButton();
-  soundButton.addEventListener('click', (event) => {
-    runtime.setSoundEnabled(!runtime.soundEnabled);
-    runtime.unlockSound(event);
-    updateSoundButton();
-  }, options);
-  window.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse') runtime.unlockSound(event);
-  }, { ...options, capture: true });
-  window.addEventListener('pointerup', (event) => {
-    if (event.pointerType !== 'mouse') runtime.unlockSound(event);
-  }, { ...options, capture: true });
-  window.addEventListener('keydown', runtime.unlockSound, { ...options, capture: true });
   launchButton.addEventListener('click', launch, options);
+  goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
+  goldShotButton.addEventListener('click', () => {
+    if (runtime.setHeavyShot(!runtime.heavyShot)) {
+      goldShotButton.setAttribute('aria-pressed', String(runtime.heavyShot));
+    }
+  }, options);
   resetButton.addEventListener('click', () => {
     runtime.reset();
     dismissMenu();
   }, options);
 }
 
-function startGame() {
+function startGame(event) {
+  sound.unlock(event);
   titleScreen.hidden = true;
   viewport.hidden = false;
   runtime = createRuntime({
     viewport,
     scoreTarget: score,
     scoreNotice: missPenalty,
+    sound,
     onRoundState(state) {
       status.textContent = roundLabels[state];
       launchButton.disabled = state === 'in-flight';
+      goldShotButton.disabled = state === 'in-flight';
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {
         missPenalty.hidden = false;
@@ -134,6 +169,7 @@ function startGame() {
     return;
   }
 
+  sound.dispose();
   status.textContent = '';
   error.hidden = false;
   error.textContent = 'This browser could not start the playfield. WebGL 2 is required.';
@@ -141,6 +177,7 @@ function startGame() {
   error.focus();
 }
 
+bindAudioControls();
 playButton.addEventListener('click', startGame, { ...options, once: true });
 playButton.disabled = false;
 
@@ -148,7 +185,8 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     bindings.abort();
     hideMissPenalty();
-    runtime?.dispose();
+    if (runtime) runtime.dispose();
+    else sound.dispose();
     viewport.hidden = true;
     titleScreen.hidden = false;
     playButton.disabled = true;
