@@ -9,6 +9,7 @@ export function createSoundEffects() {
   let resume;
   let snapBuffer;
   let hoBuffer;
+  let oofBuffer;
   let enabled = Boolean(AudioContext);
   let disposed = false;
   let generation = 0;
@@ -92,7 +93,11 @@ export function createSoundEffects() {
   }
 
   function impact({ source, target, speed }) {
-    if (!enabled || context?.state !== 'running' || !Number.isFinite(speed) || target === 'santa') return;
+    if (!enabled || context?.state !== 'running' || !Number.isFinite(speed)) return;
+    if (target === 'santa') {
+      if (source === 'projectile') playKnockdown();
+      return;
+    }
     const primary = source === 'projectile' && (target === 'tree' || target === 'present');
     const now = context.currentTime;
     if (primary ? now < nextImpact : now < nextSecondary || speed < minimumBounceSpeed) return;
@@ -132,6 +137,35 @@ export function createSoundEffects() {
       samples[i] = vowel * voice + breath;
     }
     return buffer;
+  }
+
+  function oofSyllable() {
+    const duration = 0.19;
+    const rate = context.sampleRate;
+    const buffer = context.createBuffer(1, Math.ceil(rate * duration), rate);
+    const samples = buffer.getChannelData(0);
+    let phase = 0;
+    for (let i = 0; i < samples.length; i += 1) {
+      const progress = i / samples.length;
+      phase += 2 * Math.PI * (146 - 62 * progress) / rate;
+      const vowel = 0.4 * Math.sin(phase) + 0.17 * Math.sin(2 * phase) +
+        0.33 * Math.sin(3 * phase) + 0.09 * Math.sin(6 * phase);
+      const voiced = Math.min(1, progress * 18) * Math.max(0, 1 - progress * 1.5);
+      // A brief unvoiced tail gives the falling vowel its final “f”.
+      const breath = Math.max(0, 1 - Math.abs(progress - 0.73) / 0.25);
+      samples[i] = voiced * vowel + breath * (Math.random() * 2 - 1) * 0.32;
+    }
+    return buffer;
+  }
+
+  function playKnockdown() {
+    oofBuffer ??= oofSyllable();
+    const source = context.createBufferSource();
+    source.buffer = oofBuffer;
+    play(source, oofBuffer.duration, 0.40);
+    // The fall takes about a third of a second, then Santa settles into the snow.
+    tone('triangle', 112, 43, 0.15, 0.25, 0.29);
+    tone('triangle', 81, 38, 0.10, 0.09, 0.405);
   }
 
   function santa(cue, count) {
@@ -203,6 +237,7 @@ export function createSoundEffects() {
       resume = undefined;
       snapBuffer = undefined;
       hoBuffer = undefined;
+      oofBuffer = undefined;
     },
   };
 }

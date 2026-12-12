@@ -153,6 +153,8 @@ The local browser regression uses real pointer holds and drags to open a gift an
 
 The runtime routes these cues to the existing `src/sound-effects.js` engine. Oscillator layers produce the bells, thuds, toss, and glass chime. A cached harmonic buffer supplies a voiced syllable pitched down over three repeats. All sources use the existing lazy Web Audio context and tracked voices, including notes scheduled to start after the cue. Muting, resetting, or disposing stops those voices immediately. The scripted cues can play alongside collision sounds and leave the collision cooldowns available for gameplay feedback.
 
+The existing projectile-to-Santa impact dispatch triggers the knockdown sound once per accepted hit. A cached harmonic and noise buffer makes the “oof” at contact, and two descending oscillator thuds are scheduled around the end of the fall. The cue plays independently of the tree, gift, and secondary-contact cooldowns. Its delayed thuds use the same voice cleanup as the other cues.
+
 ## ZEC-366 side trees and ricochets
 
 `src/layout.js` shares the two target positions and evergreen tier dimensions with Three.js and cannon-es. Each target uses a static compound body with three tapered foliage shapes and a short trunk. The projectile and aim ray use the existing tree filter to query both targets. A side-tree attachment uses the target's local pose and the runtime parents the shot mesh to the matching evergreen group. Its body stops participating in further contacts. The outer grove stays decorative.

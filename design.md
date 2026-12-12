@@ -142,6 +142,8 @@ A fired ornament that hits Santa scores 15,000 points once per shot, even before
 
 A short sleigh-bell jingle plays when Santa appears. A synthesized three-syllable “ho-ho-ho” follows during his first entrance each round and every third entrance thereafter. Presents make soft, staggered thuds as Santa sets down straightened or newly delivered boxes. His bauble throw has a quick rising sound, followed by a glassy chime when the baubles reach the branches. On return visits, the delivery and bauble sounds play only when Santa has presents to add or baubles to rehang.
 
+When an ornament knocks Santa down, he gives a quick “oof,” followed by a low thud and a softer tumble as he lands in the snow. Each knockdown plays one cue.
+
 The **Sound** toggle and **Reset** cut off these cues immediately. Santa's visit works with the sound muted or unavailable.
 
 ## ZEC-366 side trees and ricochets
