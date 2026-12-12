@@ -3165,7 +3165,7 @@ test('a real mouse drag sticks to the visible left, right, and far grove trees',
   }, [renderProbe]);
 });
 
-test('Frosty reacts to fired ammo across reloads and each rescue reverses its own bonus', async () => {
+test('Frosty escapes 50% faster and reacts to fired ammo through repeat rescues', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
     await page.addInitScript(() => {
@@ -3196,7 +3196,7 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
     });
 
     async function takeShot(targetY, expectedStatus) {
-      const { target, grab, size } = await page.evaluate(() => {
+      const { target, grab, size, walkSpeed } = await page.evaluate(() => {
         let previous;
         for (let i = 0; i < 360; i += 1) {
           window.advanceFrame(75);
@@ -3204,7 +3204,8 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
           if (previous && position && position[0] >= -1.8 && position[0] < -1.4) {
             const { width, height } = document.querySelector('canvas').getBoundingClientRect();
             const target = position.map((value, axis) => value + (value - previous[axis]) * 0.165 / 0.075);
-            return { target, grab: window.ornamentFrame.readyPoint, size: Math.min(width, height) };
+            const walkSpeed = Math.hypot(...position.map((value, axis) => value - previous[axis])) / 0.075;
+            return { target, grab: window.ornamentFrame.readyPoint, size: Math.min(width, height), walkSpeed };
           }
           previous = position;
         }
@@ -3233,6 +3234,7 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
       });
       assert.equal(contact.state, expectedStatus, JSON.stringify({ target, grab, yaw, pitch, contact }));
       assert.equal(contact.mass, 0.5);
+      return walkSpeed;
     }
 
     const sample = (frames) => page.evaluate((count) => {
@@ -3242,6 +3244,22 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
       return { score, overlay, frosty: window.frostyFrame, hats: window.snowmanHats,
         ammo: window.ornamentFrame.models[0].name };
     }, frames);
+
+    async function hitWornHat(owner, expectedStatus) {
+      await menu.click();
+      await page.getByRole('button', { name: 'Test launch' }).click();
+      const result = await page.evaluate((hatOwner) => {
+        const [x, y, z] = hatOwner === 'Frosty' ? window.frostyFrame.hat : window.snowmanHats.rescuerHat;
+        const shot = window.ornamentShots.at(-1);
+        // Use a controlled flight from the loaded ammo to target the moving hat at close range.
+        shot.redirect({ x, y: y + 0.13, z: z + 1.2 }, { x: 0, y: 0, z: -45 });
+        const status = document.querySelector('#round-status');
+        for (let i = 0; i < 20 && status.textContent === 'In flight'; i += 1) window.advanceFrame();
+        shot.redirect({ x: -26, y: 1, z: 0 }, { x: -5, y: 0, z: 0 });
+        return status.textContent;
+      }, owner);
+      assert.equal(result, expectedStatus);
+    }
 
     const loadIceViaMiss = () => page.evaluate(() => {
       window.ammoRoll = 0.199;
@@ -3262,19 +3280,7 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
         }
         throw new Error('The first rescuer did not pick up Frosty’s hat');
       });
-      await menu.click();
-      await page.getByRole('button', { name: 'Test launch' }).click();
-      const result = await page.evaluate(() => {
-        const [x, y, z] = window.snowmanHats.rescuerHat;
-        const shot = window.ornamentShots.at(-1);
-        // Use a controlled flight from the loaded ammo to target the moving hat at close range.
-        shot.redirect({ x, y: y + 0.13, z: z + 1.2 }, { x: 0, y: 0, z: -45 });
-        const status = document.querySelector('#round-status');
-        for (let i = 0; i < 20 && status.textContent === 'In flight'; i += 1) window.advanceFrame();
-        shot.redirect({ x: -26, y: 1, z: 0 }, { x: -5, y: 0, z: 0 });
-        return status.textContent;
-      });
-      assert.equal(result, expectedStatus);
+      await hitWornHat('rescuer', expectedStatus);
     }
 
     const observeCallout = (phrase) => page.evaluate((message) => {
@@ -3302,7 +3308,7 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
     await reset.click();
     assert.notEqual((await sample(1)).ammo, 'Ice bauble');
     await page.evaluate(() => { window.ammoRoll = 0.2; });
-    await takeShot(frostyShape.hat.y + 0.13, 'Frosty lost his hat');
+    const walkSpeed = await takeShot(frostyShape.hat.y + 0.13, 'Frosty lost his hat');
     const dropped = await sample(110);
     assert.ok(dropped.frosty.hat[1] < 0.6);
     assert.equal(dropped.score, '010000');
@@ -3318,9 +3324,23 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
     const rescued = await observeCallout('Frosty rescued');
     assert.ok(rescued.frosty.hat[1] >= 2.2 && rescued.hats.frostyUp > 0.99 && rescued.hats.brimBelowCrown);
     assert.ok(rescued.hats.replacement);
+    const escaping = await sample(8);
+    const escapeSpeed = Math.hypot(...escaping.frosty.position.map((value, axis) =>
+      value - rescued.frosty.position[axis])) / (8 / 60);
+    assert.ok(Math.abs(escapeSpeed / walkSpeed - 1.5) < 1e-6, `Escape speed ratio was ${escapeSpeed / walkSpeed}`);
+    assert.ok(escaping.frosty.position[0] > rescued.frosty.position[0]);
+    await hitWornHat('Frosty', 'Frosty lost his hat');
+    const strandedAgain = await sample(60);
+    assert.ok(strandedAgain.frosty.hat[1] < 0.6);
+    assert.equal(strandedAgain.score, '030000');
+
     const helperRescued = await observeCallout('Rescuer rescued');
     assert.ok(helperRescued.hats.rescuerHat[1] >= 2.2 && helperRescued.hats.rescuerUp > 0.99);
-    assert.equal((await sample(100)).score, '020000');
+    const rescuedAgain = await observeCallout('Frosty rescued');
+    assert.ok(rescuedAgain.frosty.hat[1] >= 2.2);
+    const afterExit = await sample(360);
+    assert.equal(afterExit.score, '030000');
+    assert.equal(afterExit.frosty.position, null);
 
     await menu.click();
     await reset.click();
@@ -3337,9 +3357,18 @@ test('Frosty reacts to fired ammo across reloads and each rescue reverses its ow
     const reversal = await observeCallout('Frosty thawed');
     assert.match(reversal.text, /Frosty thawed −50,000/);
     assert.equal((await sample(90)).score, '048000');
+    assert.equal(await loadIceViaMiss(), 'Ice bauble');
+    await hitWornHat('Frosty', 'Frosty frozen');
+    const refrozen = await sample(90);
+    // A third reload miss costs 1,000, and Frosty's repeat freeze earns 50,000.
+    assert.equal(refrozen.score, '097000');
+    assert.equal(refrozen.frosty.frozen, true);
+    assert.notEqual(refrozen.ammo, 'Ice bauble');
     const helperReversal = await observeCallout('Rescuer thawed');
     assert.match(helperReversal.text, /Rescuer thawed −50,000/);
-    assert.equal((await sample(150)).score, '−002000');
+    const repeatReversal = await observeCallout('Frosty thawed');
+    assert.match(repeatReversal.text, /Frosty thawed −50,000/);
+    assert.equal((await sample(150)).score, '−003000');
 
     await menu.click();
     await reset.click();
