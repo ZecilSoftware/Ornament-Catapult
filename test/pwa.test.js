@@ -27,6 +27,8 @@ test('a subpath build offers installation in the compact menu and plays offline'
   const context = await browser.newContext({ viewport: { width: 280, height: 200 } });
   const page = await context.newPage();
   await page.addInitScript(() => {
+    window.chargeTime = 0;
+    performance.now = () => window.chargeTime;
     window.promptsShown = 0;
     addEventListener('beforeinstallprompt', (event) => {
       if (event.isTrusted) event.stopImmediatePropagation();
@@ -76,7 +78,12 @@ test('a subpath build offers installation in the compact menu and plays offline'
   await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
   await page.getByRole('button', { name: 'Free Play', exact: true }).click();
   await menu.click();
-  await page.getByRole('button', { name: 'Test launch' }).click();
+  const grab = await page.locator('.ornament-grab-target').boundingBox();
+  await page.mouse.move(grab.x + grab.width / 2, grab.y + grab.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => { window.chargeTime = 1000; });
+  await page.mouse.up();
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
   await page.waitForFunction(() => document.querySelector('#round-status').textContent.startsWith('Tree hit'));
 
   const ipad = await browser.newPage({ viewport: { width: 280, height: 200 }, hasTouch: true });

@@ -18,13 +18,11 @@ const [ammoTitle, ammoDetail] = ammoNotice.children;
 const error = document.querySelector('#playfield-error');
 const score = document.querySelector('#chaos-score-value');
 const missPenalty = document.querySelector('#miss-penalty');
-const launchButton = document.querySelector('#launch');
 const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
-const filesButton = document.querySelector('#files');
-const mapButton = document.querySelector('#level-map');
+const exitButton = document.querySelector('#exit-to-main-menu');
 const campaignHud = document.querySelector('#campaign-hud');
 const attemptClock = document.querySelector('#attempt-clock');
 const attemptCount = document.querySelector('#attempt-count');
@@ -159,25 +157,15 @@ function bindGameControls() {
     }
   }, options);
 
-  const launch = () => {
-    const launchHadFocus = document.activeElement === launchButton;
-    if (runtime?.launchPreset()) {
-      if (launchHadFocus) menuButton.focus();
-      dismissMenu();
-    }
-  };
-
   effectsButton.addEventListener('click', () => {
     enhancedEffects = runtime.setEnhancedEffects(!runtime.enhancedEffects);
     effectsButton.setAttribute('aria-pressed', String(enhancedEffects));
   }, options);
-  launchButton.addEventListener('click', launch, options);
   resetButton.addEventListener('click', () => {
     runtime?.reset();
     dismissMenu();
   }, options);
-  filesButton.addEventListener('click', showFiles, options);
-  mapButton.addEventListener('click', returnToMap, options);
+  exitButton.addEventListener('click', () => activeLevel ? returnToMap() : showFiles(), options);
   document.querySelector('#attempt-map').addEventListener('click', returnToMap, options);
   document.querySelector('#attempt-retry').addEventListener('click', () => {
     resultDialog.close();
@@ -239,8 +227,7 @@ function startGame(index, file, event, level) {
   activeLevel = level;
   worldMap.hide();
   campaignHud.hidden = !level;
-  mapButton.hidden = !level;
-  filesButton.hidden = Boolean(level);
+  exitButton.textContent = level ? 'Exit to Atlas' : 'Exit to main menu';
   sound.setMusicVolume(gameplayMusicVolume);
   sound.unlock(event);
   files.hide();
@@ -284,7 +271,6 @@ function startGame(index, file, event, level) {
       const challenge = level && state === 'ready'
         ? ` ${level.goals.join(' ')} Use the arrow keys to aim, plus or minus to adjust draw, and Enter to fire.` : '';
       status.textContent = roundLabels[state] + announcement + challenge;
-      launchButton.disabled = state === 'in-flight';
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {
         missPenalty.hidden = false;

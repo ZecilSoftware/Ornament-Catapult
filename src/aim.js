@@ -8,7 +8,7 @@ const maxSpeed = launchSpeed * 1.25;
 const grabRadius = projectileRadius * 1.4;
 const maxPitch = MathUtils.degToRad(80);
 
-export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, launch, keyboardTarget }) {
+export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, launch, keyboardTarget, pointerTicksPerSecond }) {
   const bindings = new AbortController();
   const origin = new Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z);
   const forward = new Vector3(launchForward.x, 0, launchForward.z);
@@ -38,6 +38,8 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   let pointerId;
   let pointerType;
   let startedAt;
+  let heldTicks = 0;
+  let releasePending = false;
   let yaw;
   let pitch;
   let aimSensitivity;
@@ -51,7 +53,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
     anchor.set(event.clientX, event.clientY);
     pointerId = event.pointerId;
     pointerType = event.pointerType;
-    startedAt = performance.now();
+    if (!pointerTicksPerSecond) startedAt = performance.now();
     yaw = 0;
     pitch = 0;
     canvas.setPointerCapture(pointerId);
@@ -82,9 +84,13 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
     velocity.copy(heading).multiplyScalar(draw * maxSpeed);
   }
 
+  function pointerElapsed() {
+    return pointerTicksPerSecond ? heldTicks * 1000 / pointerTicksPerSecond : performance.now() - startedAt;
+  }
+
   function update() {
     if (pointerId === undefined) return;
-    const elapsed = performance.now() - startedAt;
+    const elapsed = pointerElapsed();
     const draw = sample(elapsed);
     showDraw(draw);
     setAimSight(origin, heading, elapsed >= minimumHold && draw > 0 ? position : undefined, velocity);
@@ -98,13 +104,15 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   }
 
   function move(event) {
-    if (event.pointerId === pointerId) steer(event);
+    if (event.pointerId === pointerId && !releasePending) steer(event);
   }
 
   function clear() {
     if (pointerId === undefined && keyboardDraw === undefined) return;
     const captured = pointerId;
     pointerId = undefined;
+    heldTicks = 0;
+    releasePending = false;
     keyboardDraw = undefined;
     if (captured !== undefined && canvas.hasPointerCapture(captured)) canvas.releasePointerCapture(captured);
     canvas.classList.remove('is-aiming');
@@ -114,13 +122,22 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   }
 
   function release(event) {
-    if (event.pointerId !== pointerId) return;
-    const elapsed = performance.now() - startedAt;
-    if (elapsed >= minimumHold) {
-      steer(event);
-      if (sample(elapsed) > 0 && launch({ velocity, position })) return;
-    }
+    if (event.pointerId !== pointerId || releasePending) return;
+    steer(event);
+    if (pointerTicksPerSecond) {
+      releasePending = true;
+    } else fireAtCharge(pointerElapsed());
+  }
+
+  function fireAtCharge(elapsed) {
+    if (elapsed >= minimumHold && sample(elapsed) > 0 && launch({ velocity, position })) return;
     clear();
+  }
+
+  function advancePointerTick() {
+    if (pointerId === undefined) return;
+    if (releasePending) fireAtCharge(pointerElapsed());
+    else heldTicks += 1;
   }
 
   function cancel(event) {
@@ -162,7 +179,10 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   canvas.addEventListener('pointermove', move, options);
   canvas.addEventListener('pointerup', release, options);
   canvas.addEventListener('pointercancel', cancel, options);
-  canvas.addEventListener('lostpointercapture', cancel, options);
+  canvas.addEventListener('lostpointercapture', (event) => {
+    // Pointerup implicitly releases capture before the queued shot reaches its tick.
+    if (!releasePending) cancel(event);
+  }, options);
   window.addEventListener('blur', clear, options);
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && (pointerId !== undefined || keyboardDraw !== undefined)) {
@@ -184,6 +204,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
   return {
     drawReadout,
     update,
+    advancePointerTick,
     clear,
     resize(width, height) {
       if (width !== targetWidth || height !== targetHeight) clear();

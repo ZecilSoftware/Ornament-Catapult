@@ -2,7 +2,7 @@ import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { bindAim } from './aim.js';
 import { createAimSight } from './aim-sight.js';
 import { createBloom } from './bloom.js';
-import { createAttempt } from './campaign-progress.js';
+import { createAttempt, ticksPerSecond } from './campaign-progress.js';
 import { applyPose } from './checkpoint-pose.js';
 import { createFrostyCrossing } from './frosty-crossing.js';
 import { launchOrigin, presents, testVelocity, treeZ } from './layout.js';
@@ -107,6 +107,7 @@ export function createRuntime({
     camera,
     isReady: () => state !== 'in-flight' && !attempt?.finished,
     keyboardTarget: level ? viewport : undefined,
+    pointerTicksPerSecond: level ? ticksPerSecond : undefined,
     setAimPosition(position) {
       projectile.position.copy(position);
       moveBands(position);
@@ -645,6 +646,7 @@ export function createRuntime({
       attemptAccumulator += Math.min(frameElapsed, 5 * fixedStep);
       while (!disposed && !attempt.finished && attemptAccumulator + 1e-9 >= fixedStep) {
         attemptAccumulator -= fixedStep;
+        aim.advancePointerTick();
         updateRound(fixedStep);
       }
     }
