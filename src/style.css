@@ -364,11 +364,21 @@ main {
     font-size: 0.75rem;
   }
 
+  #tune-performance,
   #install-app,
   #install-hint {
     position: absolute;
     bottom: calc(100% + 0.375rem);
+    left: 5.75rem;
+  }
+
+  #tune-performance {
     left: 2.75rem;
+  }
+
+  .performance-label,
+  .install-label {
+    display: none;
   }
 
   #game-menu-panel > #install-app {
@@ -443,6 +453,15 @@ main {
 
   #install-app,
   #install-hint {
+    left: 6.25rem;
+  }
+
+  #install-hint {
+    width: 2.75rem;
+    padding: 1px;
+  }
+
+  #tune-performance {
     left: 3.4rem;
   }
 }
