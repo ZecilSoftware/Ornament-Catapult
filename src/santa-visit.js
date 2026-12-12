@@ -17,8 +17,8 @@ export const santaRecovery = { fall: 0.34, shake: 0.72, stand: 0.62 };
 
 const lerp = (from, to, progress) => from + (to - from) * progress;
 
-export function createSantaVisit(round, random = Math.random, onCue = () => {}) {
-  const disturbed = new Set();
+export function createSantaVisit(round, random = Math.random, onCue = () => {}, checkpoint) {
+  const disturbed = new Set(checkpoint?.disturbed);
   const carried = [];
   const gifts = [...round.gifts, ...round.extraGifts];
   const giftLayout = [...presents, ...santaPresents];
@@ -28,9 +28,9 @@ export function createSantaVisit(round, random = Math.random, onCue = () => {}) 
   const bag = new Vec3(santaPath.work.x + 0.42, groundY + 0.85, santaPath.work.z);
   let age = null;
   let phase = 'waiting';
-  let cooldown = 0;
+  let cooldown = checkpoint?.cooldown ?? 0;
   let recovery = null;
-  let visits = 0;
+  let visits = checkpoint?.visits ?? 0;
 
   function disturb(index) {
     if (disturbed.has(index)) return;
@@ -113,6 +113,9 @@ export function createSantaVisit(round, random = Math.random, onCue = () => {}) 
   }
 
   return {
+    captureCheckpoint() {
+      return { disturbed: [...disturbed], visits, cooldown: age === null ? Math.ceil(cooldown) : revisitCooldown };
+    },
     get active() { return age !== null; },
     get phase() { return phase; },
     get age() { return age ?? 0; },

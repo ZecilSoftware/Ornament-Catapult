@@ -1,6 +1,7 @@
 import { Group, MathUtils, Mesh, Vector2 } from 'three';
 import { createGiftToyTemplates } from './gift-toys.js';
 import { groundY, presents, santaPresents, treeZ } from './layout.js';
+import { packPose } from './checkpoint-pose.js';
 
 const flightDuration = 1.05;
 const paperDuration = 0.62;
@@ -29,10 +30,20 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
   const eruptions = new Map();
   const toys = new Set();
 
+  function addToy(index, variant) {
+    const template = templates.children[variant];
+    const toy = template.clone();
+    toy.userData.slot = index;
+    toy.userData.variant = variant;
+    toy.name = `gift-toy-${template.name}`;
+    scene.add(toy);
+    toys.add(toy);
+    return toy;
+  }
+
   function burst({ origin, direction, impact }, random = Math.random) {
     const index = impact.targetIndex;
-    const template = templates.children[Math.floor(random() * templates.children.length)];
-    const toy = template.clone();
+    const toy = addToy(index, Math.floor(random() * templates.children.length));
     const restHeight = toy.userData.restHeight;
     const launchHeight = Math.max(origin.y, groundY + restHeight);
     const angle = Math.atan2(direction.z, direction.x) + (random() - 0.5) * 0.8;
@@ -46,9 +57,6 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
     gifts[index].visible = false;
     toy.position.set(origin.x, launchHeight, origin.z);
     toy.rotation.y = yaw;
-    toy.name = `gift-toy-${template.name}`;
-    scene.add(toy);
-    toys.add(toy);
     for (const { fragment, dimensions, angle: fragmentAngle } of fragmentsByGift[index]) {
       fragment.position.set(origin.x, launchHeight, origin.z);
       fragment.rotation.set(0, fragmentAngle, 0);
@@ -60,6 +68,14 @@ export function createGiftEffects(scene, gifts, wraps, box, sphere, gold) {
 
   return {
     burst,
+    addToy,
+    capturePendingToys() {
+      return Array.from(eruptions, ([slot, { toy, landing, yaw }]) => {
+        const position = { x: landing.x, y: groundY + toy.userData.restHeight, z: treeZ + landing.y };
+        const quaternion = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+        return [slot, toy.userData.variant, packPose(position, quaternion)];
+      });
+    },
     update(elapsed, onLand) {
       for (const [index, eruption] of eruptions) {
         eruption.age += elapsed;

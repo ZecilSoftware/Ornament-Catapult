@@ -1,6 +1,7 @@
 import { Body } from 'cannon-es';
 import { Quaternion, Vector3 } from 'three';
 import { groundY, treeZ } from './layout.js';
+import { applyPose, packPose } from './checkpoint-pose.js';
 
 const laughDuration = 0.85;
 const flinchDuration = 0.38;
@@ -129,6 +130,19 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
   }
 
   return {
+    get hasLooseBells() { return groundBells.size > 0; },
+    captureCheckpoint() {
+      return Array.from(groundBells.values(), (body) => packPose(body.position, body.quaternion));
+    },
+    restoreCheckpoint(poses) {
+      for (const pose of poses) {
+        const mesh = model.dropBells();
+        mesh.visible = true;
+        applyPose(pose, mesh.position, mesh.quaternion);
+        groundBells.set(mesh, round.dropReindeerBells(mesh.position, mesh.quaternion));
+      }
+      model.bells.visible = true;
+    },
     resize() {
       if (phase === 'waiting') return;
       projectPath();

@@ -10,7 +10,15 @@ Before ZEC-336, the default branch tracked only `LICENSE`. There was no browser 
 
 The page opens on **Ornament Catapult** with illustrated cover art featuring the decorated fir, presents, and a loaded slingshot. Two layers of snow drift across the art on arrival and settle into a still composition. Reduced motion displays still art from the start. The title and **Play** button stay readable in desktop, portrait, and compact layouts.
 
-Click, tap, or use the keyboard to activate **Play**. A fresh clearing opens at `000000`, with focus on the playfield and the Ready instructions available to screen readers. If WebGL 2 is unavailable, Play shows the startup message. **Reset** starts another round in the clearing. Reload the page to see the title again.
+Click, tap, or use the keyboard to activate **Play** and open the save-file screen. Entering a file focuses the playfield and makes the Ready instructions available to screen readers. If WebGL 2 is unavailable, the startup message offers a return to the files. Reload the page to see the title again.
+
+## ZEC-378 save files
+
+The selector uses three numbered, beveled ivory rows over the winter artwork, with evergreen framing, red ornament medallions, and a gold focus outline. Each occupied row shows its player name and best score. Tab reaches file and erase actions. Up and Down move between the three file buttons.
+
+Choose **New game** to enter a player name of up to 18 characters. Start opens that file at `000000`. Choose a named file to resume the clearing, current score, and loaded ornament, even if you left before the first shot. Fallen decorations stay loose, stuck shots stay attached, and opened presents stay open with their toys in the clearing. Delivered props, loose bells, and stranded snowmen also carry over. Earned points, penalties, and scoring history save automatically, so reopening cannot earn the first-tree award again. A shot still flying ends when the file closes. Sparkles, flying score labels, and visitors' current animations restart. An airborne gift toy resumes at its landing spot, and a stranded snowman resumes waiting for help. Leaving during an active rescue sends a new helper after 4.5 seconds. A frozen snowman still loses the freeze bonus once thawed. **Reset** restores the clearing and starts the file's current score at zero while keeping its best score. **Files** in the Game menu returns to the selector, and **Back** returns to the title.
+
+**Erase** asks for confirmation before clearing that file's name, scores, and round. The slot can then be reused. Files belong to the browser and installation path. When a cookie write fails, the selector warns that affected changes last only for the current page session.
 
 ## ZEC-336 scaffold
 

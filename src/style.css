@@ -162,6 +162,10 @@ main {
   text-align: center;
 }
 
+#viewport:has(#playfield-error:not([hidden])) :is(#chaos-score, .game-menu) {
+  display: none;
+}
+
 #chaos-score {
   --score-outline: -1px -1px #112421, 0 -1px #112421, 1px -1px #112421,
     -1px 0 #112421, 1px 0 #112421,

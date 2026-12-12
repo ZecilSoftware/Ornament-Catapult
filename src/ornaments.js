@@ -253,14 +253,17 @@ export function createLauncherOrnaments() {
   const cap = piece(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 10), 0xffcf68);
   cap.name = 'ornament-cap';
   templates.add(...variants.map(({ model }) => model), heavyGold.model, iceShot.model, cap);
+  const models = [...variants, heavyGold, iceShot];
 
   return {
     templates,
-    loadOrnament(heavyShot = false, freezeShot = false) {
-      const selected = freezeShot ? iceShot : heavyShot ? heavyGold : variants[Math.floor(Math.random() * variants.length)];
+    loadOrnament(heavyShot = false, freezeShot = false, variant) {
+      const selected = models[variant] ??
+        (freezeShot ? iceShot : heavyShot ? heavyGold : variants[Math.floor(Math.random() * variants.length)]);
       const { model, capAnchor } = selected;
       const ornament = new THREE.Group();
       ornament.name = 'launcher-projectile';
+      ornament.userData.variant = models.indexOf(selected);
       const ornamentCap = cap.clone();
       ornamentCap.position.copy(capAnchor).applyQuaternion(model.quaternion).multiplyScalar(projectileRadius);
       ornament.add(model.clone(), ornamentCap);
