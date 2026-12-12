@@ -1,13 +1,14 @@
 import { createRuntime, missPenaltyPoints } from './runtime.js';
 import { bindAppInstallation } from './install-app.js';
 import { bindFileSelect } from './file-select.js';
-import { ticksPerSecond } from './campaign-progress.js';
+import { createCampaignUI } from './campaign-ui.js';
 import { bindWorldMap } from './world-map.js';
 import { createSoundEffects } from './sound-effects.js';
 import './style.css';
 import './title-screen.css';
 import './file-select.css';
 import './world-map.css';
+import './campaign-ui.css';
 
 const titleScreen = document.querySelector('#title-screen');
 const playButton = document.querySelector('#play');
@@ -23,12 +24,8 @@ const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
 const exitButton = document.querySelector('#exit-to-main-menu');
-const campaignHud = document.querySelector('#campaign-hud');
-const attemptClock = document.querySelector('#attempt-clock');
-const attemptCount = document.querySelector('#attempt-count');
-const resultDialog = document.querySelector('#attempt-result');
-const attemptHeading = document.querySelector('#attempt-heading');
-const attemptSummary = document.querySelector('#attempt-summary');
+const campaignUI = createCampaignUI();
+const resultDialog = campaignUI.dialog;
 const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
@@ -165,7 +162,7 @@ function bindGameControls() {
     runtime?.reset();
     dismissMenu();
   }, options);
-  exitButton.addEventListener('click', () => activeLevel ? returnToMap() : showFiles(), options);
+  exitButton.addEventListener('click', () => activeLevel ? runtime?.abandonAttempt() : showFiles(), options);
   document.querySelector('#attempt-map').addEventListener('click', returnToMap, options);
   document.querySelector('#attempt-retry').addEventListener('click', () => {
     resultDialog.close();
@@ -226,8 +223,8 @@ function startGame(index, file, event, level) {
   }
   activeLevel = level;
   worldMap.hide();
-  campaignHud.hidden = !level;
-  exitButton.textContent = level ? 'Exit to Atlas' : 'Exit to main menu';
+  campaignUI.showHUD(Boolean(level));
+  exitButton.textContent = level ? 'Abandon Level' : 'Exit to main menu';
   sound.setMusicVolume(gameplayMusicVolume);
   sound.unlock(event);
   files.hide();
@@ -245,19 +242,12 @@ function startGame(index, file, event, level) {
     onCheckpointChange: level ? undefined : (value, checkpoint) => {
       files.saveCheckpoint(index, file.id, value, checkpoint);
     },
-    onAttemptChange({ ticks, count, goal, result }) {
-      const seconds = Math.max(0, level.limits.bronze - ticks / ticksPerSecond);
-      const timeLabel = `${level.name} · ${Math.ceil(seconds)} s`;
-      if (attemptClock.textContent !== timeLabel) attemptClock.textContent = timeLabel;
-      const countLabel = `Goal ${count} / ${goal}`;
-      if (attemptCount.textContent !== countLabel) attemptCount.textContent = countLabel;
-      if (!result) return;
-      if (result.medal) files.saveResult(index, file.id, level.id, result);
-      attemptHeading.textContent = result.medal ? `${result.medal.toUpperCase()} medal` : 'Time’s up';
-      const storageWarning = files.isSessionFile(index) ? ' Progress is saved for this session only.' : '';
-      attemptSummary.textContent = `${level.name} · ${(ticks / ticksPerSecond).toFixed(2)} s · ${result.score.toLocaleString()} points.${storageWarning}`;
+    onAttemptChange(update) {
+      campaignUI.update(level, update);
+      if (!update.result) return;
+      const saved = update.result.medal && files.saveResult(index, file.id, level.id, update.result);
       dismissMenu();
-      resultDialog.showModal();
+      campaignUI.showResult(level, update, saved, files.isSessionFile(index));
     },
     onRoundState(state, loadedAmmo) {
       const callout = ammoCallouts[loadedAmmo];
@@ -293,6 +283,7 @@ function startGame(index, file, event, level) {
   }
 
   sound.setMusicVolume(1);
+  campaignUI.showHUD(false);
   ammoNotice.hidden = true;
   status.textContent = '';
   error.hidden = false;

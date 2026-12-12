@@ -3304,7 +3304,7 @@ test('side trees catch direct shots and announce a 10x main-tree ricochet', asyn
           attachmentOnScreen: window.ornamentFrame.attachedPoint &&
             playfield.left < window.ornamentFrame.attachedPoint.x && window.ornamentFrame.attachedPoint.x < playfield.right &&
             playfield.top < window.ornamentFrame.attachedPoint.y && window.ornamentFrame.attachedPoint.y < playfield.bottom,
-          announcement: document.querySelector('span[role="status"]').textContent,
+          announcement: document.querySelector('.score-flights + [role="status"]').textContent,
           status: document.querySelector('#round-status').textContent,
         };
         for (let step = 0; step < 100 && award(); step += 1) {
@@ -4009,15 +4009,22 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await playLevel.tap();
     await button('Game menu').tap();
     assert.equal(await button('Exit to main menu').count(), 0);
-    await button('Exit to Atlas').tap();
+    await button('Abandon Level').tap();
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Level abandoned');
+    assert.equal(await result.locator('#result-goals li').textContent(), 'Hit the main fir once, anywhere. · Incomplete');
+    assert.equal(await button('Continue').count(), 0);
+    await button('Back to Map').tap();
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
     assert.equal(await page.locator('canvas').count(), 0);
     await playLevel.tap();
     await disableFX();
     await field.press('Enter');
     await page.evaluate(() => window.advanceFrames(15));
-    assert.equal(await result.getByRole('heading').textContent(), 'GOLD medal');
-    await button('Back to map').tap();
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    assert.match(await result.locator('#result-score').textContent(), /Main fir hit.*Total score/);
+    assert.match(await result.locator('#result-records').textContent(), /First medal.*Fastest clear.*High score/);
+    assert.match(await result.locator('#result-medals li').first().textContent(), /Gold ≤ 5 s.*under.*Earned/);
+    await button('Continue').tap();
     assert.equal(await pins.count(), 2);
     assert.equal(await page.locator('#briefing-medals [data-earned="true"]').count(), 3);
     assert.match(await page.locator('#briefing-record').textContent(), /Best score [\d,]+/);
@@ -4027,8 +4034,8 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await playLevel.tap();
     await field.press('Enter');
     await page.evaluate(() => window.advanceFrames(25));
-    assert.equal(await result.getByRole('heading').textContent(), 'GOLD medal');
-    await button('Back to map').tap();
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    await button('Continue').tap();
     assert.equal(await pins.count(), 3);
     await pins.last().tap();
     assert.equal(await page.locator('#briefing-title').textContent(), 'Rip the Ribbon');
@@ -4047,11 +4054,11 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
       await page.evaluate(() => window.advanceFrames(20));
     };
     await fireAtGift(-35, 17);
-    const giftProgress = await page.locator('#attempt-count').textContent();
-    assert.match(giftProgress, /^Goal [12] \/ 2$/);
-    if (giftProgress === 'Goal 1 / 2') await fireAtGift(55, 8);
-    assert.equal(await result.getByRole('heading').textContent(), 'GOLD medal');
-    await button('Back to map').tap();
+    const giftProgress = await page.locator('#attempt-goals li').textContent();
+    assert.match(giftProgress, /[12]\/2/);
+    if (giftProgress.endsWith('1/2')) await fireAtGift(55, 8);
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    await button('Continue').tap();
     await pins.last().tap();
     assert.equal(await pins.count(), 4);
     assert.equal(await page.locator('#briefing-title').textContent(), 'Special Delivery');
@@ -4064,7 +4071,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await button('Free Play').tap();
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
     await button('Game menu').tap();
-    assert.equal(await button('Exit to Atlas').count(), 0);
+    assert.equal(await button('Abandon Level').count(), 0);
     await button('Exit to main menu').tap();
     assert.equal(await button('Slot 1, Tester').evaluate((slot) => slot === document.activeElement), true);
     await createFile(2, 'Other player');
@@ -4118,10 +4125,86 @@ test('campaign pointer replay matches across single ticks, five-tick batches, an
       await advance(90 / ticksPerFrame, frameMs);
       const shots = await page.evaluate(() => window.ornamentShots.map(({ velocity, position }) => ({ velocity, position })));
       assert.equal(shots.length, 1);
-      assert.equal(await page.locator('#attempt-heading').textContent(), 'GOLD medal');
-      replays.push({ shots, result: await page.locator('#attempt-summary').textContent() });
-      await button('Back to map').click();
+      assert.equal(await page.locator('#attempt-heading').textContent(), 'Gold medal');
+      assert.equal(await page.locator('#result-records').isVisible(), ticksPerFrame === 1);
+      replays.push({
+        shots,
+        time: await page.locator('#result-finish-time').textContent(),
+        score: await page.locator('#result-score').textContent(),
+        medal: await page.locator('#attempt-heading').textContent(),
+      });
+      await button('Continue').click();
     }
     assert.deepEqual(replays[1], replays[0]);
   }, [renderProbe]);
+});
+
+test('the campaign keeps playing after the medal window and offers a clean retry on a late clear', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      let nextFrame;
+      let now = 0;
+      window.advanceFrames = (count) => {
+        for (let i = 0; i < count; i += 1) nextFrame(now += 1000 / 12);
+      };
+      window.requestAnimationFrame = (callback) => { nextFrame = callback; };
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const attempt = page.getByRole('dialog', { name: 'Level complete' });
+    const field = page.getByRole('region', { name: 'Playfield' });
+    await page.goto(url);
+    await button('Play').tap();
+    await button('Slot 1, New game').tap();
+    await page.getByLabel('Player name').fill('Overtime');
+    await button('Start game').tap();
+    await button('Play level').tap();
+    const timerBounds = await page.locator('.attempt-timer').boundingBox();
+    const fieldBounds = await field.boundingBox();
+    assert.ok(fieldBounds.y + fieldBounds.height - (timerBounds.y + timerBounds.height) < 15);
+    assert.ok(fieldBounds.x + fieldBounds.width - (timerBounds.x + timerBounds.width) < 15);
+    assert.equal(await page.locator('#attempt-clock').textContent(), '0:20');
+    assert.equal(await page.locator('#attempt-goals li').textContent(), 'Hit the main fir once, anywhere.');
+
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.waitForFunction(() => {
+      const grab = document.querySelector('.ornament-grab-target').getBoundingClientRect();
+      const goals = document.querySelector('.attempt-goals').getBoundingClientRect();
+      const timer = document.querySelector('.attempt-timer').getBoundingClientRect();
+      return goals.right < grab.left && grab.right < timer.left;
+    }, undefined, { polling: 20 });
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    await page.locator('#effects').evaluate((button) => {
+      if (button.getAttribute('aria-pressed') === 'true') button.click();
+    });
+    await page.evaluate(() => window.advanceFrames(250));
+    assert.equal(await page.locator('#attempt-clock').textContent(), '0:00');
+    assert.equal(await page.locator('#attempt-overtime').textContent(), 'Medal window closed');
+    assert.equal(await page.getByRole('dialog').count(), 0);
+
+    const finishLate = async () => {
+      await field.press('Enter');
+      await page.evaluate(() => window.advanceFrames(18));
+      assert.equal(await attempt.isVisible(), true);
+      assert.match(await attempt.locator('#result-goals li').textContent(), /Complete$/);
+      assert.match(await attempt.locator('#result-medals li').last().textContent(), /Bronze ≤ 20 s.*over/);
+      assert.equal(await attempt.locator('#result-records').isVisible(), false);
+      assert.equal(await button('Continue').count(), 0);
+    };
+    await finishLate();
+    await button('Retry Level').tap();
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    assert.equal(await page.locator('#attempt-clock').textContent(), '0:20');
+    assert.equal(await page.locator('#attempt-goals li').getAttribute('data-complete'), 'false');
+    assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
+
+    await page.evaluate(() => window.advanceFrames(250));
+    await finishLate();
+    await button('Back to Map').tap();
+    assert.equal(await page.locator('#atlas-locations button').count(), 1);
+    assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
+  });
 });

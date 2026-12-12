@@ -97,8 +97,15 @@
           <span id="miss-penalty" aria-hidden="true" hidden></span>
         </output>
         <div id="campaign-hud" hidden>
-          <strong id="attempt-clock"></strong>
-          <span id="attempt-count"></span>
+          <section class="attempt-goals" aria-labelledby="attempt-goals-heading">
+            <h2 id="attempt-goals-heading">Level goals</h2>
+            <ul id="attempt-goals" class="goal-checklist" aria-live="polite"></ul>
+          </section>
+          <div class="attempt-timer">
+            <span>Medal time left</span>
+            <strong id="attempt-clock"></strong>
+            <span id="attempt-overtime" role="status"></span>
+          </div>
         </div>
         <div class="game-menu">
           <button id="game-menu-toggle" type="button" aria-label="Game menu" aria-expanded="false" aria-controls="game-menu-panel" disabled>
@@ -116,12 +123,36 @@
         </div>
       </div>
       <dialog id="attempt-result" aria-labelledby="attempt-heading" aria-describedby="attempt-summary">
-        <h2 id="attempt-heading"></h2>
-        <p id="attempt-summary"></p>
-        <div>
-          <button id="attempt-map" type="button" autofocus>Back to map</button>
-          <button id="attempt-retry" type="button">Retry</button>
+        <header class="result-cover">
+          <div class="result-medallion" aria-hidden="true"></div>
+          <div>
+            <p id="attempt-level"></p>
+            <h2 id="attempt-heading" tabindex="-1" autofocus></h2>
+            <p id="attempt-summary"></p>
+          </div>
+        </header>
+        <div class="result-pages">
+          <section aria-labelledby="result-goals-heading">
+            <h3 id="result-goals-heading">Goals</h3>
+            <ul id="result-goals" class="goal-checklist"></ul>
+            <h3>Score breakdown</h3>
+            <dl id="result-score" class="result-score"></dl>
+          </section>
+          <section aria-labelledby="result-time-heading">
+            <h3 id="result-time-heading">Medal times</h3>
+            <p id="result-finish-time"></p>
+            <ul id="result-medals"></ul>
+            <div id="result-records" hidden>
+              <h3>New records</h3>
+              <ul id="result-record-list"></ul>
+            </div>
+            <p id="result-storage-warning" hidden>Records are saved for this session only.</p>
+          </section>
         </div>
+        <footer class="result-actions">
+          <button id="attempt-map" type="button"></button>
+          <button id="attempt-retry" type="button">Retry Level</button>
+        </footer>
       </dialog>
     </main>
     <script type="module" src="/src/main.js"></script>

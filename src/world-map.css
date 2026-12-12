@@ -22,8 +22,7 @@
 }
 
 .atlas-header h2,
-.santa-book h3,
-#attempt-result h2 {
+.santa-book h3 {
   margin: 0;
   font-family: Georgia, serif;
   font-size: clamp(1.35rem, 3.2vw, 2.65rem);
@@ -37,8 +36,7 @@
   color: #d6e8dc;
 }
 
-#world-map button,
-#attempt-result button {
+#world-map button {
   border: 1px solid #b89762;
   border-radius: 0.5rem;
   min-height: 2.5rem;
@@ -50,14 +48,12 @@
   cursor: pointer;
 }
 
-#world-map button:focus-visible,
-#attempt-result button:focus-visible {
+#world-map button:focus-visible {
   outline: 3px solid #e9a231;
   outline-offset: 3px;
 }
 
-#world-map button:not(:disabled):hover,
-#attempt-result button:hover {
+#world-map button:not(:disabled):hover {
   filter: brightness(1.2);
 }
 
@@ -195,36 +191,6 @@
   cursor: default;
 }
 
-#campaign-hud {
-  position: absolute;
-  z-index: 1;
-  top: 3.5rem;
-  right: 0.65rem;
-  display: grid;
-  gap: 0.12rem;
-  padding: 0.3rem 0.6rem;
-  border: 1px solid #b89762;
-  border-radius: 0.4rem;
-  background: #112421ee;
-  text-align: right;
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-#campaign-hud[hidden] { display: none; }
-
-#attempt-result {
-  max-width: calc(100% - 2rem);
-  box-sizing: border-box;
-  border: 2px solid #bd955f;
-  border-radius: 0.65rem;
-  background: #214440;
-  color: #fff5df;
-}
-
-#attempt-result::backdrop { background: #071916b8; }
-
 @media (max-width: 46rem) {
   .atlas-layout { grid-template-columns: minmax(0, 1fr); }
 }
@@ -233,10 +199,5 @@
   #world-map .atlas-header button {
     padding-inline: 0.4rem;
     font-size: 0.8rem;
-  }
-
-  #campaign-hud {
-    right: 0.35rem;
-    font-size: 0.68rem;
   }
 }

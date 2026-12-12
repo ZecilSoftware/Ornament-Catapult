@@ -267,7 +267,11 @@ export function createRuntime({
   }
 
   function addAwards(awards) {
-    const points = awards.reduce((total, award) => total + award.points, 0);
+    let points = 0;
+    for (const award of awards) {
+      points += award.points;
+      attempt?.addPoints(award.category ?? 'other', award.points);
+    }
     setCheckpointScore(checkpointScore + points);
     if (scoreFlights) scoreFlights.add(awards);
     else setScore(score + points);
@@ -324,7 +328,7 @@ export function createRuntime({
     }
 
     for (const detachment of detachments) {
-      awards.push({ points: detachedOrnamentPoints, point: detachment.point, tick });
+      awards.push({ points: detachedOrnamentPoints, category: 'baubles', point: detachment.point, tick });
       recordComboEvent(detachment, 'detachment');
     }
     for (const impact of secondaryImpacts) {
@@ -334,7 +338,7 @@ export function createRuntime({
       const pair = [`${source}:${sourceIndex}`, `${target}:${targetIndex}`].sort().join('|');
       if (scoredPairs.has(pair)) continue;
       scoredPairs.add(pair);
-      awards.push({ points: secondaryContactPoints, point, tick });
+      awards.push({ points: secondaryContactPoints, category: 'collisions', point, tick });
       comboImpacts.add(impact);
       recordComboEvent(impact, 'contact');
     }
@@ -342,7 +346,7 @@ export function createRuntime({
     for (const [id, point] of updatedReactions) {
       const { detachment, contact, travel } = comboTimes.get(id);
       if (tick - Math.min(detachment, contact, travel) <= comboWindowTicks) {
-        awards.push({ points: comboBonusPoints, point, tick, combo: true });
+        awards.push({ points: comboBonusPoints, category: 'combos', point, tick, combo: true });
         comboTimes.delete(id);
       }
     }
@@ -413,7 +417,7 @@ export function createRuntime({
     frostyCrossing?.clear();
     attempt = level ? createAttempt(level) : undefined;
     attemptAccumulator = 0;
-    if (level) onAttemptChange({ ticks: 0, count: 0, goal: level.objective.count });
+    if (attempt) onAttemptChange(attempt.snapshot());
     round = createRoundPhysics();
     visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa);
     crossing = createReindeerCrossing({ round, model: reindeer, camera, playCue: sound.reindeer });
@@ -587,6 +591,7 @@ export function createRuntime({
         projectile.name = 'fired-projectile';
         loadNext(result);
         if (result === 'missed' && round === activeRound) {
+          attempt?.addPoints('misses', -missPenaltyPoints);
           setScore(score - missPenaltyPoints);
           setCheckpointScore(checkpointScore - missPenaltyPoints);
         }
@@ -599,11 +604,11 @@ export function createRuntime({
         const awards = santaImpacts.map(({ point, tick }) => ({ points: santaHitPoints, point, tick }));
         if (!hadTreeHit && activeRound.hasTreeHit) {
           const { point, tick } = activeRound.firstTreeImpact;
-          awards.push({ points: firstTreeHitPoints, point, tick });
+          awards.push({ points: firstTreeHitPoints, category: 'mainTree', point, tick });
         }
         for (const { point, tick, ricochet } of sideTreeImpacts) {
           const multiplier = ricochet ? ricochetMultiplier : 1;
-          awards.push({ point, tick, points: sideTreeHitPoints * multiplier, multiplier });
+          awards.push({ point, tick, points: sideTreeHitPoints * multiplier, category: ricochet ? 'ricochets' : 'sideTrees', multiplier });
         }
         awards.push(...snowmanAwards, ...reactionAwards);
         addAwards(awards);
@@ -621,17 +626,19 @@ export function createRuntime({
       roundNeedsSaving = true;
       addAwards([{ ...frostyRescue, tick: round.tick }]);
     }
-    if (attempt) {
-      const update = attempt.advance(events, checkpointScore);
-      if (update.result) {
-        aim.clear();
-        aim.setReady(false);
-        scoreFlights?.clear();
-        setScore(checkpointScore);
-      }
-      onAttemptChange(update);
-    }
+    if (attempt) publishAttempt(attempt.advance(events, checkpointScore));
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
+  }
+
+  function publishAttempt(update) {
+    if (!update) return;
+    if (update.result) {
+      aim.clear();
+      aim.setReady(false);
+      scoreFlights?.clear();
+      setScore(checkpointScore);
+    }
+    onAttemptChange(update);
   }
 
   function frame(now) {
@@ -706,6 +713,9 @@ export function createRuntime({
       return () => impactHandlers.delete(handler);
     },
     saveCheckpoint,
+    abandonAttempt() {
+      if (attempt && !disposed) publishAttempt(attempt.abandon(checkpointScore));
+    },
     reset() {
       if (disposed) return;
       resetRound(0);

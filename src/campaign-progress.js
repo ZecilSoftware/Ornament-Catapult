@@ -14,36 +14,56 @@ export function discoveredLevels(progress) {
 
 export function recordResult(progress, levelId, result) {
   const level = discoveredLevels(progress).find(({ id }) => id === levelId);
-  if (!level?.objective || !Number.isSafeInteger(result.ticks) || result.ticks < 1 ||
+  if (!level?.objectives || result.abandoned || !Number.isSafeInteger(result.ticks) || result.ticks < 1 ||
       !Number.isSafeInteger(result.score)) return progress;
   const medal = medalFor(level, result.ticks);
   if (!medal) return progress;
 
   const previous = progress?.[levelId];
-  return {
-    ...progress,
-    [levelId]: {
-      medal: medals.indexOf(previous?.medal) > medals.indexOf(medal) ? previous.medal : medal,
-      ticks: Math.min(previous?.ticks ?? Infinity, result.ticks),
-      score: Math.max(previous?.score ?? -Infinity, result.score),
-    },
+  const record = {
+    medal: medals.indexOf(previous?.medal) > medals.indexOf(medal) ? previous.medal : medal,
+    ticks: Math.min(previous?.ticks ?? Infinity, result.ticks),
+    score: Math.max(previous?.score ?? -Infinity, result.score),
   };
+  if (previous?.medal === record.medal && previous.ticks === record.ticks && previous.score === record.score) return progress;
+  return { ...progress, [levelId]: record };
 }
 
 export function createAttempt(level) {
-  let count = 0;
   let ticks = 0;
   let result;
-  const goal = level.objective.count;
+  let goals = level.objectives.map(({ target }) => ({ count: 0, target }));
+  const pointsByCategory = new Map();
+
+  function finish(score, abandoned) {
+    const medal = abandoned ? undefined : medalFor(level, ticks);
+    result = { medal, ticks, score, abandoned, breakdown: Object.fromEntries(pointsByCategory) };
+  }
+
+  function snapshot() {
+    return { goals, ticks, result };
+  }
+
   return {
     get finished() { return Boolean(result); },
+    snapshot,
+    addPoints(category, points) {
+      if (points) pointsByCategory.set(category, (pointsByCategory.get(category) ?? 0) + points);
+    },
     advance(events, score) {
       if (result) return;
       ticks += 1;
-      count = Math.min(goal, count + (events[level.objective.event] ?? 0));
-      const medal = count === goal ? medalFor(level, ticks) : undefined;
-      if (medal || ticks >= level.limits.bronze * ticksPerSecond) result = { medal, score, ticks };
-      return { count, goal, ticks, result };
+      goals = goals.map(({ count, target }, index) => ({
+        count: Math.min(target, count + (events[level.objectives[index].event] ?? 0)),
+        target,
+      }));
+      if (goals.every(({ count, target }) => count === target)) finish(score, false);
+      return snapshot();
+    },
+    abandon(score) {
+      if (result) return;
+      finish(score, true);
+      return snapshot();
     },
   };
 }

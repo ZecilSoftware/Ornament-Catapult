@@ -53,8 +53,8 @@ export function bindWorldMap({ onPlay, onFreePlay, onFiles, signal }) {
       item.append(label);
       return item;
     }));
-    play.disabled = !level.objective;
-    play.textContent = level.objective ? 'Play level' : 'Coming soon';
+    play.disabled = !level.objectives;
+    play.textContent = level.objectives ? 'Play level' : 'Coming soon';
   }
 
   function show(file, selectedId) {
@@ -109,7 +109,7 @@ export function bindWorldMap({ onPlay, onFreePlay, onFiles, signal }) {
     next.click();
   }, options);
   play.addEventListener('click', (event) => {
-    if (selected?.objective) onPlay(selected, event);
+    if (selected?.objectives) onPlay(selected, event);
   }, options);
   document.querySelector('#free-play').addEventListener('click', onFreePlay, options);
   document.querySelector('#map-files').addEventListener('click', onFiles, options);
