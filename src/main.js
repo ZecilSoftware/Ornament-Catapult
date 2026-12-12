@@ -1,8 +1,10 @@
 import { createRuntime, missPenaltyPoints } from './runtime.js';
 import { bindAppInstallation } from './install-app.js';
+import { bindFileSelect } from './file-select.js';
 import { createSoundEffects } from './sound-effects.js';
 import './style.css';
 import './title-screen.css';
+import './file-select.css';
 
 const titleScreen = document.querySelector('#title-screen');
 const playButton = document.querySelector('#play');
@@ -18,6 +20,7 @@ const menuButton = document.querySelector('#game-menu-toggle');
 const menuPanel = document.querySelector('#game-menu-panel');
 const gameMenu = menuButton.parentElement;
 const resetButton = document.querySelector('#reset');
+const filesButton = document.querySelector('#files');
 const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
@@ -45,8 +48,11 @@ const ammoCallouts = {
   ice: { name: 'Ice Bauble', detail: 'Frozen Hit', announcement: 'Ice Bauble loaded. Frozen hit.' },
 };
 let runtime;
+let activeSlot;
+let enhancedEffects = true;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
+const files = bindFileSelect({ onPlay: startGame, onBack: showTitle, signal: bindings.signal });
 bindAppInstallation(options, dismissMenu);
 
 function hideMissPenalty() {
@@ -122,7 +128,6 @@ function bindAudioControls() {
 }
 
 function bindGameControls() {
-  menuButton.disabled = false;
   menuButton.addEventListener('click', () => setMenuOpen(menuPanel.hidden), options);
   gameMenu.addEventListener('focusout', (event) => {
     if (!gameMenu.contains(event.relatedTarget)) setMenuOpen(false);
@@ -139,32 +144,49 @@ function bindGameControls() {
 
   const launch = () => {
     const launchHadFocus = document.activeElement === launchButton;
-    if (runtime.launchPreset()) {
+    if (runtime?.launchPreset()) {
       if (launchHadFocus) menuButton.focus();
       dismissMenu();
     }
   };
 
-  effectsButton.hidden = !runtime.supportsEnhancedEffects;
-  const updateEffectsButton = () => {
-    effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));
-  };
-  updateEffectsButton();
   effectsButton.addEventListener('click', () => {
-    runtime.setEnhancedEffects(!runtime.enhancedEffects);
-    updateEffectsButton();
+    enhancedEffects = runtime.setEnhancedEffects(!runtime.enhancedEffects);
+    effectsButton.setAttribute('aria-pressed', String(enhancedEffects));
   }, options);
   launchButton.addEventListener('click', launch, options);
   resetButton.addEventListener('click', () => {
-    runtime.reset();
+    runtime?.reset();
     dismissMenu();
   }, options);
+  filesButton.addEventListener('click', showFiles, options);
+  document.querySelector('#error-files').addEventListener('click', showFiles, options);
 }
 
-function startGame(event) {
+function showTitle() {
+  files.hide();
+  titleScreen.hidden = false;
+  playButton.focus();
+}
+
+function showFiles() {
+  runtime?.dispose();
+  runtime = undefined;
+  hideMissPenalty();
+  setMenuOpen(false);
+  menuButton.disabled = true;
+  viewport.hidden = true;
+  error.hidden = true;
+  titleScreen.hidden = true;
+  sound.setMusicVolume(1);
+  files.show(activeSlot);
+}
+
+function startGame(index, file, event) {
+  activeSlot = index;
   sound.setMusicVolume(gameplayMusicVolume);
   sound.unlock(event);
-  titleScreen.hidden = true;
+  files.hide();
   viewport.hidden = false;
   runtime = createRuntime({
     viewport,
@@ -172,6 +194,11 @@ function startGame(event) {
     scoreNotice: missPenalty,
     ammoNotice,
     sound,
+    disposeSound: false,
+    initialScore: file.score,
+    onCheckpointChange(value) {
+      files.saveScore(index, file.id, value);
+    },
     onRoundState(state, loadedAmmo) {
       const callout = ammoCallouts[loadedAmmo];
       ammoNotice.hidden = !callout;
@@ -196,29 +223,33 @@ function startGame(event) {
   });
 
   if (runtime) {
-    bindGameControls();
+    if (!enhancedEffects) runtime.setEnhancedEffects(false);
+    effectsButton.hidden = !runtime.supportsEnhancedEffects;
+    effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));
+    menuButton.disabled = false;
     viewport.focus();
     return;
   }
 
-  sound.dispose();
+  sound.setMusicVolume(1);
+  ammoNotice.hidden = true;
   status.textContent = '';
   error.hidden = false;
-  error.textContent = 'This browser could not start the playfield. WebGL 2 is required.';
-  error.tabIndex = -1;
-  error.focus();
+  error.querySelector('[role="alert"]').focus();
 }
 
 bindAudioControls();
-playButton.addEventListener('click', startGame, { ...options, once: true });
+bindGameControls();
+playButton.addEventListener('click', showFiles, options);
 playButton.disabled = false;
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     bindings.abort();
     hideMissPenalty();
-    if (runtime) runtime.dispose();
-    else sound.dispose();
+    runtime?.dispose();
+    sound.dispose();
+    files.hide();
     viewport.hidden = true;
     titleScreen.hidden = false;
     playButton.disabled = true;

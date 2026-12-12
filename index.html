@@ -20,13 +20,47 @@
           <button id="title-music" type="button" aria-pressed="false" hidden>Music</button>
         </div>
       </section>
+      <section id="file-select" aria-labelledby="file-heading" hidden>
+        <div class="file-panel">
+          <h2 id="file-heading">Choose a save file</h2>
+          <ol id="save-slots" role="list" aria-label="Save files"></ol>
+          <footer class="file-footer">
+            <button id="file-back" type="button">Back</button>
+            <p id="file-storage-status" role="status"></p>
+          </footer>
+        </div>
+        <dialog id="name-dialog" aria-labelledby="name-heading">
+          <form id="name-form">
+            <h3 id="name-heading">Name your file</h3>
+            <label for="player-name">Player name</label>
+            <input id="player-name" name="player-name" type="text" maxlength="18" required autofocus>
+            <div class="file-actions">
+              <button type="button" data-cancel>Cancel</button>
+              <button type="submit">Start game</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="erase-dialog" aria-labelledby="erase-heading" aria-describedby="erase-detail">
+          <form id="erase-form">
+            <h3 id="erase-heading">Erase save file?</h3>
+            <p id="erase-detail"></p>
+            <div class="file-actions">
+              <button type="button" data-cancel autofocus>Cancel</button>
+              <button type="submit">Erase file</button>
+            </div>
+          </form>
+        </dialog>
+      </section>
       <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status" tabindex="-1" hidden>
         <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
         <p id="ammo-callout" aria-hidden="true" hidden>
           <strong></strong>
           <span></span>
         </p>
-        <p id="playfield-error" role="alert" hidden></p>
+        <div id="playfield-error" hidden>
+          <p role="alert" tabindex="-1">This browser could not start the playfield. WebGL 2 is required.</p>
+          <button id="error-files" type="button">Back to files</button>
+        </div>
         <output id="chaos-score" aria-labelledby="chaos-score-label">
           <span id="chaos-score-label">SCORE</span>
           <span id="chaos-score-value">000000</span>
@@ -42,6 +76,7 @@
             <button id="sound" type="button" aria-pressed="false" hidden>Sound</button>
             <button id="music" type="button" aria-pressed="false" hidden>Music</button>
             <button id="launch" type="button" disabled>Test launch</button>
+            <button id="files" type="button">Files</button>
             <button id="install-app" type="button" hidden>Install app</button>
             <p id="install-hint" hidden>Share → Add to Home Screen</p>
           </div>

@@ -34,9 +34,17 @@ async function withBrowserPage(run, plugins = [], { fixedAmmo = true } = {}) {
   }
 }
 
+async function createTestFile(page) {
+  await page.getByRole('button', { name: 'Slot 1, New game' }).click();
+  await page.getByLabel('Player name').fill('Tester');
+  await page.getByRole('button', { name: 'Start game' }).click();
+}
+
 async function openPlayfield(page, url, options) {
+  await page.context().clearCookies();
   await page.goto(url, options);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await createTestFile(page);
 }
 
 test('the animated title opens a fresh playfield with the keyboard', async () => {
@@ -59,6 +67,11 @@ test('the animated title opens a fresh playfield with the keyboard', async () =>
     assert.equal(await play.evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Enter');
     assert.equal(await title.count(), 0);
+    const emptySlot = page.getByRole('button', { name: 'Slot 1, New game' });
+    assert.equal(await emptySlot.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Tester');
+    await page.keyboard.press('Enter');
     assert.equal(await playfield.evaluate((region) => region === document.activeElement), true);
     assert.equal(await playfield.locator('canvas').count(), 1);
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
@@ -69,7 +82,7 @@ test('the animated title opens a fresh playfield with the keyboard', async () =>
   });
 });
 
-test('the title remains usable without WebGL and Play reports the requirement', async () => {
+test('the file selector remains usable without WebGL and opening a file reports the requirement', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
       const getContext = HTMLCanvasElement.prototype.getContext;
@@ -80,9 +93,82 @@ test('the title remains usable without WebGL and Play reports the requirement', 
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(url);
     await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await createTestFile(page);
     const alert = page.getByRole('alert');
     assert.match(await alert.textContent(), /WebGL 2 is required/);
     assert.equal(await alert.evaluate((element) => element === document.activeElement), true);
+    await page.getByRole('button', { name: 'Back to files' }).tap();
+    assert.equal(await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).isVisible(), true);
+  });
+});
+
+test('three save files keep independent cookie checkpoints and can be erased and reused', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const menu = button('Game menu');
+    const files = page.getByRole('list', { name: 'Save files' });
+    const nameInput = page.getByLabel('Player name');
+    const score = page.locator('#chaos-score-value');
+    const openFiles = async () => {
+      await menu.tap();
+      await button('Files').tap();
+      assert.equal(await page.locator('canvas').count(), 0);
+    };
+    const createFile = async (slot, name) => {
+      await button('Slot ' + slot + ', New game').tap();
+      await nameInput.fill(name);
+      await button('Start game').tap();
+    };
+
+    await page.goto(url);
+    await button('Play').tap();
+    assert.equal(await files.getByRole('listitem').count(), 3);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await button('Slot 2, New game').evaluate((el) => el === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    await nameInput.fill('   ');
+    await button('Start game').tap();
+    assert.equal(await nameInput.evaluate((el) => el.validity.valid), false);
+    await page.keyboard.press('Escape');
+    assert.equal(await button('Slot 2, New game').evaluate((el) => el === document.activeElement), true);
+
+    await createFile(1, '  Élise & 雪  ');
+    await menu.tap();
+    await button('Test launch').tap();
+    await page.waitForFunction(() => Number(document.querySelector('#chaos-score-value').textContent) >= 45_000);
+    const earned = await score.textContent();
+    await openFiles();
+    await createFile(2, 'Robin');
+    assert.equal(await score.textContent(), '000000');
+    await openFiles();
+    await createFile(3, 'Noel');
+    assert.equal(await score.textContent(), '000000');
+    const cookies = await page.context().cookies();
+    assert.equal(cookies.filter(({ name }) => name.startsWith('ornament_save_v1_')).length, 3);
+
+    await page.reload();
+    await button('Play').tap();
+    await button('Slot 1, Élise & 雪').tap();
+    assert.equal(await score.textContent(), earned);
+    await menu.tap();
+    await button('Reset').tap();
+    assert.equal(await score.textContent(), '000000');
+    await openFiles();
+    assert.match(await button('Slot 1, Élise & 雪').textContent(), /Best 45,000/);
+    await button('Erase slot 1, Élise & 雪').tap();
+    await button('Cancel').tap();
+    assert.equal(await button('Slot 1, Élise & 雪').isVisible(), true);
+    await button('Erase slot 1, Élise & 雪').tap();
+    await button('Erase file').tap();
+    assert.equal(await button('Slot 1, New game').isVisible(), true);
+    assert.equal(await button('Slot 2, Robin').isVisible(), true);
+    assert.equal(await button('Slot 3, Noel').isVisible(), true);
+
+    await page.reload();
+    await button('Play').tap();
+    await createFile(1, 'New player');
+    assert.equal(await score.textContent(), '000000');
   });
 });
 
@@ -139,6 +225,7 @@ test('music follows its own toggle, plays at half gain in-game, and resumes afte
     await music.tap();
     assert.equal(await music.getAttribute('aria-pressed'), 'false');
     await play.click();
+    await createTestFile(page);
     await menu.click();
     assert.equal(await music.getAttribute('aria-pressed'), 'false');
     assert.equal(await sound.getAttribute('aria-pressed'), 'true');
@@ -153,6 +240,7 @@ test('music follows its own toggle, plays at half gain in-game, and resumes afte
     assert.ok(playing.duration > 17 && playing.duration < 18);
     assert.equal(await page.evaluate(() => window.musicGain.value), 1);
     await play.click();
+    await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
     await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
@@ -258,7 +346,13 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
       await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1000, height: 800 });
       await page.goto(url);
       // Leave audio locked so the first mouse or touch shot exercises unlock and launch together.
-      await page.locator('#play').evaluate((button) => button.click());
+      await page.context().clearCookies();
+      await page.evaluate(() => {
+        const file = { id: 'audio-test', name: 'Tester', score: 0, best: 0 };
+        document.cookie = 'ornament_save_v1_1=' + encodeURIComponent(JSON.stringify(file)) + '; Path=/';
+        document.querySelector('#play').click();
+        document.querySelector('.file-slot').click();
+      });
       const grab = await page.evaluate(async () => {
         const fx = document.querySelector('#effects');
         if (fx.getAttribute('aria-pressed') === 'true') fx.click();
@@ -325,6 +419,7 @@ test('the game still launches when Web Audio is unavailable', async () => {
     await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Music', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await createTestFile(page);
     await page.getByRole('button', { name: 'Game menu' }).click();
     assert.equal(await page.getByRole('button', { name: 'Sound', exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Music', exact: true }).count(), 0);
@@ -2729,11 +2824,12 @@ test('an open Game menu clears the ornament grab target at 280 × 200', async ()
     const sound = await page.getByRole('button', { name: 'Sound' }).boundingBox();
     const music = await page.getByRole('button', { name: 'Music' }).boundingBox();
     const launch = await page.getByRole('button', { name: 'Test launch' }).boundingBox();
+    const files = await page.getByRole('button', { name: 'Files', exact: true }).boundingBox();
     assert.equal(await page.getByRole('button', { name: 'Ice shot (freeze Frosty)' }).count(), 0);
     const panel = await page.locator('#game-menu-panel').boundingBox();
     const canvas = await page.locator('canvas').boundingBox();
     assert.ok(panel.x + panel.width <= canvas.x + canvas.width);
-    const actions = [reset, effects, sound, music, launch];
+    const actions = [reset, effects, sound, music, launch, files];
     for (const [index, bounds] of actions.entries()) {
       const previous = actions[index - 1];
       assert.equal(bounds.y, reset.y);

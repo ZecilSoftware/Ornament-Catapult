@@ -45,7 +45,7 @@ function scaleLaunchVelocity({ x, y, z }, multiplier = launchVelocityMultiplier)
 
 export function createRuntime({
   viewport, onRoundState, scoreTarget, scoreNotice, ammoNotice, onScoreChange = () => {}, sound = createSoundEffects(),
-  ammoRandom = Math.random,
+  initialScore = 0, onCheckpointChange = () => {}, disposeSound = true, ammoRandom = Math.random,
 }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
@@ -78,6 +78,7 @@ export function createRuntime({
   let frostyCrossing;
   let state;
   let score;
+  let checkpointScore;
   let reactionTime;
   let detachedCount;
   let pendingCelebration;
@@ -255,8 +256,16 @@ export function createRuntime({
   }
 
   function addAwards(awards) {
+    const points = awards.reduce((total, award) => total + award.points, 0);
+    setCheckpointScore(checkpointScore + points);
     if (scoreFlights) scoreFlights.add(awards);
-    else setScore(score + awards.reduce((total, { points }) => total + points, 0));
+    else setScore(score + points);
+  }
+
+  function setCheckpointScore(value) {
+    if (value === checkpointScore) return;
+    checkpointScore = value;
+    onCheckpointChange(value);
   }
 
   function scoreReactionTick(tick, { detachments, secondaryImpacts, movedProps }, awards, comboImpacts) {
@@ -312,7 +321,7 @@ export function createRuntime({
     }
   }
 
-  function reset() {
+  function resetRound(startingScore) {
     if (disposed) return;
     sound.reset();
     aim.clear();
@@ -338,7 +347,8 @@ export function createRuntime({
     pendingCelebration = undefined;
     syncProps();
     syncSanta();
-    setScore(0);
+    setScore(startingScore);
+    setCheckpointScore(startingScore);
     loadNext('ready');
   }
 
@@ -477,7 +487,10 @@ export function createRuntime({
       if (result) {
         projectile.name = 'fired-projectile';
         loadNext(result);
-        if (result === 'missed' && round === activeRound) setScore(score - missPenaltyPoints);
+        if (result === 'missed' && round === activeRound) {
+          setScore(score - missPenaltyPoints);
+          setCheckpointScore(checkpointScore - missPenaltyPoints);
+        }
       }
       if (round === activeRound && (activeRound.hasTreeHit || santaImpacts.length || snowmanImpacts.length || sideTreeImpacts.length || frameDetachments)) {
         if (bloom && treeImpact && !reduceMotion.matches) {
@@ -536,7 +549,7 @@ export function createRuntime({
   observer.observe(viewport);
   resize();
   setEnhancedEffects(true);
-  reset();
+  resetRound(initialScore);
   frameId = requestAnimationFrame(frame);
 
   return {
@@ -558,7 +571,7 @@ export function createRuntime({
       impactHandlers.add(handler);
       return () => impactHandlers.delete(handler);
     },
-    reset,
+    reset() { resetRound(0); },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -566,7 +579,8 @@ export function createRuntime({
       observer.disconnect();
       aim.dispose();
       aimSight.dispose();
-      sound.dispose();
+      if (disposeSound) sound.dispose();
+      else sound.reset();
       crossing.clear();
       frostyCrossing.clear();
       scoreFlights?.dispose();
@@ -579,6 +593,7 @@ export function createRuntime({
       bloom?.dispose();
       playfield.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };

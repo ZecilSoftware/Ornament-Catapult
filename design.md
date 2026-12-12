@@ -8,7 +8,15 @@ Before ZEC-336, the default branch tracked only `LICENSE`. There was no browser 
 
 The page opens on **Ornament Catapult** with illustrated cover art featuring the decorated fir, presents, and a loaded slingshot. Two layers of snow drift across the art on arrival and settle into a still composition. Reduced motion displays still art from the start. The title and **Play** button stay readable in desktop, portrait, and compact layouts.
 
-Click, tap, or use the keyboard to activate **Play**. A fresh clearing opens at `000000`, with focus on the playfield and the Ready instructions available to screen readers. If WebGL 2 is unavailable, Play shows the startup message. **Reset** starts another round in the clearing. Reload the page to see the title again.
+Click, tap, or use the keyboard to activate **Play** and open the save-file screen. Entering a file focuses the playfield and makes the Ready instructions available to screen readers. If WebGL 2 is unavailable, the startup message offers a return to the files. Reload the page to see the title again.
+
+## ZEC-378 save files
+
+The selector uses three numbered, beveled ivory rows over the winter artwork, with evergreen framing, red ornament medallions, and a gold focus outline. Each occupied row shows its player name and best score. Tab reaches file and erase actions. Up and Down move between the three file buttons.
+
+Choose **New game** to enter a player name of up to 18 characters. Start opens that file at `000000`. Choose a named file to resume its saved score with a fresh tree, gifts, and loaded ornament. Earned points and penalties save automatically. **Reset** restores the clearing and starts the file's current score at zero while keeping its best score. **Files** in the Game menu returns to the selector, and **Back** returns to the title.
+
+**Erase** asks for confirmation before clearing that file's name and scores. The slot can then be reused. Files belong to the browser and installation path. When a cookie write fails, the selector warns that affected changes last only for the current page session.
 
 ## ZEC-336 scaffold
 

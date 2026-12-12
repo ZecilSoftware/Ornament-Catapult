@@ -6,6 +6,12 @@ import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { build, preview } from 'vite';
 
+async function createTestFile(page) {
+  await page.getByRole('button', { name: 'Slot 1, New game' }).click();
+  await page.getByLabel('Player name').fill('Tester');
+  await page.getByRole('button', { name: 'Start game' }).click();
+}
+
 test('a subpath build offers installation in the compact menu and plays offline', async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), 'ornament-pwa-'));
   t.after(() => rm(outDir, { recursive: true, force: true }));
@@ -44,6 +50,7 @@ test('a subpath build offers installation in the compact menu and plays offline'
   const menu = page.getByRole('button', { name: 'Game menu' });
   const install = page.getByRole('button', { name: 'Install app' });
   await play.click();
+  await createTestFile(page);
   await menu.click();
   const installBounds = await install.boundingBox();
   const scoreBounds = await page.locator('#chaos-score').boundingBox();
@@ -65,6 +72,7 @@ test('a subpath build offers installation in the compact menu and plays offline'
   await context.setOffline(true);
   await page.reload();
   await play.click();
+  await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
   await menu.click();
   await page.getByRole('button', { name: 'Test launch' }).click();
   await page.waitForFunction(() => document.querySelector('#round-status').textContent.startsWith('Tree hit'));
@@ -81,12 +89,14 @@ test('a subpath build offers installation in the compact menu and plays offline'
   const ipadMenu = ipad.getByRole('button', { name: 'Game menu' });
   const hint = ipad.getByText('Share → Add to Home Screen');
   await ipadPlay.click();
+  await createTestFile(ipad);
   await ipadMenu.click();
   const hintBounds = await hint.boundingBox();
   assert.ok(hintBounds.x + hintBounds.width < (await ipad.locator('#chaos-score').boundingBox()).x);
   assert.ok(hintBounds.y >= 0);
   await ipad.goto(`${url}?standalone`);
   await ipadPlay.click();
+  await ipad.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
   await ipadMenu.click();
   assert.equal(await hint.isVisible(), false);
 });
