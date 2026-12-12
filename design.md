@@ -192,6 +192,10 @@ A toy reindeer crosses the clearing from a random side after 9–16 seconds of p
 
 Hit the reindeer with a launched ornament during the crossing to hear a cartoon pain yell and see it flinch before running off. The launcher reloads on contact and the reindeer hit carries no point award or miss penalty. If it reaches the far side untouched, it plants its hooves, laughs, and then runs out of view. A viewport rotation redirects the crossing from the reindeer's current position so the stop and laugh stay visible. The bullseye disappears when the crossing ends. Sound, Reset, and reduced motion apply to the crossing through the existing game controls and settings.
 
+## ZEC-377 reindeer bell recovery
+
+A hit knocks the reindeer's gold scarf bells into the snow, where they tumble and remain after it runs away. A later reindeer that passes within reach of a settled set turns toward it, dips its head, and carries the bells off screen in its mouth. Each crossing can recover one set. A reindeer hit while approaching a set leaves it behind for a later crossing and drops its own bells. Reset clears loose and carried bells. Bell drops and pickups carry no score awards.
+
 ## ZEC-375 Frosty crossings
 
 Frosty walks across the launch lane from either side after a 13–21 second wait. His top hat sits brim-down against his head, with the crown above it. A regular hit earns 10,000 points and makes him dance from side to side. A hit to the hat also earns 10,000 points. The hat tumbles onto the snow and leaves him standing still.

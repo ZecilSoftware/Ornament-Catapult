@@ -392,6 +392,7 @@ export function createRuntime({
       const simulatedElapsed = (activeRound.tick - previousTick) * fixedStep;
       reactionTime -= simulatedElapsed;
       syncProps();
+      crossing.syncBells();
       const santaImpacts = round.drainSantaImpacts();
       if (santaImpacts.length > 0) visit.hit();
       syncSanta();
