@@ -852,6 +852,8 @@ test('mouse and touch sweep power independently of aim, preview the shot, and hi
 test('the preset scores its chain reaction and replays two complete rounds without duplicate bodies or listeners', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => {
+      // Keep random character visits outside this fixture's body-count checkpoints.
+      Math.random = () => 0.5;
       const addEventListener = EventTarget.prototype.addEventListener;
       window.controlBindings = [];
       EventTarget.prototype.addEventListener = function (type, listener, options) {
