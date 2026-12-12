@@ -46,6 +46,10 @@ main {
   background: #1b3637;
 }
 
+#viewport[hidden] {
+  display: none;
+}
+
 #viewport > canvas {
   position: absolute;
   inset: 0;

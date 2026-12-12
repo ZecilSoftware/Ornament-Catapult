@@ -8,7 +8,15 @@
   </head>
   <body>
     <main>
-      <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status">
+      <section id="title-screen" aria-labelledby="game-title">
+        <div class="title-art" aria-hidden="true"></div>
+        <div class="title-snow" aria-hidden="true"></div>
+        <div class="title-copy">
+          <h1 id="game-title"><span>Ornament</span> Catapult</h1>
+          <button id="play" type="button" disabled>Play</button>
+        </div>
+      </section>
+      <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status" tabindex="-1" hidden>
         <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
         <p id="playfield-error" role="alert" hidden></p>
         <output id="chaos-score" aria-labelledby="chaos-score-label">
