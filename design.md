@@ -135,3 +135,9 @@ Each freshly disturbed gift gives Santa a 20% chance to visit. A disturbance is 
 Santa walks into the clearing, lifts and straightens up to three intact nearby gifts, and adds three wrapped presents. He then throws nine baubles in a single arc-shaped spread, three onto each tier. The new gifts burst and release toys, and the baubles can swing or be knocked loose just like the starting decorations. Santa pauses in front of the tree before walking out. The new decorations stay after he leaves. On return visits, he refills opened delivery slots and tosses fallen Santa baubles back onto the tree. Intact gifts and hanging baubles stay in play.
 
 A fired ornament that hits Santa scores 15,000 points once per shot, even before any tree hit. The hit gives normal impact feedback and the slingshot reloads with the status **Santa hit** if the shot is still the current one. Santa falls backwards, shakes his head, stands up, and picks up where he left off. Shots pass through him without scoring until he is upright again. **Reset** cancels any visit, recovery, or cooldown, clears its score and additions, and restores the original pile.
+
+## ZEC-369 Santa visit sounds
+
+A short sleigh-bell jingle plays when Santa appears. A synthesized three-syllable “ho-ho-ho” follows during his first entrance each round and every third entrance thereafter. Presents make soft, staggered thuds as Santa sets down straightened or newly delivered boxes. His bauble throw has a quick rising sound, followed by a glassy chime when the baubles reach the branches. On return visits, the delivery and bauble sounds play only when Santa has presents to add or baubles to rehang.
+
+The **Sound** toggle and **Reset** cut off these cues immediately. Santa's visit works with the sound muted or unavailable.
