@@ -248,24 +248,70 @@ export function createRoundPhysics() {
   reindeer.addShape(new Box(new Vec3(0.81, 0.41, 0.43)), new Vec3(0, 1.27, 0));
   reindeer.addShape(new Sphere(0.32), new Vec3(0.94, 2.06, 0));
   let reindeerImpact;
-  const frosty = new Body({ type: Body.KINEMATIC, collisionFilterGroup: frostyGroup });
-  for (const { y, radius } of frostyShape.body) frosty.addShape(new Sphere(radius), new Vec3(0, y, 0));
-  const { halfWidth, halfHeight } = frostyShape.hat;
-  const wornHat = new Body({
-    type: Body.KINEMATIC,
-    shape: new Box(new Vec3(halfWidth, halfHeight, halfWidth)),
-    collisionFilterGroup: frostyGroup,
-  });
-  const frostyHat = new Body({
-    mass: 0.22,
-    shape: new Box(new Vec3(halfWidth, halfHeight, halfWidth)),
-    collisionFilterGroup: looseHatGroup,
-    collisionFilterMask: groundGroup,
-    linearDamping: 0.36,
-    angularDamping: 0.42,
-  });
-  let pendingFrostyHit;
-  let frostyImpact;
+  const snowmen = [];
+  const snowmanTargets = new Map();
+  const pendingSnowmanHits = new Map();
+  let snowmanImpacts = [];
+
+  function addSnowman() {
+    const body = new Body({ type: Body.KINEMATIC, collisionFilterGroup: frostyGroup });
+    for (const { y, radius } of frostyShape.body) body.addShape(new Sphere(radius), new Vec3(0, y, 0));
+    const { halfWidth, halfHeight } = frostyShape.hat;
+    const hatShape = () => new Box(new Vec3(halfWidth, halfHeight, halfWidth));
+    const wornHat = new Body({
+      type: Body.KINEMATIC, shape: hatShape(), collisionFilterGroup: frostyGroup,
+    });
+    const looseHat = new Body({
+      mass: 0.22,
+      shape: hatShape(),
+      collisionFilterGroup: looseHatGroup,
+      collisionFilterMask: groundGroup,
+      linearDamping: 0.36,
+      angularDamping: 0.42,
+    });
+    const snowman = {
+      index: snowmen.length,
+      body,
+      wornHat,
+      looseHat,
+      move(position, hatPosition, hatOrientation) {
+        body.position.copy(position);
+        wornHat.position.copy(hatPosition);
+        if (hatOrientation) wornHat.quaternion.copy(hatOrientation);
+        for (const collider of [body, wornHat]) {
+          collider.aabbNeedsUpdate = true;
+          collider.collisionFilterMask = projectileGroup;
+          if (!collider.world) world.addBody(collider);
+        }
+      },
+      remove() {
+        if (body.world) world.removeBody(body);
+        if (wornHat.world) world.removeBody(wornHat);
+      },
+      dropHat(position, orientation, velocity) {
+        looseHat.position.copy(position);
+        looseHat.quaternion.copy(orientation);
+        if (velocity) {
+          const length = Math.hypot(velocity.x, velocity.z) || 1;
+          looseHat.velocity.set(velocity.x * 2.1 / length, 1.65, velocity.z * 2.1 / length);
+          looseHat.angularVelocity.set(8, 4, -6);
+        } else {
+          looseHat.velocity.setZero();
+          looseHat.angularVelocity.setZero();
+        }
+        looseHat.aabbNeedsUpdate = true;
+        if (!looseHat.world) world.addBody(looseHat);
+        looseHat.wakeUp();
+      },
+      liftHat() {
+        if (looseHat.world) world.removeBody(looseHat);
+      },
+    };
+    snowmen.push(snowman);
+    snowmanTargets.set(body, snowman);
+    snowmanTargets.set(wornHat, snowman);
+    return snowman;
+  }
 
   let secondaryImpacts = [];
   let detachments = [];
@@ -365,28 +411,33 @@ export function createRoundPhysics() {
         if (!shot.attachment) recordSecondary(projectile, { body, contact });
         return;
       }
-      if (body === frosty || body === wornHat) {
-        if (frostyImpact || shot.frostyImpact) return;
-        const hatHit = body === wornHat;
-        // Keep the first qualifying shot, but let its hat contact supersede a body hit.
-        if (pendingFrostyHit && (pendingFrostyHit.shot !== shot || pendingFrostyHit.impact.hatHit || !hatHit)) return;
+      const snowman = snowmanTargets.get(body);
+      if (snowman) {
+        if (shot.frostyImpact || !body.collisionFilterMask) return;
+        const hatHit = body === snowman.wornHat;
+        const pending = pendingSnowmanHits.get(shot);
+        // Each snowman accepts one shot per tick. Its hat outranks its body for that shot.
+        if (snowman.pendingShot && snowman.pendingShot !== shot) return;
+        if (pending && (pending.snowman !== snowman || pending.impact.hatHit || !hatHit)) return;
 
         const speed = contact.getImpactVelocityAlongNormal();
         if (speed >= minimumSecondarySpeed) {
-          pendingFrostyHit = {
-            shot,
+          snowman.pendingShot = shot;
+          pendingSnowmanHits.set(shot, {
+            snowman,
             impact: {
               source: 'projectile',
               target: 'frosty',
+              targetIndex: snowman.index,
               point: contactPoint(body, contact),
               speed,
               tick,
               hatHit,
               freeze: freezeShot,
-              ...ammoImpact,
               velocity: projectile.velocity.clone(),
+              ...ammoImpact,
             },
-          };
+          });
         }
         return;
       }
@@ -772,37 +823,11 @@ export function createRoundPhysics() {
       reindeerImpact = undefined;
       return impact;
     },
-    frostyHat,
-    moveFrosty(position, hatPosition) {
-      frosty.position.copy(position);
-      wornHat.position.copy(hatPosition);
-      for (const body of [frosty, wornHat]) {
-        body.aabbNeedsUpdate = true;
-        body.collisionFilterMask = projectileGroup;
-        if (!body.world) world.addBody(body);
-      }
-    },
-    removeFrosty() {
-      if (frosty.world) world.removeBody(frosty);
-      if (wornHat.world) world.removeBody(wornHat);
-    },
-    takeFrostyImpact() {
-      const impact = frostyImpact;
-      frostyImpact = undefined;
-      return impact;
-    },
-    dropFrostyHat(position, orientation, velocity) {
-      frostyHat.position.copy(position);
-      frostyHat.quaternion.copy(orientation);
-      const length = Math.hypot(velocity.x, velocity.z) || 1;
-      frostyHat.velocity.set(velocity.x * 2.1 / length, 1.65, velocity.z * 2.1 / length);
-      frostyHat.angularVelocity.set(8, 4, -6);
-      frostyHat.aabbNeedsUpdate = true;
-      world.addBody(frostyHat);
-      frostyHat.wakeUp();
-    },
-    removeFrostyHat() {
-      if (frostyHat.world) world.removeBody(frostyHat);
+    addSnowman,
+    drainSnowmanImpacts() {
+      const impacts = snowmanImpacts;
+      snowmanImpacts = [];
+      return impacts;
     },
     liftProp(body) {
       travelOrigins.delete(body);
@@ -862,7 +887,7 @@ export function createRoundPhysics() {
       return firstTreeImpact;
     },
     get hasMovingProps() {
-      if (frostyHat.world && frostyHat.sleepState !== Body.SLEEPING) return true;
+      if (snowmen.some(({ looseHat }) => looseHat.world && looseHat.sleepState !== Body.SLEEPING)) return true;
       return [...toys, ...extraGifts].some((body) => body.world && body.sleepState !== Body.SLEEPING);
     },
     addLandedToy,
@@ -888,13 +913,14 @@ export function createRoundPhysics() {
         const substeps = collisionSubsteps(fastestShot);
         reportedPairs.clear();
         for (let substep = 0; substep < substeps; substep += 1) simulateStep(fixedStep / substeps);
-        if (pendingFrostyHit) {
-          const { shot, impact } = pendingFrostyHit;
-          shot.frostyImpact = frostyImpact = impact;
-          frosty.collisionFilterMask = 0;
-          wornHat.collisionFilterMask = 0;
-          pendingFrostyHit = undefined;
+        for (const [shot, { snowman, impact }] of pendingSnowmanHits) {
+          shot.frostyImpact = impact;
+          snowmanImpacts.push(impact);
+          snowman.body.collisionFilterMask = 0;
+          snowman.wornHat.collisionFilterMask = 0;
+          snowman.pendingShot = undefined;
         }
+        pendingSnowmanHits.clear();
         if (secondaryImpacts.length || detachments.length || movedProps.length) onReactionTick?.(tick);
       }
     },

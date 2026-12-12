@@ -34,6 +34,9 @@ const roundLabels = {
   'frosty-hit': 'Frosty hit',
   'frosty-hat-off': 'Frosty lost his hat',
   'frosty-frozen': 'Frosty frozen',
+  'rescuer-hit': 'Rescuer hit',
+  'rescuer-hat-off': 'Rescuer lost his hat',
+  'rescuer-frozen': 'Rescuer frozen',
   missed: `Missed. Lost ${missPenaltyPoints.toLocaleString()} points.`,
 };
 let missPenaltyTimer;
