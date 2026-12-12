@@ -1,0 +1,14 @@
+{
+  "name": "Ornament Catapult",
+  "short_name": "Ornament Catapult",
+  "description": "Launch ornaments at a Christmas tree and see how much festive chaos you can cause.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#112421",
+  "theme_color": "#112421",
+  "icons": [
+    { "src": "icons/tree-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/tree-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
