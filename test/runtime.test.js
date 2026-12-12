@@ -1912,7 +1912,7 @@ test('touch reaches full draw, resets without scrolling, and hits the tree at 32
     assert.ok(score.x > canvas.x && score.y - canvas.y < 16);
     assert.ok(canvas.x + canvas.width - score.right < 16);
     assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), 'inset(50%)');
-    assert.equal(await page.locator('h1').count(), 0);
+    assert.equal(await page.getByRole('heading', { level: 1 }).count(), 0);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     assert.equal(await reset.isVisible(), false);
     assert.equal(await launch.isVisible(), false);
