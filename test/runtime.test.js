@@ -3456,6 +3456,7 @@ test('Frosty plays one short victory melody with Music off and Reset cuts it', a
     await page.goto(url);
     await page.getByRole('button', { name: 'Music', exact: true }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await createTestFile(page);
     await page.waitForFunction(() => window.frostyAudio?.state === 'running', undefined, { polling: 10 });
     const result = await page.evaluate(async () => {
       const fx = document.querySelector('#effects');
