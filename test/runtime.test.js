@@ -1501,7 +1501,7 @@ test('the FX control adds localized bloom and unsupported HDR uses the direct re
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#game-menu-toggle').getAttribute('aria-expanded'), 'false');
     assert.equal(await exit.isVisible(), false);
-    const slot = page.getByRole('button', { name: 'Slot 1, Tester' });
+    const slot = page.getByRole('button', { name: 'Slot 1, Tester', exact: true });
     assert.ok(await slot.evaluate((button) => button === document.activeElement));
   }, [renderProbe]);
 });
