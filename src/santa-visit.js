@@ -17,7 +17,7 @@ export const santaRecovery = { fall: 0.34, shake: 0.72, stand: 0.62 };
 
 const lerp = (from, to, progress) => from + (to - from) * progress;
 
-export function createSantaVisit(round, random = Math.random, onCue = () => {}, checkpoint) {
+export function createSantaVisit(round, random = Math.random, onCue = () => {}, checkpoint, observe) {
   const disturbed = new Set(checkpoint?.disturbed);
   const carried = [];
   const gifts = [...round.gifts, ...round.extraGifts];
@@ -32,13 +32,17 @@ export function createSantaVisit(round, random = Math.random, onCue = () => {}, 
   let recovery = null;
   let visits = checkpoint?.visits ?? 0;
 
+  function start() {
+    if (age !== null || cooldown > 1e-9) return false;
+    age = 0;
+    phase = 'waiting';
+    return true;
+  }
+
   function disturb(index) {
     if (disturbed.has(index)) return;
     disturbed.add(index);
-    if (age === null && cooldown === 0 && random() < visitChance) {
-      age = 0;
-      phase = 'waiting';
-    }
+    if (age === null && cooldown === 0 && random() < visitChance) start();
   }
 
   function startTidying() {
@@ -116,6 +120,9 @@ export function createSantaVisit(round, random = Math.random, onCue = () => {}, 
     captureCheckpoint() {
       return { disturbed: [...disturbed], visits, cooldown: age === null ? Math.ceil(cooldown) : revisitCooldown };
     },
+    start,
+    get canStart() { return age === null && cooldown <= 1e-9; },
+    get visits() { return visits; },
     get active() { return age !== null; },
     get phase() { return phase; },
     get age() { return age ?? 0; },
@@ -180,6 +187,7 @@ export function createSantaVisit(round, random = Math.random, onCue = () => {}, 
         if (age >= toss) {
           for (const index of deliveries) {
             round.deliverSantaGift(index);
+            observe?.('delivery', { slot: presents.length + index, visit: visits });
             disturbed.delete(presents.length + index);
           }
           if (deliveries.size > 0) onCue('present', deliveries.size);
@@ -193,6 +201,9 @@ export function createSantaVisit(round, random = Math.random, onCue = () => {}, 
       if (age >= toss && previousAge < hang) {
         if (age >= hang) {
           round.hangSantaOrnaments(baublesInFlight);
+          if (observe) for (const index of baublesInFlight) {
+            observe('santaHanger', { body: round.santaOrnaments[index].body, visit: visits });
+          }
           if (baublesInFlight.size > 0) onCue('hang', baublesInFlight.size);
           baublesInFlight.clear();
         } else {

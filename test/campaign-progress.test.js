@@ -9,7 +9,7 @@ test('campaign data has 30 distinct locations and strictly increasing medal limi
   for (const { x, y, goals, limits, objectives } of campaignLevels) {
     assert.ok(x > 0 && x < 100 && y > 0 && y < 100);
     assert.ok(goals.every(Boolean));
-    if (objectives) assert.equal(objectives.length, goals.length);
+    assert.equal(objectives.length, goals.length);
     assert.ok(0 < limits.gold && limits.gold < limits.silver && limits.silver < limits.bronze);
   }
 });
@@ -69,4 +69,25 @@ test('a successful replay merges independent records and reveals one new locatio
   assert.deepEqual(replay[1], { medal: 'gold', ticks: 200, score: 21_000 });
   assert.deepEqual(discoveredLevels(replay).map(({ id }) => id), [1, 2]);
   assert.equal(recordResult(replay, 1, { ticks: 601, score: 20_000 }), replay);
+});
+
+test('each medalled clear unlocks its successor, and the finale records campaign completion', () => {
+  let progress;
+  for (const level of campaignLevels) {
+    assert.equal(discoveredLevels(progress).at(-1).id, level.id);
+    progress = recordResult(progress, level.id, { ticks: level.limits.bronze * ticksPerSecond, score: 0 });
+    assert.equal(progress[level.id]?.medal, 'bronze');
+  }
+  assert.equal(discoveredLevels(progress).length, 30);
+});
+
+test('a forbidden hit on the completion tick ends the attempt without a medal', () => {
+  const level = campaignLevels[24];
+  const attempt = createAttempt(level);
+  const clear = attempt.advance({ startingBauble: 7 }, 45_000, {}, 'The upper tier was hit.');
+  assert.equal(clear.goals[0].count, 7);
+  assert.equal(clear.result.failure, 'The upper tier was hit.');
+  assert.equal(clear.result.medal, undefined);
+  const progress = Object.fromEntries(campaignLevels.slice(0, 24).map(({ id }) => [id, { medal: 'bronze' }]));
+  assert.equal(recordResult(progress, 25, clear.result), progress);
 });

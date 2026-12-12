@@ -1,6 +1,6 @@
 # Ornament Catapult design
 
-The proposed campaign defines 30 timed challenges with medal pars and bronze-or-better unlocks. Santa's deliveries, Frosty's hat rescues, reindeer bell recovery, and the Ice and Super Baubles develop from first encounters into multi-stage goals. [Campaign level plan](levels.md)
+The North Pole Atlas has 30 timed challenges with Bronze-or-better unlocks. Santa's deliveries, Frosty's hat rescues, reindeer bell recovery, and the Ice and Super Baubles develop from first encounters into multi-stage goals. [Campaign level plan](levels.md)
 
 ## Repository baseline
 
@@ -230,10 +230,25 @@ Choosing or naming a save file opens the **North Pole Atlas**. The original wint
 
 Santa’s Book of Naughty & Nice shows a view of the selected location, its goals, the three inclusive medal times, and the file’s best successful score and fastest clear. A higher medal fills the lower tiers too. **Play level** starts a fresh attempt. Pointer charge advances with the attempt clock, and release fires at the next simulation tick. With the playfield focused, arrows steer, plus and minus change draw, and Enter fires.
 
-The atlas uses the 30 goals and time pars in [the campaign plan](levels.md). First Flurry, Tinsel Drop, and Rip the Ribbon are playable. The next revealed location shows its briefing and **Coming soon** until its setup is implemented. **Free Play** opens the saved untimed clearing from the map. Campaign clears and Free Play checkpoints belong to the selected file and are erased together.
+The atlas uses the goals and medal times in [the campaign plan](levels.md). Every revealed location is playable. Earning Bronze, Silver, or Gold in the Holiday Demolition Derby records the final campaign clear. **Free Play** opens the saved untimed clearing from the map. Campaign clears and Free Play checkpoints belong to the selected file and are erased together.
+
+## Campaign difficulty
+
+| Levels | What the challenges ask of the player |
+| --- | --- |
+| 1–5 | Learn the fir, bauble, and gift lanes. Call Santa with a gift burst and open a delivery. Build 40,000 net chaos. |
+| 6–10 | Lead moving characters and aim repeat shots at grove trees. Use a Super Bauble to start a large reaction and earn a combo. |
+| 11–15 | Wait for the payoff from an earlier shot, including a thaw, a toy landing, or a bell recovery. Marked outlines show the targets and their destinations. |
+| 16–20 | Interrupt an active rescue, keep two actors frozen at once, lead a faster crossing, and plan around Santa’s refill cooldown. |
+| 21–25 | Bank shots, combine reactions with character goals, build permanent score after a thaw, and protect the upper tier. |
+| 26–30 | Park two marked toys together, interrupt a bell retriever, freeze Frosty during his escape, land two distinct banks in eight launches, and complete four overlapping goals in the finale. |
+
+Every attempt starts with Standard ammo. The briefing lists special reload sequences, and the HUD shows the loaded and next bauble when a level uses them. The marked bells must land in the outlined lane where a later reindeer can reach them. Parking goals require a direct shot on each marked toy after it lands and a shared half-second at rest inside the patch. Try a low draw to keep the toys close. On the bank challenges, the briefing gives keyboard routes for the left edge of the main fir.
+
+Most goals can be completed after the medal window closes. **Keep the Star** ends on any qualifying upper-tier contact, including the star or a hanging bauble on that tier. In **Two for the Show**, the eighth shot and its reactions can still finish the level. The launcher stays empty after that shot, and the Game menu can start a fresh attempt.
 
 ## Campaign HUD and results
 
 The campaign playfield shows a large countdown in the lower right and a checklist of individual goals in the lower left. Each goal shows a check when complete, and goals with multiple targets show the running count. At zero, the timer marks the medal window closed while the player can continue working on the goals. A finish on the final Bronze tick still earns Bronze. Finishing later earns no medal and leaves the next location locked.
 
-The illustrated results page shows the medal or outcome, the score breakdown and total, each goal’s outcome, and the elapsed time alongside each medal cutoff. A medalled clear also shows each personal record it set. **Continue** returns a medalled player to the Atlas. A late finish shows **Back to Map**. **Abandon Level** in the Game menu closes the attempt with its partial checklist and score and offers **Back to Map**. **Retry Level** is available on every result and starts the attempt fresh. Late and abandoned attempts leave the save file’s campaign records and unlocks alone.
+The illustrated results page shows the medal or outcome, the score breakdown and total, each goal’s outcome, and the elapsed time alongside each medal cutoff. A medalled clear also shows each personal record it set. **Continue** returns a medalled player to the Atlas. A late finish shows **Back to Map**. **Abandon Level** in the Game menu closes the attempt with its partial checklist and score and offers **Back to Map**. **Retry Level** is available on every result and starts the attempt fresh. Only medalled clears update the save file’s campaign records and unlocks.

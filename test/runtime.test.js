@@ -4062,12 +4062,29 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await pins.last().tap();
     assert.equal(await pins.count(), 4);
     assert.equal(await page.locator('#briefing-title').textContent(), 'Special Delivery');
-    assert.equal(await button('Coming soon').isDisabled(), true);
+    assert.equal(await playLevel.isEnabled(), true);
+
+    await playLevel.click();
+    await disableFX();
+    const keyboardShot = async (yaw, pitch) => {
+      for (let key = 0; key < 14; key++) await field.press('-');
+      for (let key = 0; key < Math.abs(yaw); key++) await field.press(yaw < 0 ? 'ArrowLeft' : 'ArrowRight');
+      for (let key = 0; key < Math.abs(pitch); key++) await field.press(pitch < 0 ? 'ArrowDown' : 'ArrowUp');
+      await field.press('Enter');
+    };
+    await keyboardShot(-8, -5);
+    await page.evaluate(() => window.advanceFrames(92, 83));
+    assert.equal(await result.isVisible(), false, 'opening a starting gift must only call Santa');
+    await keyboardShot(12, -5);
+    await page.evaluate(() => window.advanceFrames(18, 83));
+    assert.equal(await result.isVisible(), true, await page.locator('#round-status').textContent());
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    await button('Continue').tap();
 
     await page.reload();
     await button('Play').tap();
     await button('Slot 1, Tester').tap();
-    assert.equal(await pins.count(), 4);
+    assert.equal(await pins.count(), 5);
     await button('Free Play').tap();
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
     await button('Game menu').tap();

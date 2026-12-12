@@ -46,7 +46,7 @@ function contactPoint(body, contact) {
   return { x, y, z };
 }
 
-export function createRoundPhysics() {
+export function createRoundPhysics({ observe, trackGiftSlides = false } = {}) {
   const world = new World({ gravity: new Vec3(0, -9.81, 0), allowSleep: true });
   // The world swaps these each step. Use body IDs so removing a shot preserves other contacts.
   world.collisionMatrix = new ObjectCollisionMatrix();
@@ -219,6 +219,7 @@ export function createRoundPhysics() {
   const toys = [];
   const toySlots = new Set();
   let nextToyIndex = gifts.length + extraGifts.length;
+  const giftSlides = new Map();
 
   let accumulated = 0;
   let tick = 0;
@@ -401,7 +402,20 @@ export function createRoundPhysics() {
     if (speed >= minimumMotionTransfer) {
       const aDrives = approachA >= approachB;
       source = motionSource.get(aDrives ? bi : bj);
-      transferMotion(aDrives ? bj : bi, speed, source);
+      const driver = aDrives ? bi : bj;
+      const recipient = aDrives ? bj : bi;
+      transferMotion(recipient, speed, source);
+      const role = trackGiftSlides && roles.get(recipient);
+      if (role?.role === 'present' && role.index < gifts.length && driver !== ground) {
+        const pending = giftSlides.get(recipient);
+        if (pending?.driver !== driver) {
+          giftSlides.delete(recipient);
+          if (source?.player && roles.get(driver)?.role === 'decoration' &&
+              !ornamentsByBody.get(driver)?.hanger && !attachedShots.has(driver)) {
+            giftSlides.set(recipient, { driver, origin: recipient.position.clone() });
+          }
+        }
+      }
     } else if (Math.abs(approachA) < minimumMotionTransfer && Math.abs(approachB) < minimumMotionTransfer) {
       // The solver can separate an overlapping placement even at zero closing speed.
       if (motionSource.get(bi) === 'santa') transferMotion(bj, 0, 'santa');
@@ -423,7 +437,8 @@ export function createRoundPhysics() {
     const { reactionId } = source;
     if (reactionId !== undefined && !scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
     body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
-    detachments.push({ point: contactPoint(body, contact), reactionId });
+    detachments.push({ point: contactPoint(body, contact), reactionId,
+      ...(observe && { replaced: attachedShot }) });
   }
 
   function launch({ x, y, z }, position = launchOrigin, heavyShot = false, freezeShot = false) {
@@ -519,6 +534,9 @@ export function createRoundPhysics() {
         return;
       }
       const hitPresent = roles.get(body);
+      if (hitPresent?.role === 'toy' && contact.getImpactVelocityAlongNormal() >= minimumSecondarySpeed) {
+        observe?.('toyKnock', body);
+      }
       if (hitPresent?.role === 'present') shot.hitPresent = true;
       if (hitPresent?.role === 'present' && !pendingGiftBursts.has(body)) {
         const speed = contact.getImpactVelocityAlongNormal();
@@ -545,6 +563,10 @@ export function createRoundPhysics() {
       }
       const attachedShot = attachedShots.get(body);
       const replacedAttachment = attachedShot?.attachment;
+      const ornament = ornamentsByBody.get(body);
+      const branchIndex = attachedShot?.impact.branchIndex ??
+        (ornament?.hanger ? ornament.branch : branchIndices.get(body));
+      if (branchIndex === treeLayers.length - 1) observe?.('upperTierContact');
       if (pendingHits.has(shot) && !attachedShot) return;
       if (body === ground) {
         if (!shot.grounded) {
@@ -578,9 +600,6 @@ export function createRoundPhysics() {
         });
         return;
       }
-      const ornament = ornamentsByBody.get(body);
-      const branchIndex = attachedShot?.impact.branchIndex ??
-        (ornament?.hanger ? ornament.branch : branchIndices.get(body));
       if (!attachedShot && body !== tree && branchIndex === undefined) return;
       const reactionSource = shot.reactionSource ??= { player: true, reactionId: nextReactionId++ };
       motionSource.set(projectile, reactionSource);
@@ -664,9 +683,10 @@ export function createRoundPhysics() {
     gift.addEventListener('collide', (event) => recordSecondary(gift, event));
   }
 
-  function addLandedToy(index, position, orientation, halfExtents) {
+  function addLandedToy(index, position, orientation, halfExtents, parking = false) {
     const body = new Body({
       mass: 0.35,
+      ...(parking && { linearDamping: 0.83, angularDamping: 0.87 }),
       shape: new Box(new Vec3(halfExtents.x, halfExtents.y, halfExtents.z)),
       collisionFilterGroup: propGroup,
       collisionFilterMask: projectileGroup | propGroup | groundGroup,
@@ -682,6 +702,7 @@ export function createRoundPhysics() {
     roles.set(body, { role: 'toy', index: scoringIndex });
     toys.push(body);
     body.addEventListener('collide', (event) => recordSecondary(body, event));
+    observe?.('toyLanded', { slot: index, body });
     return body;
   }
 
@@ -781,6 +802,7 @@ export function createRoundPhysics() {
           point: directHit?.point ?? body.position.clone(),
           reactionId,
           starting: ornaments.includes(ornament),
+          ...(observe && { body }),
         });
       }
     }
@@ -797,6 +819,8 @@ export function createRoundPhysics() {
       }
       const projectile = shot.body;
       if (impact.target === 'tree') {
+        observe?.('treeHit', impact);
+        observe?.('reactionStarted', impact);
         treeImpacts.push(impact);
         firstTreeImpact ??= impact;
       }
@@ -830,6 +854,7 @@ export function createRoundPhysics() {
     shot.attachment = attachment;
     shot.support = support;
     shot.impact = impact;
+    if (impact.target === 'side-tree') observe?.('sideAttach', shot);
     support.pointToWorldFrame(attachment.position, body.position);
     support.quaternion.mult(attachment.quaternion, body.quaternion);
     body.aabbNeedsUpdate = true;
@@ -1069,6 +1094,14 @@ export function createRoundPhysics() {
       return [...toys, ...extraGifts].some((body) => body.world && body.sleepState !== Body.SLEEPING);
     },
     addLandedToy,
+    toyParked(body, [x, z, halfWidth, halfDepth]) {
+      if (body.velocity.lengthSquared() > 0.04 || body.angularVelocity.lengthSquared() > 0.16) return false;
+      if (body.aabbNeedsUpdate) body.updateAABB();
+      const { lowerBound: min, upperBound: max } = body.aabb;
+      return min.y <= groundY + 0.035 &&
+        min.x >= x - halfWidth && max.x <= x + halfWidth &&
+        min.z >= z - halfDepth && max.z <= z + halfDepth;
+    },
     launch,
     removeShot(shot) {
       world.removeBody(shot.body);
@@ -1091,6 +1124,13 @@ export function createRoundPhysics() {
         const substeps = collisionSubsteps(fastestShot);
         reportedPairs.clear();
         for (let substep = 0; substep < substeps; substep += 1) simulateStep(fixedStep / substeps);
+        for (const [body, { origin }] of giftSlides) {
+          if (!body.world) giftSlides.delete(body);
+          else if (Math.hypot(body.position.x - origin.x, body.position.z - origin.z) >= 0.2) {
+            giftSlides.delete(body);
+            observe('giftSlide');
+          } else if (body.sleepState === Body.SLEEPING) giftSlides.delete(body);
+        }
         for (const [shot, { snowman, impact }] of pendingSnowmanHits) {
           shot.frostyImpact = impact;
           snowmanImpacts.push(impact);

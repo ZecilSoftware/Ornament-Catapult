@@ -34,6 +34,13 @@
   font: 700 1rem Georgia, serif;
 }
 
+#attempt-details {
+  margin: 0.35rem 0 0;
+  color: #f5cf83;
+}
+
+#attempt-details:empty { display: none; }
+
 .goal-checklist {
   display: grid;
   gap: 0.3rem;

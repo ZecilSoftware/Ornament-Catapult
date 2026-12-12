@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { campaignLevels } from '../src/campaign-levels.js';
+import { createCampaignObjectives } from '../src/campaign-objectives.js';
+
+const track = (id) => createCampaignObjectives(campaignLevels[id - 1]);
+const sample = (tracker, score = 0, toyParked) => tracker.sample(score, { toyParked });
+
+test('a Super objective counts distinct starting hangers within one reaction', () => {
+  const tracker = track(9);
+  tracker.observe('treeHit', { reactionId: 1, superBauble: true });
+  tracker.observe('treeHit', { reactionId: 2, superBauble: true });
+  const starting = true;
+  for (const body of [1, 2, 3, 3]) tracker.observe('detach', { reactionId: 1, body, starting });
+  for (const body of [4, 5]) tracker.observe('detach', { reactionId: 2, body, starting });
+  tracker.observe('detach', { reactionId: 1, body: 6, starting: false });
+  assert.equal(sample(tracker).superReaction, 3);
+  for (const body of [6, 7]) tracker.observe('detach', { reactionId: 1, body, starting });
+  assert.equal(sample(tracker).superReaction, 5);
+});
+
+test('Santa goals use a fresh delivery instance and match combos to the correct reaction and visit', () => {
+  const refill = track(20);
+  refill.observe('giftOpened', { slot: 1 });
+  assert.equal(refill.firstDeliveryOpened, false);
+  refill.observe('delivery', { slot: 18, visit: 1 });
+  refill.observe('giftOpened', { slot: 18 });
+  refill.observe('delivery', { slot: 19, visit: 2 });
+  refill.observe('giftOpened', { slot: 19 });
+  assert.equal(sample(refill).santaRefill, undefined);
+  refill.observe('delivery', { slot: 18, visit: 2 });
+  refill.observe('giftOpened', { slot: 18 });
+  assert.equal(sample(refill).santaRefill, 1);
+
+  const combo = track(23);
+  combo.observe('delivery', { slot: 18, visit: 1 });
+  combo.observe('santaHanger', { body: 1, visit: 1 });
+  combo.observe('reactionStarted', { reactionId: 1 });
+  combo.observe('giftOpened', { slot: 18 });
+  combo.observe('reactionStarted', { reactionId: 2 });
+  combo.observe('reactionStarted', { reactionId: 3 });
+  combo.observe('detach', { body: 1, reactionId: 1 });
+  combo.observe('combo', { reactionId: 1 });
+  combo.observe('detach', { body: 1, reactionId: 2 });
+  combo.observe('combo', { reactionId: 3 });
+  assert.equal(sample(combo).santaCombo, undefined);
+  combo.observe('combo', { reactionId: 2 });
+  assert.equal(sample(combo).santaCombo, 1);
+});
+
+test('parking binds each marked toy and restarts the shared dwell if either leaves', () => {
+  const tracker = track(26);
+  const parked = new Set([1, 2, 3]);
+  const tick = () => sample(tracker, 0, (body) => parked.has(body)).parking;
+  tracker.observe('toyLanded', { slot: 14, body: 1 });
+  tracker.observe('toyLanded', { slot: 15, body: 2 });
+  tracker.observe('toyLanded', { slot: 11, body: 3 });
+  tracker.observe('toyKnock', 1);
+  tracker.observe('toyKnock', 3);
+  for (let i = 0; i < 35; i++) assert.equal(tick(), 1);
+  tracker.observe('toyKnock', 2);
+  for (let i = 0; i < 29; i++) assert.equal(tick(), 1);
+  parked.delete(2);
+  assert.equal(tick(), 1);
+  parked.add(2);
+  for (let i = 0; i < 29; i++) assert.equal(tick(), 1);
+  assert.equal(tick(), 2);
+});
+
+test('freeze objectives match returns, and temporary freeze points cannot satisfy After the Thaw', () => {
+  const both = track(17);
+  both.observe('hatLoss', { loss: 1, main: true, ice: true });
+  both.observe('hatLoss', { loss: 2, ice: true, interrupted: 1 });
+  both.observe('hatReturned', { loss: 3 });
+  assert.equal(sample(both).doubleThaw, undefined);
+  both.observe('hatReturned', { loss: 1 });
+  assert.equal(sample(both).doubleThaw, 1);
+  both.observe('hatReturned', { loss: 2 });
+  assert.equal(sample(both).doubleThaw, 2);
+
+  const score = track(24);
+  score.observe('hatLoss', { loss: 1, main: true, ice: true });
+  score.observe('hatLoss', { loss: 2, ice: true, interrupted: 1 });
+  score.observe('combo', { reactionId: 1 });
+  assert.equal(sample(score, 110_000).afterThaw, 0);
+  score.observe('hatReturned', { loss: 1 });
+  assert.equal(sample(score, 90_000).afterThaw, 0);
+  score.observe('hatReturned', { loss: 2 });
+  assert.equal(sample(score, 64_999).afterThaw, 0);
+  assert.equal(sample(score, 65_000).afterThaw, 1);
+});
+
+test('Double Jingle rearms after a missed retriever and tracks only the new pair', () => {
+  const tracker = track(27);
+  tracker.observe('bellDrop', { body: 1, marked: true });
+  tracker.observe('bellExit', 1);
+  tracker.observe('bellDrop', { body: 2, fetching: 1, marked: false });
+  tracker.observe('bellDrop', { body: 3, marked: true });
+  tracker.observe('bellDrop', { body: 4, fetching: 3 });
+  tracker.observe('bellExit', 2);
+  assert.equal(sample(tracker).doubleBells, 0);
+  tracker.observe('bellExit', 4);
+  assert.equal(sample(tracker).doubleBells, 1);
+  tracker.observe('bellExit', 3);
+  assert.equal(sample(tracker).doubleBells, 2);
+});

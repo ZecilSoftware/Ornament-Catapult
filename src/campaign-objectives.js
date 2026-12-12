@@ -1,0 +1,214 @@
+// A milestone carries attempt-local identities from the system that owns the action.
+// Keep ordered and concurrent goals here so scoring, actors, and physics also serve Free Play.
+export function createCampaignObjectives(level) {
+  const counts = Object.create(null);
+  const distinct = new Map();
+  const deliveries = new Map();
+  const opened = new Map();
+  const hung = new Map();
+  const directAttachments = new Set();
+  const superReactions = new Map();
+  const deliveryReactions = new Map();
+  const frozen = new Set();
+  const thawed = new Set();
+  const markedBells = new Set();
+  const knockedToys = new Set();
+  const parkedToys = new Map();
+  let ordinaryRescue;
+  let hatChain;
+  let freezeChain;
+  let frostCycle;
+  let thawedFrosty = false;
+  const coldSnapCycles = new Set();
+  let gallopDropped = false;
+  let markedDrop = false;
+  let bellChain;
+  let parkingTicks = 0;
+  let parkingReady = 0;
+  let failure;
+
+  function add(goal, id) {
+    if (!distinct.has(goal)) distinct.set(goal, new Set());
+    const ids = distinct.get(goal);
+    ids.add(id);
+    counts[goal] = ids.size;
+  }
+
+  function progressChain(goal, chain, loss) {
+    if (chain?.losses.includes(loss)) {
+      chain.returned.add(loss);
+      counts[goal] = chain.returned.size;
+    }
+  }
+
+  function observe(type, event) {
+    switch (type) {
+      case 'upperTierContact':
+        if (level.setup?.forbidUpper) failure = 'The upper tier was hit.';
+        break;
+      case 'treeHit':
+        if (event.superBauble && !superReactions.has(event.reactionId)) {
+          superReactions.set(event.reactionId, { breaks: new Set(), freeze: frozen.has(frostCycle) ? frostCycle : undefined });
+        }
+        break;
+      case 'detach': {
+        if (event.replaced && directAttachments.delete(event.replaced)) add('sideReplacement', event.replaced.impact.targetIndex);
+        if (!event.starting) {
+          const visit = hung.get(event.body);
+          const reaction = deliveryReactions.get(event.reactionId);
+          if (visit !== undefined && reaction?.visits.has(visit)) reaction.detached = true;
+          if (reaction?.detached && reaction.combo) counts.santaCombo = 1;
+          break;
+        }
+        const reaction = superReactions.get(event.reactionId);
+        if (!reaction) break;
+        reaction.breaks.add(event.body);
+        counts.superReaction = Math.max(counts.superReaction ?? 0, reaction.breaks.size);
+        if (reaction.freeze && reaction.breaks.size >= 5) coldSnapCycles.add(reaction.freeze);
+        break;
+      }
+      case 'reactionStarted':
+        if (!deliveryReactions.has(event.reactionId)) {
+          deliveryReactions.set(event.reactionId, { visits: new Set(opened.values()) });
+        }
+        break;
+      case 'combo': {
+        counts.combo = 1;
+        const reaction = deliveryReactions.get(event.reactionId);
+        if (reaction) {
+          reaction.combo = true;
+          if (reaction.detached) counts.santaCombo = 1;
+        }
+        break;
+      }
+      case 'sideAttach':
+        if (event.impact.ricochet) add('bank', event.impact.targetIndex);
+        else if (!event.grounded) {
+          directAttachments.add(event);
+          if (gallopDropped) add('groveAfterGallop', event.impact.targetIndex);
+        }
+        break;
+      case 'delivery':
+        deliveries.set(event.slot, event);
+        break;
+      case 'santaHanger':
+        hung.set(event.body, event.visit);
+        break;
+      case 'giftOpened': {
+        const delivery = deliveries.get(event.slot);
+        if (!delivery) break;
+        deliveries.delete(event.slot);
+        if (delivery.visit > 1 && [...opened.keys()].some(({ slot, visit }) => slot === event.slot && visit < delivery.visit)) {
+          counts.santaRefill = 1;
+        }
+        opened.set(delivery, delivery.visit);
+        add('santaGift', delivery);
+        break;
+      }
+      case 'toyLanded': {
+        const delivery = [...opened.keys()].findLast(({ slot }) => slot === event.slot);
+        if (delivery) delivery.toy = event.body;
+        if (level.setup?.parking?.gifts.includes(event.slot)) parkedToys.set(event.slot, event.body);
+        break;
+      }
+      case 'toyKnock':
+        if (opened.size >= 2 && [...opened.keys()].some(({ toy }) => toy === event)) counts.santaToy = 1;
+        knockedToys.add(event);
+        break;
+      case 'giftSlide':
+        counts.giftSlide = 1;
+        break;
+      case 'hatLoss': {
+        const { loss, main, ice, standard, escaping, interrupted } = event;
+        if (ice) frozen.add(loss);
+        if (main && ice) {
+          frostCycle = loss;
+          if (escaping && ordinaryRescue?.crossing === event.crossing) ordinaryRescue.freeze = loss;
+        }
+        if (main && standard) ordinaryRescue = { loss, crossing: event.crossing };
+        if (!main && interrupted) {
+          if (standard && interrupted === ordinaryRescue?.loss && !ordinaryRescue.returned && !hatChain) {
+            hatChain = { losses: [interrupted, loss], returned: new Set() };
+          }
+          if (ice && interrupted === frostCycle && frozen.has(interrupted) && !freezeChain) {
+            freezeChain = { losses: [interrupted, loss], returned: new Set() };
+          }
+        }
+        break;
+      }
+      case 'freeze':
+        frozen.add(event.loss);
+        if (event.main) frostCycle = event.loss;
+        break;
+      case 'hatReturned':
+        if (event.loss === ordinaryRescue?.loss) {
+          ordinaryRescue.returned = true;
+          counts.hatReturn = 1;
+        }
+        if (event.loss === ordinaryRescue?.freeze) counts.secondChance = 1;
+        if (frozen.delete(event.loss)) {
+          thawed.add(event.loss);
+          if (event.loss === frostCycle) {
+            thawedFrosty = true;
+            counts.thaw = 1;
+          }
+        }
+        progressChain('hatRescueChain', hatChain, event.loss);
+        progressChain('doubleThaw', freezeChain, event.loss);
+        break;
+      case 'bellDrop':
+        if (event.gallop) gallopDropped = true;
+        if (event.marked) {
+          markedDrop = true;
+          markedBells.add(event.body);
+          if (!bellChain) bellChain = { first: event.body, carried: new Set() };
+        }
+        if (bellChain && event.fetching === bellChain.first && !bellChain.second) bellChain.second = event.body;
+        break;
+      case 'bellExit':
+        if (markedBells.has(event)) counts.bellRecovery = 1;
+        if (bellChain && event === bellChain.first) {
+          if (!bellChain.second) bellChain = undefined;
+          else bellChain.carried.add(event);
+        } else if (bellChain && event === bellChain.second) bellChain.carried.add(event);
+        if (bellChain?.second) counts.doubleBells = bellChain.carried.size;
+        break;
+    }
+  }
+
+  function sample(score, { bellsSettled, toyParked }) {
+    const parking = level.setup?.parking;
+    if (parking) {
+      parkingReady = parking.gifts.filter((slot) => {
+        const toy = parkedToys.get(slot);
+        return knockedToys.has(toy) && toyParked(toy, parking.patch);
+      }).length;
+      parkingTicks = parkingReady === parking.gifts.length ? parkingTicks + 1 : 0;
+      counts.parking = parkingTicks >= 30 ? parkingReady : Math.min(parkingReady, parking.gifts.length - 1);
+    }
+    if (bellsSettled) counts.settledBells = 1;
+    counts.sleighTraffic = Number(markedDrop && counts.santaGift >= 2);
+    counts.afterThaw = Number(thawedFrosty && frozen.size === 0 && score >= 65_000 && counts.combo > 0);
+    return { ...counts, score: Math.max(0, score), coldSnap: Number([...coldSnapCycles].some((loss) => thawed.has(loss))) };
+  }
+
+  function status() {
+    const details = [];
+    if (level.setup?.parking) {
+      if (parkingTicks > 0 && parkingTicks < 30) details.push('Hold the toys in the patch');
+      else if (parkedToys.size < level.setup.parking.gifts.length) details.push('Open the marked gifts and wait for their toys');
+      else if (parkingReady < level.setup.parking.gifts.length) details.push('Push the marked toys into the patch');
+    }
+    if (frozen.size) details.push(`${frozen.size} frozen · waiting for hat return`);
+    else if (ordinaryRescue && !ordinaryRescue.returned) details.push('Waiting for the hat return');
+    if (bellChain?.second && bellChain.carried.size < 2) details.push('Waiting for both bell sets to be carried off');
+    else if (bellChain && !counts.bellRecovery) details.push('Waiting for a reindeer to fetch the marked bells');
+    return details.join(' · ');
+  }
+
+  return {
+    observe, sample, status,
+    get firstDeliveryOpened() { return counts.santaGift > 0; },
+    get failure() { return failure; },
+  };
+}
