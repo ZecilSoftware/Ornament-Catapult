@@ -63,7 +63,6 @@ export function createRuntime({
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarsePointer = window.matchMedia('(any-pointer: coarse)');
-  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, scoreNotice, superBaubleNotice);
   const impactHandlers = new Set();
   const landedShots = new Map();
   const landedToys = new Map();
@@ -110,6 +109,9 @@ export function createRuntime({
       else aimSight.clearArc();
     },
     launch,
+  });
+  const scoreFlights = scoreTarget && createScoreFlights(viewport, scoreTarget, {
+    scoreNotice, superBaubleNotice, drawReadout: aim.drawReadout,
   });
 
   function resize() {

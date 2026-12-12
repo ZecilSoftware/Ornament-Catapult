@@ -2393,6 +2393,78 @@ test('the Super Bauble callout leaves room for touch controls on compact and por
   }, [renderProbe]);
 });
 
+test('the compact HUD stays clear with six score digits, a Super Bauble, and flying combos', async () => {
+  await withBrowserPage(async (page, url) => {
+    await installChargeClock(page);
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      window.ornamentAmmoRandom = () => 0;
+      let callback;
+      let frame = -1;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advanceFrame = () => callback(++frame * 1000 / 60);
+    });
+    await openPlayfield(page, url);
+    const grab = await page.evaluate(async () => {
+      await import('/ornament-render-probe.js');
+      await document.fonts.load('16px "Press Start 2P"');
+      window.advanceFrame();
+      document.querySelector('#launch').click();
+      const callout = document.querySelector('#super-bauble');
+      for (let frame = 0; frame < 60 && callout.hidden; frame += 1) window.advanceFrame();
+      return window.ornamentFrame.readyPoint;
+    });
+    assert.equal(await page.locator('#super-bauble').isVisible(), true);
+    const touch = await touchInput(page);
+    await touch('touchStart', [grab]);
+    await advanceCharge(page, 500);
+    const result = await page.evaluate(() => {
+      const score = document.querySelector('#chaos-score-value');
+      const draw = document.querySelector('.draw-readout');
+      const hint = draw.querySelector('small');
+      const card = document.querySelector('#super-bauble');
+      const range = document.createRange();
+      const viewport = document.querySelector('#viewport').getBoundingClientRect();
+      let scoreProblems = 0;
+      let badgeFrames = 0;
+      let hintOverlaps = 0;
+      let drawGap = Infinity;
+      for (let frame = 0; frame < 140; frame += 1) {
+        // Reproduce the accumulated HUD total while the real points from the preset fly in.
+        score.textContent = '145000';
+        window.advanceFrame();
+        score.textContent = '145000';
+        range.selectNodeContents(score);
+        const digits = range.getBoundingClientRect();
+        if (range.getClientRects().length !== 1 || digits.left < viewport.left || digits.right > viewport.right) {
+          scoreProblems += 1;
+        }
+        drawGap = Math.min(drawGap, card.getBoundingClientRect().top - draw.getBoundingClientRect().bottom);
+        const hintBounds = hint.getBoundingClientRect();
+        for (const badge of document.querySelectorAll('.combo-award')) {
+          badgeFrames += 1;
+          const bounds = badge.getBoundingClientRect();
+          if (bounds.left < hintBounds.right && bounds.right > hintBounds.left &&
+              bounds.top < hintBounds.bottom && bounds.bottom > hintBounds.top) hintOverlaps += 1;
+        }
+      }
+      return {
+        scoreProblems, badgeFrames, hintOverlaps, drawGap,
+        drawVisible: !draw.hidden && hint.getBoundingClientRect().height > 0,
+        hint: hint.textContent,
+      };
+    });
+    await touch('touchCancel');
+    assert.equal(result.hint, 'Two fingers cancel');
+    assert.equal(result.drawVisible, true);
+    assert.ok(result.badgeFrames > 0);
+    assert.deepEqual({ scoreProblems: result.scoreProblems, hintOverlaps: result.hintOverlaps },
+      { scoreProblems: 0, hintOverlaps: 0 });
+    assert.ok(result.drawGap >= 8, `Expected at least 8 CSS px of Draw clearance, got ${result.drawGap}`);
+  }, [renderProbe]);
+});
+
 test('an off-center touch aims at 320 × 640 with a clear Draw readout', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);

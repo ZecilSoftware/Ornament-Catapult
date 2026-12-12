@@ -60,7 +60,7 @@ Mouse and touch launch speed increases linearly with draw. Half draw is 45 world
 
 With Ice off, each automatic reload has a one-in-ten chance to load the gold **Super Bauble**. Play starts with a standard ornament. Reset does the same when Ice is off. The Super Bauble uses the same aim and launch speed and gives the tree a stronger jolt.
 
-The **Super Bauble!** callout shows **Heavier hit** in smaller type. Its border and two sparkles glow once for 250 ms, and the message stays visible until the bauble fires or Reset clears it. The round status announces the shot result followed by “Super Bauble loaded. Heavier hit.” On narrow screens the callout sits near the bottom, clear of the menu, score, and Draw meter and cancel hint. Flying awards move around the callout while it is visible. A brief gold snap marks launch and a tight gold burst marks contact. Reduced motion keeps the static callout and ordinary contact feedback.
+The **Super Bauble!** callout shows **Heavier hit** in smaller type. Its border and two sparkles glow once for 250 ms, and the message stays visible until the bauble fires or Reset clears it. The round status announces the shot result followed by “Super Bauble loaded. Heavier hit.” On narrow screens the callout sits near the bottom, clear of the menu, score, and Draw readout. At 280 × 200, the score remains on one line and flying awards stay clear of both the callout and the charge controls. A brief gold snap marks launch and a tight gold burst marks contact. Reduced motion keeps the static callout and ordinary contact feedback.
 
 ## Laser sight
 
