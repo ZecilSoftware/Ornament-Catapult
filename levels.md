@@ -42,7 +42,7 @@ Times are **Gold / Silver / Bronze** in seconds. These are first-pass design tar
 | 9 | Gold Standard | With one Gold shot, detach 5 distinct starting baubles in its reaction. | 10 / 19 / 34 | Gold supplied. Group breaks by initiating reaction ID. Follow-up shots can target untouched tiers. |
 | 10 | Holiday Dominoes | Earn 1 chain-reaction combo. | 10 / 20 / 36 | Teach the existing combo with three ticks on the HUD for break, secondary contact, and travel from the same reaction. |
 | 11 | Toy Taps | Open a starting gift, then directly knock the toy it released once it lands. | 12 / 23 / 40 | Teach gift-to-toy identity, toy landing delay, and low follow-up aim. |
-| 12 | Loose Cargo | Make a loose ornament strike an intact starting gift and move that gift at least 0.65 units horizontally from that contact. | 14 / 25 / 43 | A falling or freed bauble tips the gift pile. Track the gift only while motion from that ornament is responsible. Show the contact and slide separately. |
+| 12 | Loose Cargo | Make a loose ornament strike an intact starting gift and move that gift at least 0.20 units horizontally from that contact. | 14 / 25 / 43 | Either ammo. A falling or freed bauble tips the gift pile. Track the gift only while motion from that ornament is responsible. Show the contact and slide separately. |
 | 13 | Snow Parking | Park a landed toy wholly inside a marked snow patch for 0.5 seconds after directly knocking that toy. | 19 / 33 / 54 | Open a marked front gift and guide its fixed toy into a broad, clear patch. Choose the patch and ejection together so the toy lands just outside it with a viable push lane. |
 | 14 | Under the Canopy | Open 4 marked inner starting gifts. | 21 / 36 / 56 | Use sight and charge to find gaps or clear the front row. Start authoring with gift indices 0, 3, 7, and 17, which have individual fresh-round burst paths in the browser regression. |
 | 15 | No Spare Shots | Open 3 distinct starting gifts in at most 4 launches. | 14 / 25 / 42 | First shot cap. Lower-power aiming from level 3 with one recovery shot. |
@@ -64,7 +64,11 @@ Times are **Gold / Silver / Bronze** in seconds. These are first-pass design tar
 
 ## Difficulty and timing calibration
 
-In a physics-only run of the existing layout, half-draw Standard shots banked into side-tree indices 0 and 3 in either order in the same world. At the sensitivity of a playfield with a 780 CSS-pixel short side, the first aim offset is 41 pixels left and 11 down. The second is 43 left and 11 up. These are starting points for levels 21 and 29. A full-draw Gold shot with zero aim offset also hit the middle tier and dropped eight starting baubles in a fresh physics world, providing a route for level 25. Check these routes through the campaign input and HUD when implemented.
+Physics-only runs in the existing layout produced these starting routes. The offsets use the aim sensitivity of a playfield with a 780 CSS-pixel short side. Check each route through the campaign input and HUD when implemented.
+
+- **Loose Cargo.** A full-draw Gold shot aimed 10 pixels right and 10 up freed a bauble that moved gift 5 past the 0.20-unit target. The slide has its own goal threshold and leaves the current 0.65-unit combo travel requirement in place.
+- **Bank Holiday and Two for the Show.** Half-draw Standard shots banked into side-tree indices 0 and 3 in either order in the same world. Aim 41 pixels left and 11 down for the first route, or 43 left and 11 up for the second.
+- **Keep the Star.** A full-draw Gold shot with zero aim offset hit the middle tier and dropped eight starting baubles in a fresh physics world.
 
 | Levels | What gets harder | How the player learns it |
 | --- | --- | --- |
