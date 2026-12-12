@@ -3987,6 +3987,22 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     const pins = page.getByRole('group', { name: 'Discovered locations' }).getByRole('button');
     const result = page.getByRole('dialog');
     const playLevel = button('Play level');
+    const medalRows = page.getByRole('list', { name: 'Medal times' }).getByRole('listitem');
+    const assertBriefingMedals = async (earnedTiers) => {
+      assert.equal(await medalRows.count(), 3);
+      for (const [index, name] of ['Bronze', 'Silver', 'Gold'].entries()) {
+        const row = medalRows.nth(index);
+        const icon = row.locator('.briefing-medal-icon');
+        const earned = index < earnedTiers;
+        assert.equal(await icon.isVisible(), true);
+        assert.equal(await icon.evaluate((element) => getComputedStyle(element).filter),
+          earned ? 'none' : 'grayscale(1)');
+        const accessible = await row.ariaSnapshot();
+        assert.match(accessible, new RegExp(`\\b${name}\\b`));
+        assert.match(accessible, earned ? /\bEarned\b/ : /\bUnearned\b/);
+        assert.doesNotMatch(accessible, /★|✓/);
+      }
+    };
     const createFile = async (slot, name) => {
       await button(`Slot ${slot}, New game`).tap();
       await page.getByLabel('Player name').fill(name);
@@ -4004,6 +4020,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await page.locator('canvas').count(), 0);
     assert.equal(await page.locator('#briefing-title').textContent(), 'First Flurry');
     assert.match(await page.locator('#briefing-medals').textContent(), /Bronze ≤ 20 s.*Silver ≤ 10 s.*Gold ≤ 5 s/);
+    await assertBriefingMedals(0);
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
 
     await playLevel.tap();
@@ -4026,17 +4043,21 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.match(await result.locator('#result-medals li').first().textContent(), /Gold ≤ 5 s.*under.*Earned/);
     await button('Continue').tap();
     assert.equal(await pins.count(), 2);
-    assert.equal(await page.locator('#briefing-medals [data-earned="true"]').count(), 3);
+    await assertBriefingMedals(3);
     assert.match(await page.locator('#briefing-record').textContent(), /Best score [\d,]+/);
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('#briefing-title').textContent(), 'Tinsel Drop');
+    await assertBriefingMedals(0);
 
     await playLevel.tap();
+    // Advance eight simulated seconds so Tinsel Drop can still earn Silver.
+    await page.evaluate(() => window.advanceFrames(96, 100));
     await field.press('Enter');
     await page.evaluate(() => window.advanceFrames(25));
-    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Silver medal');
     await button('Continue').tap();
     assert.equal(await pins.count(), 3);
+    await assertBriefingMedals(2);
     await pins.last().tap();
     assert.equal(await page.locator('#briefing-title').textContent(), 'Rip the Ribbon');
 
