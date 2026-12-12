@@ -272,7 +272,7 @@ export function createRuntime({ viewport, onRoundState, scoreTarget, scoreNotice
     landedToys.clear();
     activeShots.clear();
     round = createRoundPhysics();
-    visit = createSantaVisit(round);
+    visit = createSantaVisit(round, Math.random, sound.santa);
     scoredPairs.clear();
     reactionTime = 0;
     detachedCount = 0;

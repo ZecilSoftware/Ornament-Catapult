@@ -2024,6 +2024,45 @@ test('the compact miss notice clears the open menu and rebound awards at 280 × 
 test('a gift burst brings Santa, who can be hit and leaves playable gifts and ornaments behind', async () => {
   await withBrowserPage(async (page, url) => {
     await installChargeClock(page);
+    await page.addInitScript(() => {
+      window.santaAudio = [];
+      const AudioContext = window.AudioContext;
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.visitAudioContext = this;
+        }
+        track(node, cue) {
+          const start = node.start.bind(node);
+          const stop = node.stop.bind(node);
+          node.start = (time) => {
+            const label = cue();
+            if (label) window.santaAudio.push(label);
+            start(time);
+          };
+          node.stop = (...args) => {
+            if (args.length === 0 && cue()) window.santaAudio.push('cut');
+            stop(...args);
+          };
+          return node;
+        }
+        createOscillator() {
+          const oscillator = super.createOscillator();
+          let pitch;
+          const setPitch = oscillator.frequency.setValueAtTime.bind(oscillator.frequency);
+          oscillator.frequency.setValueAtTime = (value, time) => {
+            pitch = value;
+            setPitch(value, time);
+          };
+          const labels = { 1460: 'arrival', 120: 'present', 420: 'toss', 1047: 'hang' };
+          return this.track(oscillator, () => labels[pitch]);
+        }
+        createBufferSource() {
+          const source = super.createBufferSource();
+          return this.track(source, () => source.buffer.duration > 0.2 ? 'ho' : undefined);
+        }
+      };
+    });
     const fixture = new URL('santa-visit-test', url).href;
     await page.route(fixture, (route) => route.fulfill({
       contentType: 'text/html',
@@ -2046,6 +2085,7 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
         onRoundState: (value) => { state = value; },
         onScoreChange: (value) => { score = value; },
       });
+      window.addEventListener('pointerdown', runtime.unlockSound, { capture: true });
       runtime.setEnhancedEffects(false);
       runtime.onImpact((impact) => impacts.push(impact.target));
       window.launchSnowMiss = () => runtime.launch({ velocity: { x: 0, y: -10, z: 0 } });
@@ -2076,16 +2116,22 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     }
 
     const advance = (frames) => page.evaluate((n) => window.advanceSantaFrames(n), frames);
+    const cues = () => page.evaluate(() => window.santaAudio);
     assert.equal((await advance(180)).santaVisible, false);
 
     await fire(290, -35, 17);
+    await page.waitForFunction(() => window.visitAudioContext?.state === 'running', undefined, { polling: 10 });
     const disturbed = await advance(45);
     assert.ok(disturbed.impacts.length > 0 && disturbed.impacts.every((target) => target === 'present'));
     assert.equal(disturbed.santaVisible, false);
+    assert.deepEqual(await cues(), []);
     const arrived = await advance(345);
     assert.equal(arrived.santaVisible, true);
     assert.equal(arrived.santaGiftCount, 3);
     assert.equal(arrived.santaOrnamentCount, 9);
+    assert.deepEqual(await cues(), [
+      'arrival', 'ho', 'ho', 'ho', 'present', 'present', 'toss',
+    ]);
 
     await fire(500, 15, 17);
     const hit = await advance(30);
@@ -2108,6 +2154,7 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     assert.equal(departed.santaVisible, false);
     assert.equal(departed.santaGiftCount, 3);
     assert.equal(departed.santaOrnamentCount, 9);
+    assert.deepEqual((await cues()).slice(7), ['hang']);
 
     assert.equal(await page.evaluate(() => window.launchSnowMiss()), true);
     const miss = await advance(12);
@@ -2121,8 +2168,15 @@ test('a gift burst brings Santa, who can be hit and leaves playable gifts and or
     });
 
     await fire(290, -35, 17);
-    assert.equal((await advance(150)).santaVisible, true);
-    await page.evaluate(() => window.resetSantaRound());
+    await page.evaluate(() => { window.santaAudio.length = 0; });
+    await page.evaluate(() => {
+      for (let i = 0; i < 150 && !window.ornamentFrame.santaVisible; i += 1) window.advanceSantaFrames(1);
+      window.resetSantaRound();
+    });
+    const afterReset = await cues();
+    assert.ok(afterReset.includes('arrival'));
+    assert.ok(afterReset.includes('cut'));
     assert.deepEqual(await advance(650), reset);
+    assert.deepEqual(await cues(), afterReset);
   }, [renderProbe]);
 });

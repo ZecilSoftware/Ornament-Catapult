@@ -175,3 +175,29 @@ test('Santa scores once across simultaneous shots and pauses the interrupted tas
   round.step(0.08);
   assert.equal(round.drainSantaImpacts().length, 1);
 });
+
+test('Santa cues follow completed actions across a recovery and a repeat visit', () => {
+  const round = createRoundPhysics();
+  const cues = [];
+  const visit = createSantaVisit(round, () => 0, (...cue) => cues.push(cue));
+  round.gifts[0].position.x += 0.6;
+  visit.recordDisturbance([]);
+  visit.update(1);
+  assert.deepEqual(cues, []);
+
+  visit.update(3.5);
+  assert.deepEqual(cues, [['arrival'], ['laugh'], ['present', 3]]);
+  visit.hit();
+  visit.update(1);
+  assert.equal(cues.length, 3);
+  visit.update(8);
+  assert.deepEqual(cues, [
+    ['arrival'], ['laugh'], ['present', 3], ['present', 3], ['toss'], ['hang', 9],
+  ]);
+
+  visit.update(10);
+  round.gifts[1].position.x += 0.6;
+  visit.recordDisturbance([]);
+  visit.update(12);
+  assert.deepEqual(cues.slice(6), [['arrival'], ['present', 3]]);
+});
