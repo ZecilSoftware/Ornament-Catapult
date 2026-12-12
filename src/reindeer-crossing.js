@@ -10,12 +10,12 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
   // Project at flank height so the stop is visible near the far edge of the current view.
   const center = new Vector3(-1.3, 1.27, treeZ + 7.7);
   const screen = new Vector3();
-  const start = new Vector3();
   const finish = new Vector3();
   const exit = new Vector3();
   const position = new Vector3();
   let wait = 9 + random() * 7;
   let phase = 'waiting';
+  let direction;
   let gait;
   let speed;
   let exitSpeed;
@@ -26,32 +26,43 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
   function pose() {
     model.root.position.set(position.x, groundY, position.z);
     model.root.rotation.y = yaw;
+    if (phase === 'crossing') round.moveReindeer(position.x, position.z, yaw);
+  }
+
+  function projectPath() {
+    screen.copy(center).project(camera);
+    finish.set(0.69 * direction, screen.y, screen.z).unproject(camera);
+    exit.set(1.19 * direction, screen.y, screen.z).unproject(camera);
+  }
+
+  function face(point) {
+    const x = point.x - position.x;
+    const z = point.z - position.z;
+    if (Math.hypot(x, z) > 1e-6) yaw = Math.atan2(-z, x);
   }
 
   function begin() {
-    const direction = random() < 0.5 ? 1 : -1;
+    direction = random() < 0.5 ? 1 : -1;
     gait = random() < 0.5 ? walk : run;
-    screen.copy(center).project(camera);
-    start.set(-1.18 * direction, screen.y, screen.z).unproject(camera);
-    finish.set(0.69 * direction, screen.y, screen.z).unproject(camera);
-    exit.set(1.19 * direction, screen.y, screen.z).unproject(camera);
-    position.copy(start);
+    projectPath();
+    position.set(-1.18 * direction, screen.y, screen.z).unproject(camera);
     const length = position.distanceTo(finish);
     speed = length / gait.duration;
     exitSpeed = length / run.duration;
-    yaw = Math.atan2(start.z - finish.z, finish.x - start.x);
+    face(finish);
     phase = 'crossing';
     age = 0;
     cueTime = gait.footfall * 0.65;
     pose();
     model.root.visible = true;
-    round.moveReindeer(position.x, position.z, yaw);
   }
 
   function leave() {
     phase = 'leaving';
     age = 0;
     cueTime = run.footfall;
+    face(exit);
+    pose();
   }
 
   function moveToward(point, dt, speed) {
@@ -62,6 +73,20 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
   }
 
   return {
+    resize() {
+      if (phase === 'waiting') return;
+      projectPath();
+      if (phase === 'crossing') {
+        face(finish);
+      } else if (phase === 'leaving') {
+        face(exit);
+      } else if (phase === 'laugh') {
+        // Keep an already-playing laugh visible if the new framing clips the stop.
+        screen.copy(position).project(camera);
+        if (Math.abs(screen.x) > 0.69 || Math.abs(screen.y) > 0.75) position.copy(finish);
+      }
+      pose();
+    },
     clear() {
       round.removeReindeer();
       model.root.visible = false;
@@ -84,8 +109,6 @@ export function createReindeerCrossing({ round, model, camera, playCue, random =
             phase = 'laugh';
             age = 0;
             playCue('laugh');
-          } else {
-            round.moveReindeer(position.x, position.z, yaw);
           }
           break;
         case 'laugh':

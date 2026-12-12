@@ -112,8 +112,10 @@ export function createRuntime({
       return;
     }
 
+    const aspectChanged = camera.aspect !== width / height;
     playfield.resize(width / height);
     camera.updateMatrixWorld();
+    if (aspectChanged) crossing?.resize();
     renderer.setSize(width, height, false);
     bloom?.resize(width, height);
     aim.resize(width, height);

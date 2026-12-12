@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import { createRoundPhysics } from '../src/physics.js';
 import { createReindeerCrossing } from '../src/reindeer-crossing.js';
 import { createScene } from '../src/scene.js';
@@ -38,6 +38,76 @@ test('the reindeer walks or runs from either side and pauses to laugh after a cl
       assert.equal(cues.filter((cue) => cue === 'laugh').length, 1);
       for (let time = 0; time < 3; time += 0.05) crossing.update(0.05, false);
       assert.equal(model.root.visible, false);
+      crossing.clear();
+    }
+  } finally {
+    playfield.dispose();
+  }
+});
+
+test('rotating during a crossing keeps the reindeer hittable and its laugh in view', () => {
+  const playfield = createScene();
+  const { reindeer: model, camera } = playfield;
+  const portrait = 390 / 844;
+  const landscape = 16 / 9;
+
+  function frame(aspect) {
+    playfield.resize(aspect);
+    camera.updateMatrixWorld();
+  }
+
+  function assertInView() {
+    const { min, max } = new Box3().setFromObject(model.root);
+    for (const x of [min.x, max.x]) {
+      for (const y of [min.y, max.y]) {
+        for (const z of [min.z, max.z]) {
+          const screen = new Vector3(x, y, z).project(camera);
+          assert.ok(Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1);
+        }
+      }
+    }
+  }
+
+  try {
+    for (const [before, after, side] of [
+      [landscape, portrait, 0],
+      [landscape, portrait, 0.75],
+      [portrait, landscape, 0.75],
+    ]) {
+      frame(before);
+      const round = createRoundPhysics();
+      const rolls = [0, side, 0];
+      const cues = [];
+      const crossing = createReindeerCrossing({
+        round, model, camera, random: () => rolls.shift() ?? 0, playCue: (cue) => cues.push(cue),
+      });
+      crossing.update(8.99, false);
+      crossing.update(0.02, false);
+      for (let tick = 0; tick < 70; tick += 1) crossing.update(0.05, false);
+      const position = model.root.position.clone();
+      frame(after);
+      crossing.resize();
+      assert.ok(model.root.position.equals(position));
+
+      const head = model.root.localToWorld(new Vector3(0.94, 2.06, 0));
+      const flank = new Vector3(Math.sin(model.root.rotation.y), 0, Math.cos(model.root.rotation.y));
+      const rayStart = head.clone().addScaledVector(flank, 1.25);
+      const segments = new Float32Array(240);
+      assert.equal(round.traceAim(rayStart, flank.clone().multiplyScalar(-60), segments), 1);
+      const contact = new Vector3().fromArray(segments, 3);
+      assert.ok(Math.abs(contact.distanceTo(head) - 0.32) < 0.01);
+
+      for (let tick = 0; tick < 400 && !cues.includes('laugh'); tick += 1) crossing.update(0.05, false);
+      assert.equal(cues.at(-1), 'laugh');
+      assertInView();
+      const stop = model.root.position.clone();
+      crossing.update(0.4, false);
+      assert.ok(model.root.position.equals(stop));
+
+      frame(before);
+      crossing.resize();
+      assertInView();
+      assert.equal(cues.filter((cue) => cue === 'laugh').length, 1);
       crossing.clear();
     }
   } finally {
