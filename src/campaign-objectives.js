@@ -27,13 +27,15 @@ export function createCampaignObjectives(level) {
   let parkingReady = 0;
   let failure;
   const aimRoute = level.aimRoute ?? [];
+  const markedGifts = new Set(aimRoute.filter(({ kind }) => kind === 'gift').map(({ index }) => index));
   const eligibleShots = new WeakMap();
   let aimStep = 0;
   let aimRouteOpen = false;
 
   function aimContact({ kind, index, shot }) {
+    if (!shot || eligibleShots.get(shot) !== aimStep) return;
     const target = aimRoute[aimStep];
-    if (target?.kind === kind && target.index === index && shot && eligibleShots.get(shot) === aimStep) {
+    if (target?.kind === kind && target.index === index) {
       aimStep += 1;
       counts.aimRoute = aimStep;
     } else if (kind === 'gift' && aimRoute.slice(aimStep).some((remaining) =>
@@ -239,6 +241,9 @@ export function createCampaignObjectives(level) {
 
   return {
     observe, sample, status,
+    canOpenGift(index, directShot) {
+      return !markedGifts.has(index) || Boolean(directShot && eligibleShots.get(directShot) === aimStep);
+    },
     checklistMilestones(score) {
       const replacements = distinct.get('sideReplacement');
       const attachedTo = (index) => replacements?.has(index) ||

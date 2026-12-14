@@ -450,7 +450,11 @@ export function createRuntime({
     } : undefined;
     attemptAccumulator = 0;
     const observe = objectives?.observe;
-    round = createRoundPhysics({ observe, trackGiftSlides: level?.objectives.some(({ event }) => event === 'giftSlide') });
+    round = createRoundPhysics({
+      observe,
+      canOpenGift: objectives?.canOpenGift,
+      trackGiftSlides: level?.objectives.some(({ event }) => event === 'giftSlide'),
+    });
     visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa, observe);
     crossing = createReindeerCrossing({
       round, model: reindeer, camera, playCue: sound.reindeer, schedule: setup.reindeer, observe,

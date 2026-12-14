@@ -45,6 +45,35 @@ test('the Loose Cargo route moves an intact gift through a loose ornament contac
   assert.equal(tracker.sample(0, {}).giftSlide, 1);
 });
 
+test('a shot launched for the plum gift cannot open the red gift after the step advances', () => {
+  const level = campaignLevels[2];
+  const tracker = createCampaignObjectives(level);
+  const round = createRoundPhysics({ observe: tracker.observe, canOpenGift: tracker.canOpenGift });
+  const [plum, red] = level.aimRoute;
+  tracker.syncAimRoute(level.objectives.map(({ target }) => ({ count: 0, target })));
+  tracker.trackLaunch(fire(round, 0.3, -8, -3));
+  for (let tick = 0; tick < 12; tick++) round.step(fixedStep);
+  assert.equal(tracker.aimTarget, plum);
+
+  const earlierShot = fire(round, 0.3, 8, -3);
+  tracker.trackLaunch(earlierShot);
+  let hitRed = false;
+  earlierShot.body.addEventListener('collide', ({ body }) => {
+    if (body === round.gifts[red.index]) {
+      assert.equal(tracker.aimTarget, red);
+      hitRed = true;
+    }
+  });
+  for (let tick = 0; tick < 100; tick++) round.step(fixedStep);
+  assert.equal(hitRed, true);
+  const burstSlots = round.drainGiftBursts().map(({ impact }) => impact.targetIndex);
+  assert.ok(burstSlots.includes(plum.index));
+  assert.ok(!burstSlots.includes(red.index));
+  assert.ok(burstSlots.some((index) => index !== plum.index), 'Unmarked gifts can still burst');
+  assert.equal(tracker.failure, undefined);
+  assert.ok(round.gifts[red.index].world, 'The active gift remains available for a fresh direct shot');
+});
+
 test('the two Aisle Cleanup toys can share the patch using ordinary launch power', () => {
   const level = campaignLevels[25];
   const { parking, toys } = level.setup;

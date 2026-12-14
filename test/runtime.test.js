@@ -787,6 +787,7 @@ const renderProbe = {
             collisionListeners: this.bodies.map((entry) => entry._listeners?.collide?.length ?? 0),
             grounded: false,
             firstCollision: null,
+            presentContacts: [],
             snowmanContacts: [],
             get verticalSpeed() { return body.velocity.y; },
             get active() { return body.world !== null; },
@@ -804,7 +805,9 @@ const renderProbe = {
               shot.grounded = true;
               shot.firstCollision ??= { target: 'snow' };
             } else {
-              shot.firstCollision ??= collisionTargets.get(target) ?? { target: 'other' };
+              const hit = collisionTargets.get(target);
+              if (hit?.target === 'present') shot.presentContacts.push({ index: hit.index, grounded: shot.grounded });
+              shot.firstCollision ??= hit ?? { target: 'other' };
             }
           });
           window.ornamentShots.push(shot);
@@ -4192,6 +4195,95 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await pins.count(), 1);
     assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
   });
+});
+
+test('Rip the Ribbon keeps the first gift available after an aimed mouse or touch bounce', async (t) => {
+  await withBrowserPage(async (page, url) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      let frame;
+      let now = 0;
+      window.requestAnimationFrame = (callback) => { frame = callback; };
+      window.advance = (count) => {
+        for (let i = 0; i < count; i++) frame(now += 1000 / 60);
+      };
+    });
+    await page.context().addCookies([{
+      url, name: 'ornament_save_v2_%2F_1',
+      value: encodeURIComponent(JSON.stringify({
+        id: 'rip-the-ribbon', name: 'Ribbon Tester', score: 0, best: 0,
+        campaign: { 1: { medal: 'bronze', ticks: 600, score: 0 }, 2: { medal: 'bronze', ticks: 600, score: 0 } },
+      })),
+    }]);
+    await page.goto(url);
+    await page.evaluate(() => import('/ornament-projectile-probe.js'));
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const field = page.getByRole('region', { name: 'Playfield' });
+    const touch = await touchInput(page);
+    const advance = (count) => page.evaluate((ticks) => window.advance(ticks), count);
+    const menu = button('Game menu');
+    const goal = page.locator('#attempt-goals');
+    await button('Play').click();
+    await button('Slot 1, Ribbon Tester').click();
+    await page.locator('.atlas-pin[data-level="3"]').click();
+    await button('Play level').click();
+    await page.locator('#effects').evaluate((element) => {
+      if (element.getAttribute('aria-pressed') === 'true') element.click();
+    });
+
+    const shoot = async (input, ticks, dx, dy) => {
+      const ready = await page.locator('#attempt-ready').isVisible();
+      const grab = await page.locator('.ornament-grab-target').boundingBox();
+      const bounds = await field.boundingBox();
+      const scale = Math.max(200, Math.min(bounds.width, bounds.height)) / 800;
+      const start = { x: grab.x + grab.width / 2, y: grab.y + grab.height / 2 };
+      const end = { x: start.x + dx * scale, y: start.y - dy * scale };
+      if (input === 'touch') await touch('touchStart', [start]);
+      else {
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+      }
+      await advance(ticks + Number(ready));
+      assert.equal(await page.locator('.draw-readout meter').evaluate((meter) => Math.round(meter.value)),
+        Math.round(ticks * 100 / 60));
+      if (input === 'touch') {
+        await touch('touchMove', [end]);
+        await touch('touchEnd');
+      } else {
+        await page.mouse.move(end.x, end.y);
+        await page.mouse.up();
+      }
+      await advance(105);
+    };
+
+    for (const input of ['mouse', 'touch']) {
+      await t.test(input, async () => {
+        try {
+          await shoot(input, 11, -65, 20);
+          const contacts = await page.evaluate(() => window.ornamentShots.at(-1).presentContacts);
+          assert.ok(contacts.some(({ index, grounded }) => index === 11 && grounded), JSON.stringify(contacts));
+          assert.equal(await page.locator('#attempt-result').isVisible(), false,
+            await page.locator('#attempt-summary').textContent());
+          assert.match(await goal.locator('[aria-current="step"]').textContent(), /plum gift/);
+          assert.equal(await goal.getByRole('checkbox', { checked: true }).count(), 0);
+          await shoot(input, 18, -160 / 3, -20);
+          assert.equal(await page.locator('#attempt-result').isVisible(), false);
+          assert.match(await goal.locator('[aria-current="step"]').textContent(), /red gift/);
+          assert.equal(await goal.getByRole('checkbox', { checked: true }).count(), 1);
+          await shoot(input, 18, 160 / 3, -20);
+          assert.match(await page.locator('#attempt-heading').textContent(), /medal$/);
+          assert.equal(await page.locator('#result-goals').getByRole('checkbox', { checked: true }).count(), 2);
+        } finally {
+          if (!(await page.locator('#attempt-result').isVisible())) {
+            await menu.click();
+            await button('Abandon Level').click();
+          }
+          await button('Retry Level').click();
+        }
+      });
+    }
+  }, [renderProbe]);
 });
 
 test('campaign pointer replay matches across single ticks, five-tick batches, and a stalled frame', async () => {

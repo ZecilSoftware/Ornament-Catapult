@@ -285,6 +285,27 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       }
     });
 
+    await t.test('a fresh shot that opens the red gift first still fails Rip the Ribbon', async () => {
+      await start(3);
+      try {
+        await shoot(...gift12);
+        assert.match((await read()).result?.failure ?? '', /in order/);
+        assert.match(await page.locator('#attempt-summary').textContent(), /in order/);
+      } finally {
+        await leave();
+      }
+    });
+
+    await t.test('Keep the Star still fails on an upper-tier shot', async () => {
+      await start(25);
+      try {
+        await shoot(...aimedShots.fir[2]);
+        assert.equal((await read()).result?.failure, 'The upper tier was hit.');
+      } finally {
+        await leave();
+      }
+    });
+
     await t.test('missing the escape makes a later hat return current again', async () => {
       await start(28);
       try {
@@ -375,7 +396,8 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
         await start(id);
         try {
           await openingRoutes[id]?.();
-          const { goals, aimTarget } = await read();
+          const { goals, aimTarget, result } = await read();
+          assert.equal(result, undefined, 'The authored opening must leave the attempt in play');
           assert.ok(aimTarget, `Core goals incomplete: ${JSON.stringify(goals)}`);
           const checklist = page.locator('#attempt-goals');
           const boxes = checklist.getByRole('checkbox');
@@ -391,6 +413,9 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
             assert.ok(route, `Missing replay aim for ${target.label}`);
             await shoot(...route);
             assert.equal(await boxes.nth(openingRows + step).getAttribute('aria-checked'), 'true');
+            if (step + 1 < level.aimRoute.length) {
+              assert.equal((await read()).result, undefined, 'A correct nonfinal shot must leave the attempt in play');
+            }
           }
           const finish = await read();
           assert.ok(finish.result?.medal, JSON.stringify(finish));

@@ -279,6 +279,8 @@ The campaign runtime holds simulation at tick zero in Ready. The aim binding sig
 
 The browser replay compares the draw, launch pose and velocity, medal, score, and finish time for single-tick frames and five-tick batches. A two-second stall counts as one five-tick batch. The replay also checks that a pointer release creates no projectile until the next tick.
 
+For ordered gifts, Cannon checks the projectile’s direct-contact status and asks the objective tracker whether the shot belongs to the current aim step before queuing a burst. A rejected contact still transfers force through the solver. Only an admitted burst can advance the gift sequence or report a wrong-order failure. Unmarked gifts use the normal burst rules. Keep the Star separately observes projectile contact with the upper tier.
+
 ### Campaign HUD and results
 
 The attempt controller publishes a count and target for each goal. It accumulates score categories from the same award and penalty paths that update the earned total. Completion or abandonment snapshots the goal state, elapsed ticks, net score and its signed categories before stopping play. Score flights are cleared on that transition so the playfield score agrees with the result.
