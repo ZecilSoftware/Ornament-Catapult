@@ -66,7 +66,7 @@ export const campaignLevels = [
   { id: 13, name: "Snow Parking", x: 42, y: 34,
     limits: { gold: 24, silver: 39, bronze: 62 },
     objectives: [{ event: 'parking', target: 1 }],
-    setup: { launchLimit: 10, parking: { gifts: [11], patch: [-2.1, -6.65, 0.85, 0.9] }, toys: { 11: [0, -2.1, -5.35] } },
+    setup: { launchLimit: 10, parking: { gifts: [11], patch: [-2.1, -6.65, 0.85, 0.9], rug: true }, toys: { 11: [0, -2.1, -5.35] } },
     aimRoute: [leftGrove] },
   { id: 14, name: "From the Workshop", x: 36, y: 51,
     limits: { gold: 27, silver: 42, bronze: 64 },

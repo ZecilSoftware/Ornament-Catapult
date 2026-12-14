@@ -214,7 +214,7 @@ export function createCampaignObjectives(level) {
     if (parking) {
       parkingReady = parking.gifts.filter((slot) => {
         const toy = parkedToys.get(slot);
-        return knockedToys.has(toy) && toyParked(toy, parking.patch);
+        return knockedToys.has(toy) && toyParked(toy, parking);
       }).length;
       parkingTicks = parkingReady === parking.gifts.length ? parkingTicks + 1 : 0;
       counts.parking = parkingTicks >= 30 ? parkingReady : Math.min(parkingReady, parking.gifts.length - 1);
@@ -227,10 +227,15 @@ export function createCampaignObjectives(level) {
 
   function status() {
     const details = [];
-    if (level.setup?.parking) {
-      if (parkingTicks > 0 && parkingTicks < 30) details.push('Hold the toys in the patch');
-      else if (parkedToys.size < level.setup.parking.gifts.length) details.push('Open the marked gifts and wait for their toys');
-      else if (parkingReady < level.setup.parking.gifts.length) details.push('Push the marked toys into the patch');
+    const parking = level.setup?.parking;
+    if (parking) {
+      if (parkingTicks > 0 && parkingTicks < 30) {
+        details.push(parking.rug ? 'Keep the toy circle touching the rug' : 'Hold the toys in the patch');
+      } else if (parkedToys.size < parking.gifts.length) {
+        details.push(parking.rug ? 'Open the marked gift and wait for its toy' : 'Open the marked gifts and wait for their toys');
+      } else if (parkingReady < parking.gifts.length) {
+        details.push(parking.rug ? 'Push the marked toy toward the rug' : 'Push the marked toys into the patch');
+      }
     }
     if (frozen.size) details.push(`${frozen.size} frozen · waiting for hat return`);
     else if (ordinaryRescue && !ordinaryRescue.returned) details.push('Waiting for the hat return');

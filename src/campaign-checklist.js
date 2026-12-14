@@ -66,7 +66,7 @@ const levelOpeningSteps = {
     parking: [
       ['Open the marked gift and let its toy land.', 'markedToysLanded'],
       ['Directly knock the landed toy.', 'markedToysKnocked'],
-      ['Keep the toy in the patch for half a second.'],
+      ['Keep the toy still with its circle touching the Christmas rug for half a second.'],
     ],
   },
 };
