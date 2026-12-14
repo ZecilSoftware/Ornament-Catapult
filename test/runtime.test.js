@@ -116,6 +116,51 @@ test('the file selector remains usable without WebGL and opening a file reports 
   });
 });
 
+test('save selection shows the highest saved score and one best medal per level', async () => {
+  await withBrowserPage(async (page, url) => {
+    const files = [
+      { id: 'campaign', name: 'Campaign player', score: 0, best: 0, campaign: {
+        1: { medal: 'silver', score: 84000, ticks: 960 },
+        2: { medal: 'gold', score: 42000, ticks: 420 },
+        3: { medal: 'silver', score: 62000, ticks: 1200 },
+        4: { medal: 'bronze', score: 27000, ticks: 1800 },
+      } },
+      { id: 'mixed', name: 'Free Play leader', score: 12000, best: 96000, campaign: {
+        1: { medal: 'gold', score: 69000, ticks: 420 },
+      } },
+      { id: 'legacy', name: 'Legacy player', score: 0, best: 52000 },
+    ];
+    await page.context().addCookies(files.map((file, index) => ({
+      url,
+      name: `ornament_save_v2_%2F_${index + 1}`,
+      value: encodeURIComponent(JSON.stringify(file)),
+    })));
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+
+    const expected = [
+      ['Best 84,000', '1 gold medal, 2 silver medals, 1 bronze medal', ['1', '2', '1']],
+      ['Best 96,000', '1 gold medal, 0 silver medals, 0 bronze medals', ['1', '0', '0']],
+      ['Best 52,000', '0 gold medals, 0 silver medals, 0 bronze medals', ['0', '0', '0']],
+    ];
+    for (const [index, [score, description, counts]] of expected.entries()) {
+      const slot = page.getByRole('button', { name: `Slot ${index + 1}, ${files[index].name}`, exact: true,
+        description: `${score} ${description}` });
+      assert.equal(await slot.locator('.slot-score').textContent(), score);
+      assert.deepEqual(await slot.locator('.slot-medals > span').allTextContents(), counts);
+      assert.deepEqual(await slot.locator('.slot-medals > span').evaluateAll((tallies) =>
+        tallies.map((tally) => tally.dataset.medal)), ['gold', 'silver', 'bronze']);
+      const slotBounds = await slot.boundingBox();
+      for (const icon of await slot.locator('.medal-icon').all()) {
+        const bounds = await icon.boundingBox();
+        assert.ok(bounds.width > 0 && bounds.height > 0);
+        assert.ok(bounds.x + bounds.width <= slotBounds.x + slotBounds.width);
+      }
+    }
+  });
+});
+
 test('three save files keep independent cookie checkpoints and can be erased and reused', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 390, height: 844 });

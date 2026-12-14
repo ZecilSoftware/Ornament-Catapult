@@ -103,12 +103,35 @@
   align-self: center;
 }
 
-.slot-score {
+.slot-progress {
+  display: flex;
+  flex-wrap: wrap;
   grid-column: 2;
+  align-items: center;
   align-self: start;
+  gap: 0.1rem 0.75rem;
   color: #494531;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
+}
+
+.slot-medals,
+.slot-medals > span {
+  display: inline-flex;
+  align-items: center;
+}
+
+.slot-medals {
+  gap: 0.45rem;
+}
+
+.slot-medals > span {
+  gap: 0.12rem;
+}
+
+.slot-medals .medal-icon {
+  font-size: 0.62rem;
+  margin: 0;
 }
 
 .file-footer, .file-actions {
