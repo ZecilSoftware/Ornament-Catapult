@@ -425,14 +425,13 @@ test('music falls back to the synthesized loop and preserves the music controls'
   });
 });
 
-const fixedMusicRoll = {
-  name: 'test-music-roll',
-  transform(source, id) {
-    if (id.endsWith('/src/main.js')) return source.replace('Math.random() * candidates.length', '0');
-  },
-};
-
 test('recorded music loops, crossfades and avoids consecutive level picks', async () => {
+  const fixedMusicRoll = {
+    name: 'test-music-roll',
+    transform(source, id) {
+      if (id.endsWith('/src/main.js')) return source.replace('Math.random() * candidates.length', '0');
+    },
+  };
   await withBrowserPage(async (page, url) => {
     const requests = [];
     page.on('request', (request) => {
@@ -621,6 +620,9 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
 
 test('a real shot cuts through the recorded soundtrack', async (t) => {
   await withBrowserPage(async (page, url) => {
+    await page.route('**/audio/music/*.mp3', (route) => route.continue({
+      url: new URL('/audio/music/hitslab-christmas-christmas-music-634313.mp3', url).href,
+    }));
     await page.addInitScript(() => {
       const AudioContext = window.AudioContext;
       const mix = { blocks: [], cues: [], trackDuration: 0 };
@@ -680,7 +682,7 @@ test('a real shot cuts through the recorded soundtrack', async (t) => {
           source.start = (when, offset) => {
             if (source.loop) {
               mix.trackDuration = source.buffer.duration;
-              start(when, 12);
+              start(when, 85);
             } else {
               mix.cues.push(when);
               start(when, offset);
@@ -711,6 +713,9 @@ test('a real shot cuts through the recorded soundtrack', async (t) => {
       const { blocks, cues } = window.gameMix;
       return cues.length >= 4 && blocks.at(-1)?.time > cues[2] + 0.2;
     });
+    const musicPeak = await page.evaluate(() =>
+      window.gameMix.blocks.reduce((peak, block) => Math.max(peak, block.music), 0));
+    assert.ok(musicPeak < 0.145, `hot recording was trimmed (peak RMS ${musicPeak.toFixed(3)})`);
     const blocksByCue = await page.evaluate(() => {
       const { blocks, cues } = window.gameMix;
       return [cues[0], cues[2]].map((time) =>
@@ -722,7 +727,7 @@ test('a real shot cuts through the recorded soundtrack', async (t) => {
       assert.ok(strongest.music > 0.01, `recorded music plays during the ${name}`);
       assert.ok(strongest.effects > Math.max(0.12, strongest.music * 1.2), `${name} is distinct over the music`);
     }
-  }, [fixedMusicRoll]);
+  });
 });
 
 test('the game still launches when Web Audio is unavailable', async () => {
