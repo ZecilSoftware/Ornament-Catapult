@@ -416,7 +416,13 @@
   }
 
   #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel > button {
-    padding-inline: 0.4rem;
+    min-width: 2.75rem;
+    padding-inline: 0;
+    font-size: 0.75rem;
+  }
+
+  #playfield-layout:has(#campaign-hud:not([hidden])) #exit-to-main-menu {
+    width: 5rem;
   }
 }
 
@@ -444,10 +450,6 @@
 
   #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel {
     top: 100%;
-  }
-
-  #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel > button {
-    padding-inline: 0;
   }
 }
 

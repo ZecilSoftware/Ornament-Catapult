@@ -4530,6 +4530,11 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
     const hint = page.locator('#attempt-ready');
     const touch = await touchInput(page);
     const grabPoint = async () => {
+      await page.waitForFunction(() => {
+        const grab = document.querySelector('.ornament-grab-target');
+        const box = grab.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === grab;
+      }, undefined, { polling: 20 });
       const { x, y, width, height } = await page.locator('.ornament-grab-target').boundingBox();
       return { x: x + width / 2, y: y + height / 2 };
     };
