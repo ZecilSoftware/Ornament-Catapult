@@ -427,14 +427,18 @@ test('recorded music loops, crossfades and avoids consecutive level picks', asyn
     await abandon();
     await button('Retry Level').tap();
     assert.equal(requests.length, 2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.ornament-grab-target').tap();
+    await page.waitForFunction(() => document.querySelector('#attempt-clock-label').textContent === 'Medal time left');
     await abandon();
     await button('Back to Map').tap();
     await waitForStarts(3);
-    assert.equal(requests[2], requests[0]);
+    assert.equal(requests.length, 2, 'returning to the Atlas reuses the title buffer');
     await button('Play level').tap();
     await waitForStarts(4);
-    assert.notEqual(requests[3], requests[1]);
-    assert.notEqual(requests[3], requests[0]);
+    assert.equal(requests.length, 3);
+    assert.notEqual(requests[2], requests[1]);
+    assert.notEqual(requests[2], requests[0]);
 
     const { starts, fades } = await page.evaluate(() => window.recordings);
     assert.equal(starts[2], starts[0]);

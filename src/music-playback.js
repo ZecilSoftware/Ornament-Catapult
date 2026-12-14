@@ -2,30 +2,38 @@ import { renderBackgroundMusic } from './background-music.js';
 
 const crossfadeSeconds = 0.3;
 
-export function createMusicPlayback() {
+export function createMusicPlayback(titleTrack) {
   const voices = new Set();
   let context;
   let output;
   let volume = 1;
   let active = false;
-  let track;
+  let track = titleTrack;
   let recording;
+  let titleBuffer;
   let request;
+  let decoding = Promise.resolve();
   let fallback;
   let current;
   let offset = 0;
 
   async function loadRecording() {
     const controller = new AbortController();
+    const requestedTrack = track;
     request = controller;
     try {
-      const response = await fetch(track, { signal: controller.signal });
+      const response = await fetch(requestedTrack, { signal: controller.signal });
       if (!response.ok) throw new Error('Music request failed');
       const bytes = await response.arrayBuffer();
-      if (controller.signal.aborted) return;
-      const buffer = await context.decodeAudioData(bytes);
+      const ready = decoding.then(() => {
+        if (!controller.signal.aborted) return context.decodeAudioData(bytes);
+      });
+      // Decoding cannot be aborted once it starts. Wait before allocating another PCM buffer.
+      decoding = ready.then(() => {}, () => {});
+      const buffer = await ready;
       if (controller.signal.aborted) return;
       recording = buffer;
+      if (requestedTrack === titleTrack) titleBuffer = buffer;
     } catch {
       if (controller.signal.aborted) return;
       recording = null;
@@ -111,7 +119,8 @@ export function createMusicPlayback() {
       request?.abort();
       request = undefined;
       track = url;
-      recording = current && current.track === track ? current.source.buffer : undefined;
+      recording = track === titleTrack ? titleBuffer : undefined;
+      if (current && current.track === track) recording ??= current.source.buffer;
       offset = 0;
       play();
     },
@@ -129,6 +138,7 @@ export function createMusicPlayback() {
       context = undefined;
       fallback = undefined;
       recording = undefined;
+      titleBuffer = undefined;
     },
   };
 }

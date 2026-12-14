@@ -4,12 +4,12 @@ const impactInterval = 0.09;
 const secondaryInterval = 0.14;
 const minimumBounceSpeed = 0.75;
 
-export function createSoundEffects({ music = false } = {}) {
+export function createSoundEffects({ music = false, titleMusic } = {}) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   const voices = new Set();
   let context;
   let resume;
-  const musicPlayback = music ? createMusicPlayback() : undefined;
+  const musicPlayback = music ? createMusicPlayback(titleMusic) : undefined;
   let musicEnabled = music && Boolean(AudioContext);
   let musicActive = true;
   let snapBuffer;

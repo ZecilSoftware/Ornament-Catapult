@@ -31,12 +31,11 @@ const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
 const gameplayMusicVolume = 0.5;
-const sound = createSoundEffects({ music: true });
 const titleMusicPath = 'audio/music/mickeyscat-jazz-christmas-theme-background-music-no-copyright-644339.mp3';
 const titleMusic = musicFiles.includes(titleMusicPath) ? musicUrl(titleMusicPath) : undefined;
 const levelMusic = musicFiles.filter((file) => file !== titleMusicPath).map(musicUrl);
+const sound = createSoundEffects({ music: true, titleMusic });
 let lastLevelMusic;
-sound.setMusicTrack(titleMusic);
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
