@@ -705,7 +705,10 @@ export function createRuntime({
     }
     if (attempt) {
       const totals = objectives?.sample(checkpointScore, { bellsSettled: setup.reindeer && crossing.bellsSettled, toyParked: round.toyParked });
-      publishAttempt(attempt.advance(events, checkpointScore, totals, objectives?.failure));
+      const exhausted = setup.failOnExhaustion && !hasAmmo() && state !== 'in-flight' &&
+        objectives.needsAnotherAimShot(activeShots.keys());
+      const failure = objectives.failure ?? (exhausted ? 'You used all your launches before completing the goals.' : undefined);
+      publishAttempt(attempt.advance(events, checkpointScore, totals, failure));
     }
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
   }
@@ -718,6 +721,10 @@ export function createRuntime({
       aim.clear();
       aim.setReady(false);
       scoreFlights?.clear();
+      if (update.result.failure) {
+        impactEffects.clear();
+        pendingCelebration = undefined;
+      }
       setScore(checkpointScore);
     }
     onAttemptChange({

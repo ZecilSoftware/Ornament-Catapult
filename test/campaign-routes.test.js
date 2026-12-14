@@ -30,7 +30,7 @@ const probe = {
             });
           },
           read() {
-            return { ...attempt.snapshot(), state, launches,
+            return { ...attempt.snapshot(), state, launches, physicsTick: round.tick, activeShots: activeShots.size,
               aimTarget: objectives.aimTarget, frosty: frostyCrossing.routeActors,
               reindeer: { phase: crossing.routePhase, point: reindeer.root.position.toArray() },
               toys: [...landedToys].map(([body, model]) => ({ slot: model.userData.slot, point: body.position.toArray() })),
@@ -306,56 +306,82 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       }
     });
 
-    await t.test('Loose Cargo hides the Super Bauble callout at the launch cap and can be retried', async () => {
+    await t.test('Loose Cargo shows the limit and immediately fails when the last shot misses', async () => {
+      await click('.atlas-pin[data-level="12"]');
+      assert.match(await page.locator('#briefing-goals').textContent(), /You have only 10 launches/);
       await start(12);
       const details = page.locator('#attempt-details');
       const callout = page.locator('#ammo-callout');
       const grabTarget = page.locator('.ornament-grab-target');
-      const retry = page.getByRole('region', { name: 'Level goals' })
-        .getByRole('button', { name: 'Retry Level', exact: true });
+      const resultDialog = page.getByRole('dialog', { name: 'Level failed' });
+      const score = page.locator('#chaos-score-value');
+      const miss = [100, 90, -65, 1];
       const originalSize = page.viewportSize();
       try {
+        assert.match(await live.textContent(), /You have only 10 launches/);
         const launchLimit = campaignLevels.find(({ id }) => id === 12).setup.launchLimit;
-        for (let shot = 1; shot < launchLimit; shot += 1) await shoot(100, 90, -65, 1);
+        for (let shot = 1; shot < launchLimit; shot += 1) await shoot(...miss);
         assert.match(await details.textContent(), /Loaded Super.*1 launches left/);
         assert.equal(await callout.isVisible(), true);
-        assert.equal(await retry.isVisible(), false);
 
-        await shoot(100, 90, -65, 1);
-        assert.match(await details.textContent(), /No launches left/);
-        assert.equal(await callout.isVisible(), false);
-        assert.doesNotMatch(await page.locator('#round-status').textContent(), /loaded/i);
+        assert.equal(await page.evaluate(() => window.routeProbe.fire(1, 90, -65)), true);
+        const flight = await read();
+        assert.equal(flight.state, 'in-flight');
+        assert.equal(flight.result, undefined);
+        const spent = await until((snapshot) => snapshot.state !== 'in-flight' && snapshot, 1);
+        assert.equal(spent.launches, launchLimit);
+        assert.equal(spent.state, 'missed');
+        assert.ok(spent.activeShots > 0, 'A bouncing shot is still present when the attempt ends');
+        assert.match(spent.result?.failure ?? '', /used all your launches/);
+        assert.equal(spent.result.score, -10_000);
+        assert.equal(spent.result.breakdown.misses, -10_000);
+        assert.equal(spent.result.medal, undefined);
+        assert.equal(await resultDialog.isVisible(), true);
+        assert.equal(await score.textContent(), '−010000');
         assert.equal(await grabTarget.isVisible(), false);
         assert.equal(await page.evaluate(() => window.routeProbe.fire(1, 90, -65)), false);
-        const spent = await read();
-        assert.equal(spent.launches, launchLimit);
-        assert.equal(spent.result, undefined);
-        assert.equal(spent.state, 'missed');
-        assert.equal(await page.locator('#chaos-score-value').textContent(), '−010000');
-        await advance(1);
-        assert.ok((await read()).ticks > spent.ticks);
-        assert.equal(await page.locator('#chaos-score-value').textContent(), '−010000');
+        await advance(5);
+        assert.deepEqual(await read(), spent);
+        assert.equal(await score.textContent(), '−010000');
+        assert.equal(await callout.isVisible(), false);
+        assert.equal(await page.locator('#miss-penalty').isVisible(), false);
+        assert.doesNotMatch(await page.locator('#round-status').textContent(), /loaded/i);
 
-        for (const size of [{ width: 320, height: 640 }, { width: 280, height: 200 }]) {
-          await page.setViewportSize(size);
-          await retry.scrollIntoViewIfNeeded();
-          await retry.click({ trial: true });
-          const button = await retry.boundingBox();
-          const status = await details.boundingBox();
-          assert.ok(button.y >= status.y + status.height, 'Retry is below the launch status');
-          assert.ok(button.x >= 0 && button.x + button.width <= size.width, 'Retry fits the screen width');
-          assert.ok(button.y >= 0 && button.y + button.height <= size.height, 'Retry can be scrolled fully into view');
-        }
-        await retry.click();
+        await page.setViewportSize({ width: 280, height: 200 });
+        await resultDialog.getByRole('button', { name: 'Retry Level' }).click();
         assert.equal((await read()).launches, 0);
         assert.equal((await read()).ticks, 0);
         assert.match(await details.textContent(), /Loaded Standard.*10 launches left/);
-        assert.equal(await retry.isVisible(), false);
+        assert.equal(await resultDialog.isVisible(), false);
         assert.equal(await grabTarget.isVisible(), true);
-        await shoot(100, 90, -65, 1);
+        await shoot(...miss);
         assert.equal(await callout.isVisible(), true);
       } finally {
         await page.setViewportSize(originalSize);
+        await leave();
+      }
+    });
+
+    await t.test('Loose Cargo can earn a medal with the tenth launch', async () => {
+      await start(12);
+      try {
+        await shoot(...left);
+        for (let shot = 0; shot < 7; shot += 1) await shoot(100, 90, -65, 1);
+        await shoot(100, 20 / 13, 20 / 13, 3.5);
+        const ready = await read();
+        assert.equal(ready.launches, 9);
+        assert.equal(ready.goals[0].count, 1);
+        assert.equal(ready.aimTarget?.label, 'the right grove fir');
+
+        await shoot(...aimedShots.grove[1]);
+        const clear = await read();
+        assert.equal(clear.launches, 10);
+        assert.equal(clear.goals[1].count, 1);
+        assert.equal(clear.result?.medal, 'gold');
+        assert.equal(clear.result.failure, undefined);
+        assert.equal(await page.getByRole('dialog', { name: 'Gold medal' }).isVisible(), true);
+        assert.equal(await page.locator('#ammo-callout').isVisible(), false);
+      } finally {
         await leave();
       }
     });
