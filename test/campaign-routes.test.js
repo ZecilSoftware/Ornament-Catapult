@@ -72,10 +72,11 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
     const click = (selector) => page.locator(selector).evaluate((element) => element.click());
     const advance = (seconds) => page.evaluate((elapsed) => window.advance(Math.round(elapsed * 60)), seconds);
     const read = () => page.evaluate(() => window.routeProbe.read());
-    async function start(id) {
+    async function start(id, beginClock = true) {
       await click(`.atlas-pin[data-level="${id}"]`);
       await click('#play-level');
       if (await page.locator('#effects').getAttribute('aria-pressed') === 'true') await click('#effects');
+      if (beginClock) await page.locator('#viewport').press('=');
       await advance(1 / 60);
     }
     async function leave() {
@@ -265,19 +266,38 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       assert.match(await row.locator('.goal-progress').textContent(), state, label);
     }
 
+    await t.test('the walking reindeer schedule waits for the first aim input', async () => {
+      await start(6, false);
+      try {
+        const { reindeer: { phase } } = await read();
+        await advance(60);
+        assert.equal((await read()).ticks, 0);
+        assert.equal((await read()).reindeer.phase, phase);
+        await page.locator('#viewport').press('=');
+        await advance(1 / 60);
+        await advance(4);
+        const live = await read();
+        assert.equal(live.ticks, 240);
+        assert.equal(live.reindeer.phase, 'crossing');
+        assert.equal(live.launches, 0);
+      } finally {
+        await leave();
+      }
+    });
+
     await t.test('missing the escape makes a later hat return current again', async () => {
       await start(28);
       try {
         await frost();
         await until(({ frosty }) => frosty[0].phase === 'escaping', 24);
-        await assertLiveRow('Let a helper return that hat.', true, /Complete$/);
-        await assertLiveRow('Freeze that Frosty during his escape.', false, /Current$/);
+        await assertLiveRow('Second, let a helper return that hat.', true, /Complete$/);
+        await assertLiveRow('Third, freeze that Frosty during his escape.', false, /Current$/);
 
         // Spend Ice away from Frosty and wait for the next walk with Standard loaded.
         await shoot(100, 90, -65, 1);
         await frost();
-        await assertLiveRow('Let a helper return that hat.', false, /Current$/);
-        await assertLiveRow('Freeze that Frosty during his escape.', false, /Locked$/);
+        await assertLiveRow('Second, let a helper return that hat.', false, /Current$/);
+        await assertLiveRow('Third, freeze that Frosty during his escape.', false, /Locked$/);
       } finally {
         await leave();
       }
@@ -292,22 +312,22 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       })));
 
       try {
-        assert.equal(await live.getByRole('checkbox').count(), 10);
-        await assertLiveRow('Freeze Frosty.', false, /Current$/);
-        await assertLiveRow('Freeze his first helper while Frosty is frozen.', false, /Locked$/);
-        await assertLiveRow('Drop a bell set in the marked lane.', false, /Current$/);
-        await assertLiveRow('Let a later reindeer carry that set off screen.', false, /Locked$/);
+        assert.equal(await live.getByRole('checkbox').count(), 11);
+        await assertLiveRow('First, freeze Frosty.', false, /Current$/);
+        await assertLiveRow('Second, freeze his first helper while Frosty is frozen.', false, /Locked$/);
+        await assertLiveRow('First, drop a bell set in the marked lane.', false, /Current$/);
+        await assertLiveRow('Second, let a later reindeer carry that set off screen.', false, /Locked$/);
 
         await startFinaleFreezeChain();
-        await assertLiveRow('Freeze Frosty.', true, /Complete$/);
-        await assertLiveRow('Freeze his first helper while Frosty is frozen.', true, /Complete$/);
-        await assertLiveRow('Let a replacement thaw both.', false, /Current/);
-        await assertLiveRow('Drop a bell set in the marked lane.', false, /Current$/);
+        await assertLiveRow('First, freeze Frosty.', true, /Complete$/);
+        await assertLiveRow('Second, freeze his first helper while Frosty is frozen.', true, /Complete$/);
+        await assertLiveRow('Third, let a replacement thaw both.', false, /Current/);
+        await assertLiveRow('First, drop a bell set in the marked lane.', false, /Current$/);
 
         await runShots(deliveryLeft, deliveryRight);
         await deer();
-        await assertLiveRow('Drop a bell set in the marked lane.', true, /Complete$/);
-        await assertLiveRow('Let a later reindeer carry that set off screen.', false, /Current$/);
+        await assertLiveRow('First, drop a bell set in the marked lane.', true, /Complete$/);
+        await assertLiveRow('Second, let a later reindeer carry that set off screen.', false, /Current$/);
 
         const partial = await checkedRows(live);
         await click('#game-menu-toggle');

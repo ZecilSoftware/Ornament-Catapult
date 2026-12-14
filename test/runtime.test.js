@@ -4050,6 +4050,10 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await pins.count(), 1);
     assert.equal(await page.locator('canvas').count(), 0);
     assert.equal(await page.locator('#briefing-title').textContent(), 'First Flurry');
+    assert.deepEqual(await page.locator('#briefing-goals li').allTextContents(), [
+      'First, hit the middle tier with a fresh shot.',
+      'Second, hit the left grove fir with a fresh shot.',
+    ]);
     assert.match(await page.locator('#briefing-medals').textContent(), /Bronze ≤ 30 s.*Silver ≤ 16 s.*Gold ≤ 8 s/);
     await assertBriefingMedals(0);
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
@@ -4061,8 +4065,8 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Level abandoned');
     const resultGoals = result.locator('#result-goals');
     assert.equal(await resultGoals.getByRole('checkbox', { checked: false }).count(), 2);
-    assert.match(await resultGoals.locator('li').first().textContent(), /middle tier.*Incomplete/);
-    assert.match(await resultGoals.locator('li').last().textContent(), /left grove fir.*Incomplete/);
+    assert.match(await resultGoals.locator('li').first().textContent(), /First, hit the middle tier.*Incomplete/);
+    assert.match(await resultGoals.locator('li').last().textContent(), /Second, hit the left grove fir.*Incomplete/);
     assert.equal(await button('Continue').count(), 0);
     await button('Back to Map').tap();
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
@@ -4070,8 +4074,8 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await playLevel.tap();
     await disableFX();
     const goals = page.locator('#attempt-goals');
-    const middleTier = goals.getByRole('checkbox', { name: 'Hit the middle tier with a fresh shot.' });
-    const leftFir = goals.getByRole('checkbox', { name: 'Hit the left grove fir with a fresh shot.' });
+    const middleTier = goals.getByRole('checkbox', { name: 'First, hit the middle tier with a fresh shot.' });
+    const leftFir = goals.getByRole('checkbox', { name: 'Second, hit the left grove fir with a fresh shot.' });
     assert.equal(await middleTier.getAttribute('aria-readonly'), 'true');
     assert.match(await goals.locator('[aria-current="step"]').textContent(), /middle tier.*Aim 1 of 2.*Current/);
     assert.match(await goals.locator('li').last().textContent(), /Aim 2 of 2.*Locked/);
@@ -4102,6 +4106,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await assertBriefingMedals(0);
 
     await playLevel.tap();
+    await field.press('=');
     // Begin after the Gold cutoff, with time for the two directed follow-up shots.
     await page.evaluate(() => window.advanceFrames(156, 100));
     await aimCampaignShot(field, 100, 0, 0);
@@ -4222,6 +4227,7 @@ test('campaign pointer replay matches across single ticks, five-tick batches, an
       const grab = await page.locator('.ornament-grab-target').boundingBox();
       await page.mouse.move(grab.x + grab.width / 2, grab.y + grab.height / 2);
       await page.mouse.down();
+      await advance(1, 0);
 
       await advance(1, ticksPerFrame === 5 ? 2000 : frameMs);
       assert.equal(await page.locator('.draw-readout meter').evaluate((meter) => Math.round(meter.value)),
@@ -4335,6 +4341,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     assert.match(await page.locator('#attempt-goals [aria-current="step"]').textContent(), /middle tier/);
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
 
+    await field.press('=');
     await page.evaluate(() => window.advanceFrames(370));
     await page.setViewportSize({ width: 280, height: 200 });
     await finishLate();
@@ -4342,6 +4349,94 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     await button('Back to Map').tap();
     assert.equal(await page.locator('#atlas-locations button').count(), 1);
     assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
+  });
+});
+
+test('the campaign clock waits for slingshot input and rearms after Reset and Retry', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 320, height: 200 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      let frame;
+      let now = 0;
+      window.requestAnimationFrame = (callback) => { frame = callback; };
+      window.advance = (count) => {
+        for (let i = 0; i < count; i += 1) frame(now += 100);
+      };
+    });
+    const advance = (frames) => page.evaluate((count) => window.advance(count), frames);
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const field = page.getByRole('region', { name: 'Playfield' });
+    const goals = page.getByRole('region', { name: 'Goal checklist' });
+    const label = page.locator('#attempt-clock-label');
+    const clock = page.locator('#attempt-clock');
+    const hint = page.locator('#attempt-ready');
+    const touch = await touchInput(page);
+    const grabPoint = async () => {
+      const { x, y, width, height } = await page.locator('.ornament-grab-target').boundingBox();
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    const verifyReady = async () => {
+      await advance(24);
+      assert.equal(await label.textContent(), 'Ready');
+      assert.equal(await clock.textContent(), '0:30');
+      assert.equal(await hint.isVisible(), true);
+    };
+    const verifyStarted = async () => {
+      assert.equal(await label.textContent(), 'Medal time left');
+      assert.equal(await hint.isVisible(), false);
+      await advance(13);
+      assert.ok(Number((await clock.textContent()).split(':')[1]) < 30);
+    };
+
+    await page.goto(url);
+    await button('Play').click();
+    await button('Slot 1, New game').click();
+    await page.getByLabel('Player name').fill('Ready Tester');
+    await button('Start game').click();
+    await button('Play level').click();
+    await page.locator('#effects').evaluate((element) => {
+      if (element.getAttribute('aria-pressed') === 'true') element.click();
+    });
+    const menu = button('Game menu');
+    await menu.click();
+    await menu.click();
+    await goals.press('ArrowDown');
+    await verifyReady();
+
+    let point = await grabPoint();
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await verifyStarted();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await advance(24);
+    assert.ok(Number((await clock.textContent()).split(':')[1]) < 28, 'Cancel keeps the timer running');
+
+    await menu.click();
+    await button('Reset').click();
+    await verifyReady();
+    await page.setViewportSize({ width: 390, height: 844 });
+    point = await grabPoint();
+    await touch('touchStart', [point]);
+    await verifyStarted();
+    await touch('touchCancel');
+    await menu.click();
+    await button('Abandon Level').click();
+    await button('Retry Level').click();
+    await verifyReady();
+
+    await field.press('ArrowLeft');
+    await verifyStarted();
+    await page.keyboard.press('Escape');
+    await menu.click();
+    await button('Abandon Level').click();
+    await button('Retry Level').click();
+    await verifyReady();
+    await menu.click();
+    await button('Abandon Level').click();
+    assert.equal(await page.locator('#result-finish-time').textContent(), 'Time played · 0.00 s');
   });
 });
 
@@ -4370,26 +4465,29 @@ test('small campaign playfields keep the goals, open Game menu and ornament grab
         const grab = page.locator('.ornament-grab-target');
         const goals = page.getByRole('region', { name: 'Level goals', exact: true });
         await menu.click();
+        assert.equal(await page.locator('#attempt-ready').isVisible(), true, label);
 
         const geometry = await page.evaluate(() => {
           const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
           const playfield = rect('#viewport');
-          const boxes = ['.attempt-goals', '#game-menu-toggle', '#game-menu-panel', '.ornament-grab-target'].map(rect);
+          const selectors = ['.attempt-goals', '.attempt-timer', '#game-menu-toggle', '#game-menu-panel', '.ornament-grab-target'];
+          const boxes = selectors.map(rect);
           const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
           const area = boxes.at(-1);
           return {
             inside: boxes.every((box) => box.width > 0 && box.height > 0 &&
               box.left >= playfield.left && box.right <= playfield.right &&
               box.top >= playfield.top && box.bottom <= playfield.bottom),
-            separate: boxes.every((box, index) => boxes.slice(index + 1).every((next) => !overlaps(box, next))),
+            overlaps: boxes.flatMap((box, index) => boxes.slice(index + 1)
+              .flatMap((next, offset) => overlaps(box, next) ? [[selectors[index], selectors[index + 1 + offset]]] : [])),
             grabbable: document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2)
               ?.matches('.ornament-grab-target'),
           };
         });
-        assert.deepEqual(geometry, { inside: true, separate: true, grabbable: true }, label);
+        assert.deepEqual(geometry, { inside: true, overlaps: [], grabbable: true }, label);
 
         if (level === 30) {
-          assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), 10, label);
+          assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), 11, label);
           await menu.click();
           const checklist = goals.getByRole('region', { name: 'Goal checklist' });
           const grabBox = await grab.boundingBox();

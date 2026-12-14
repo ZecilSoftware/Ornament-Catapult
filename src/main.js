@@ -259,7 +259,7 @@ function startGame(index, file, event, level) {
       }
       const announcement = callout ? ` ${callout.announcement}` : '';
       const challenge = level && state === 'ready'
-        ? ` ${level.goals.join(' ')} Use the arrow keys to aim, plus or minus to adjust draw, and Enter to fire.` : '';
+        ? ` ${level.goals.join(' ')} The medal timer starts when you grab the ornament or use an aim key. Use the arrow keys to aim, plus or minus to adjust draw, and Enter to fire.` : '';
       status.textContent = roundLabels[state] + announcement + challenge;
       if (state === 'ready' || state === 'missed') hideMissPenalty();
       if (state === 'missed') {

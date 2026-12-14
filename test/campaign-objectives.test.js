@@ -174,15 +174,15 @@ test('the finale rearms its double-freeze checklist after a solo thaw', () => {
   tracker.observe('hatLoss', { loss: 1, main: true, ice: true });
   tracker.observe('treeHit', { reactionId: 1, superBauble: true });
   for (const body of [1, 2, 3, 4, 5]) tracker.observe('detach', { reactionId: 1, body, starting: true });
-  assert.equal(rows()[1].complete, true);
-  assert.equal(rows()[2].current, true);
+  assert.equal(rows()[2].complete, true);
+  assert.equal(rows()[3].current, true);
 
   tracker.observe('hatReturned', { loss: 1 });
   assert.equal(sample(tracker).coldSnap, 1);
-  assert.equal(rows()[1].complete, false);
-  assert.equal(rows()[1].current, true);
-  assert.equal(rows()[2].current, false);
-  assert.equal(rows()[4].current, true, 'The parallel bell sequence remains available');
+  assert.equal(rows()[2].complete, false);
+  assert.equal(rows()[2].current, true);
+  assert.equal(rows()[3].current, false);
+  assert.equal(rows()[5].current, true, 'The parallel bell sequence remains available');
 });
 
 test('an earlier shot cannot steal credit after the opening goal or advance two targets', () => {

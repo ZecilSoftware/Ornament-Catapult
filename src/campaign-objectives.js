@@ -241,8 +241,13 @@ export function createCampaignObjectives(level) {
     observe, sample, status,
     checklistMilestones(score) {
       const replacements = distinct.get('sideReplacement');
+      const attachedTo = (index) => replacements?.has(index) ||
+        [...directAttachments].some(({ impact }) => impact.targetIndex === index);
       const gallopTrees = distinct.get('groveAfterGallop');
       const banks = distinct.get('bank');
+      const [tealSlot, blueSlot] = level.setup?.parking?.gifts ?? [];
+      const tealToy = parkedToys.get(tealSlot);
+      const blueToy = parkedToys.get(blueSlot);
       return {
         santaCalled: counts.santaCalled,
         santaGift: counts.santaGift,
@@ -258,6 +263,7 @@ export function createCampaignObjectives(level) {
         rescueChainStarted: Number(Boolean(hatChain || (ordinaryRescue && !ordinaryRescue.returned))),
         rescueInterrupted: Number(Boolean(hatChain)),
         frostyFrozen: Number(frozen.has(frostCycle) || Boolean(freezeChain)),
+        frostyFreezeSeen: Number(frozen.has(frostCycle) || thawedFrosty),
         coldSnapFreezeStarted: Number(frozen.has(frostCycle) || coldSnapCycles.size > 0),
         doubleFreezeStarted: Number(Boolean(freezeChain)),
         superWhileFrozen: Number(coldSnapCycles.size > 0),
@@ -266,12 +272,19 @@ export function createCampaignObjectives(level) {
         allThawed: Number(thawedFrosty && frozen.size === 0),
         combo: counts.combo,
         score: Math.max(0, score),
+        leftAttached: Number(Boolean(attachedTo(0))),
+        rightAttached: Number(Boolean(attachedTo(1))),
         leftReplacement: Number(Boolean(replacements?.has(0))),
         rightReplacement: Number(Boolean(replacements?.has(1))),
         nearBank: Number(Boolean(banks?.has(0))),
         farBank: Number(Boolean(banks?.has(3))),
         markedToysLanded: parkedToys.size,
         markedToysKnocked: [...parkedToys.values()].filter((toy) => knockedToys.has(toy)).length,
+        tealToyLanded: Number(parkedToys.has(tealSlot)),
+        blueToyLanded: Number(parkedToys.has(blueSlot)),
+        tealToyKnocked: Number(knockedToys.has(tealToy)),
+        blueToyKnocked: Number(knockedToys.has(blueToy)),
+        bothToysKnocked: Number(knockedToys.has(tealToy) && knockedToys.has(blueToy)),
       };
     },
     syncAimRoute(goals) {

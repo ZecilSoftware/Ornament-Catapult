@@ -8,7 +8,7 @@ const maxSpeed = launchSpeed * 1.25;
 const grabRadius = projectileRadius * 1.4;
 const maxPitch = MathUtils.degToRad(80);
 
-export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, launch, keyboardTarget, pointerTicksPerSecond }) {
+export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, launch, onAimStart, keyboardTarget, pointerTicksPerSecond }) {
   const bindings = new AbortController();
   const origin = new Vector3(launchOrigin.x, launchOrigin.y, launchOrigin.z);
   const forward = new Vector3(launchForward.x, 0, launchForward.z);
@@ -62,6 +62,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
     drawMeter.value = 0;
     cancelHint.textContent = pointerType === 'touch' ? 'Two fingers cancel' : 'Esc to cancel';
     drawReadout.hidden = false;
+    onAimStart?.();
   }
 
   function steer(event) {
@@ -149,6 +150,7 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
     const key = event.key;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', 'Enter'].includes(key)) return;
     event.preventDefault();
+    onAimStart?.();
     if (keyboardDraw === undefined) {
       yaw = 0;
       pitch = 0;

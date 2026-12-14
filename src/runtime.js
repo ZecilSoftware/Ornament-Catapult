@@ -112,6 +112,7 @@ export function createRuntime({
   let frameId;
   let disposed = false;
   let attempt;
+  let attemptStarted = false;
   let attemptAccumulator = 0;
 
   const aim = bindAim({
@@ -120,6 +121,7 @@ export function createRuntime({
     isReady: () => state !== 'in-flight' && !attempt?.finished && hasAmmo(),
     keyboardTarget: level ? viewport : undefined,
     pointerTicksPerSecond: level ? ticksPerSecond : undefined,
+    onAimStart: startAttempt,
     setAimPosition(position) {
       projectile.position.copy(position);
       moveBands(position);
@@ -436,6 +438,7 @@ export function createRuntime({
     crossing?.clear();
     frostyCrossing?.clear();
     attempt = level ? createAttempt(level) : undefined;
+    attemptStarted = false;
     objectives = level ? createCampaignObjectives(level) : undefined;
     markedToys.clear();
     launches = 0;
@@ -466,9 +469,17 @@ export function createRuntime({
     setScore(startingScore);
     setCheckpointScore(startingScore);
     loadNext('ready', saved?.loaded);
-    if (attempt) publishAttempt(attempt.snapshot());
+    if (attempt) publishAttempt(attempt.snapshot(), true);
     lastSavedTick = round.tick;
     roundNeedsSaving = !saved;
+  }
+
+  function startAttempt() {
+    if (!attempt || attemptStarted || attempt.finished) return;
+    attemptStarted = true;
+    // The first frame after input establishes the simulation clock's origin.
+    previousFrame = undefined;
+    publishAttempt(attempt.snapshot());
   }
 
   function launch({ velocity, position = launchOrigin }, multiplier) {
@@ -479,6 +490,7 @@ export function createRuntime({
     const scaledVelocity = scaleLaunchVelocity(velocity, multiplier);
     if (!Object.values(scaledVelocity).every(Number.isFinite)) return false;
 
+    startAttempt();
     aim.clear();
     if (attempt) launches += 1;
     const shot = round.launch(scaledVelocity, position, ammo === 'super', ammo === 'ice');
@@ -693,7 +705,7 @@ export function createRuntime({
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
   }
 
-  function publishAttempt(update) {
+  function publishAttempt(update, fresh = false) {
     if (!update) return;
     objectives.syncAimRoute(update.goals);
     markers?.update(round, markedToys, objectives.aimTarget);
@@ -705,6 +717,8 @@ export function createRuntime({
     }
     onAttemptChange({
       ...update,
+      started: attemptStarted,
+      fresh,
       status: campaignStatus(),
       aimTarget: objectives.aimTarget,
       milestones: objectives.checklistMilestones(checkpointScore),
@@ -718,7 +732,7 @@ export function createRuntime({
     impactEffects.update(elapsed, reduceMotion.matches);
     if (!attempt) {
       updateRound(elapsed);
-    } else if (!document.hidden && !attempt.finished) {
+    } else if (attemptStarted && !document.hidden && !attempt.finished) {
       // Commit each objective and score after its own simulation tick, even on a slow frame.
       attemptAccumulator += Math.min(frameElapsed, 5 * fixedStep);
       while (!disposed && !attempt.finished && attemptAccumulator + 1e-9 >= fixedStep) {
