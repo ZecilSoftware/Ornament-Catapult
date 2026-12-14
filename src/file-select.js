@@ -1,6 +1,45 @@
+import { campaignLevels } from './campaign-levels.js';
+import { medals } from './campaign-progress.js';
 import { createSaveFiles, maxNameLength, slotCount } from './save-files.js';
 
 const numberFormat = new Intl.NumberFormat();
+const displayMedals = medals.slice().reverse();
+
+function createSlotProgress(file, index) {
+  let best = file.best;
+  const counts = { gold: 0, silver: 0, bronze: 0 };
+  for (const { id } of campaignLevels) {
+    const record = file.campaign?.[id];
+    if (Number.isSafeInteger(record?.score)) best = Math.max(best, record.score);
+    if (medals.includes(record?.medal)) counts[record.medal]++;
+  }
+
+  const progress = document.createElement('span');
+  progress.className = 'slot-progress';
+  progress.id = `slot-progress-${index + 1}`;
+  const score = document.createElement('span');
+  score.className = 'slot-score';
+  score.textContent = `Best ${numberFormat.format(best)}`;
+  const medalSummary = document.createElement('span');
+  medalSummary.className = 'slot-medals';
+  medalSummary.setAttribute('aria-hidden', 'true');
+  for (const medal of displayMedals) {
+    const tally = document.createElement('span');
+    tally.dataset.medal = medal;
+    const icon = document.createElement('span');
+    icon.className = 'medal-icon';
+    tally.append(icon, numberFormat.format(counts[medal]));
+    medalSummary.append(tally);
+  }
+  const description = document.createElement('span');
+  description.className = 'visually-hidden';
+  description.textContent = displayMedals.map((medal) => {
+    const count = counts[medal];
+    return `${numberFormat.format(count)} ${medal} ${count === 1 ? 'medal' : 'medals'}`;
+  }).join(', ');
+  progress.append(score, medalSummary, description);
+  return progress;
+}
 
 export function bindFileSelect({ onPlay, onBack, signal }) {
   const screen = document.querySelector('#file-select');
@@ -35,12 +74,9 @@ export function bindFileSelect({ onPlay, onBack, signal }) {
       button.append(number, label);
       button.setAttribute('aria-label', `Slot ${index + 1}, ${label.textContent}`);
       if (file) {
-        const score = document.createElement('span');
-        score.className = 'slot-score';
-        score.id = `slot-score-${index + 1}`;
-        score.textContent = `Best ${numberFormat.format(file.best)}`;
-        button.append(score);
-        button.setAttribute('aria-describedby', score.id);
+        const progress = createSlotProgress(file, index);
+        button.append(progress);
+        button.setAttribute('aria-describedby', progress.id);
       }
       button.addEventListener('click', (event) => {
         const current = storage.read(index);

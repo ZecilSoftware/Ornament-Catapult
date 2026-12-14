@@ -46,7 +46,7 @@ export function bindWorldMap({ onPlay, onFreePlay, onFiles, signal }) {
       item.dataset.medal = medal;
       item.dataset.earned = earned;
       const icon = document.createElement('span');
-      icon.className = 'briefing-medal-icon';
+      icon.className = 'medal-icon briefing-medal-icon';
       icon.setAttribute('aria-hidden', 'true');
       item.append(icon);
       if (earned) {
