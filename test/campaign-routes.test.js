@@ -336,7 +336,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
 
     await t.test('Loose Cargo shows the limit and immediately fails when the last shot misses', async () => {
       await click('.atlas-pin[data-level="12"]');
-      assert.match(await page.locator('#briefing-goals').textContent(), /You have only 10 launches/);
+      assert.match(await page.locator('#briefing-setup').textContent(), /You have 10 launches/);
       await start(12);
       const details = page.locator('#attempt-details');
       const callout = page.locator('#ammo-callout');
@@ -346,10 +346,9 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       const miss = [100, 90, -65, 1];
       const originalSize = page.viewportSize();
       try {
-        assert.match(await live.textContent(), /You have only 10 launches/);
         const launchLimit = campaignLevels.find(({ id }) => id === 12).setup.launchLimit;
         for (let shot = 1; shot < launchLimit; shot += 1) await shoot(...miss);
-        assert.match(await details.textContent(), /Loaded Super.*1 launches left/);
+        assert.match(await details.textContent(), /Loaded Super.*1 launch left/);
         assert.equal(await callout.isVisible(), true);
 
         assert.equal(await page.evaluate(() => window.routeProbe.fire(1, 90, -65)), true);
@@ -409,6 +408,81 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
         assert.equal(clear.result.failure, undefined);
         assert.equal(await page.getByRole('dialog', { name: 'Gold medal' }).isVisible(), true);
         assert.equal(await page.locator('#ammo-callout').isVisible(), false);
+      } finally {
+        await leave();
+      }
+    });
+
+    await t.test('every capped level shows its allowance and fails on the final missed launch', async () => {
+      const details = page.locator('#attempt-details');
+      const resultDialog = page.getByRole('dialog', { name: 'Level failed' });
+      for (const level of campaignLevels.filter(({ setup }) => setup?.launchLimit)) {
+        const { launchLimit } = level.setup;
+        await click(`.atlas-pin[data-level="${level.id}"]`);
+        assert.match(await page.locator('#briefing-setup').textContent(), new RegExp(`You have ${launchLimit} launches`), level.name);
+        await start(level.id, false);
+        try {
+          assert.match(await details.textContent(), new RegExp(`\\b${launchLimit} launches left`), level.name);
+          const accepted = await page.evaluate((limit) => {
+            const { fire, read } = window.routeProbe;
+            for (let fired = 1; fired < limit; fired += 1) {
+              if (!fire(1, 90, -65)) return fired;
+              window.advance(60);
+              if (read().result) return fired;
+            }
+            return limit;
+          }, launchLimit);
+          assert.equal(accepted, launchLimit, level.name);
+          assert.match(await details.textContent(), /\b1 launch left\b/, level.name);
+          assert.equal(await page.evaluate(() => window.routeProbe.fire(1, 90, -65)), true, level.name);
+          await advance(1 / 60);
+          assert.equal((await read()).result, undefined, level.name);
+          const spent = await until((snapshot) => snapshot.state !== 'in-flight' && snapshot, 1);
+          assert.equal(spent.launches, launchLimit, level.name);
+          assert.equal(spent.state, 'missed', level.name);
+          assert.match(spent.result?.failure ?? '', /used all your launches/, level.name);
+          assert.equal(await resultDialog.isVisible(), true, level.name);
+          if (level.id === 15) {
+            await resultDialog.getByRole('button', { name: 'Retry Level' }).click();
+            assert.equal((await read()).launches, 0);
+            assert.match(await details.textContent(), /\b12 launches left\b/);
+          }
+        } finally {
+          await leave();
+        }
+      }
+    });
+
+    await t.test('Bring Back the Bells can clear on the twelfth launch after waiting for the carrier', async () => {
+      await start(15);
+      try {
+        await deer();
+        for (let shot = 0; shot < 9; shot += 1) await shoot(100, 90, -65, 1);
+        assert.equal((await read()).launches, 10);
+        assert.equal((await read()).result, undefined);
+        await until(({ aimTarget }) => aimTarget?.kind === 'grove', 25);
+        await shoot(...aimedShots.grove[0]);
+        await shoot(...aimedShots.grove[1]);
+        const clear = await read();
+        assert.equal(clear.launches, 12);
+        assert.ok(clear.result?.medal);
+        assert.equal(clear.result.failure, undefined);
+      } finally {
+        await leave();
+      }
+    });
+
+    await t.test('a bell drop on the last launch fails without waiting for the next crossing', async () => {
+      await start(15);
+      try {
+        for (let shot = 0; shot < 11; shot += 1) await shoot(100, 90, -65, 1);
+        await deer();
+        const spent = await read();
+        assert.equal(spent.launches, 12);
+        assert.equal(spent.state, 'reindeer-hit');
+        assert.equal(spent.goals[0].count, 0, 'The dropped bells are still awaiting recovery');
+        assert.match(spent.result?.failure ?? '', /used all your launches/);
+        assert.equal(await page.getByRole('dialog', { name: 'Level failed' }).isVisible(), true);
       } finally {
         await leave();
       }
