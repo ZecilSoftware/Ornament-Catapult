@@ -364,6 +364,39 @@
   #campaign-hud .goal-checklist li { margin-bottom: 0; }
 }
 
+@media (width > 56rem) and (height > 46rem) {
+  /* Keep the tallest checklists below the menu's overlay area on desktop. */
+  #playfield-layout:has(#campaign-hud:not([hidden]) #attempt-goals li:nth-child(6)) {
+    grid-template-rows: max(12rem, calc(100dvh - 17rem)) auto;
+    align-content: start;
+  }
+
+  #campaign-hud:not([hidden]):has(#attempt-goals li:nth-child(6)) {
+    display: contents;
+
+    .attempt-goals {
+      grid-area: 2 / 1;
+      width: auto;
+      margin-top: 0.35rem;
+      padding: 0.6rem 0.85rem;
+      font-size: 0.875rem;
+      line-height: 1.25;
+    }
+
+    .goal-checklist {
+      column-count: 3;
+    }
+
+    .attempt-timer {
+      grid-area: 1 / 1;
+      place-self: end;
+      z-index: 1;
+      margin: 0 0.5rem 0.5rem 0;
+      pointer-events: none;
+    }
+  }
+}
+
 @media (50rem <= width <= 56rem) and (aspect-ratio >= 3/2) and (23rem <= height <= 46rem) {
   .attempt-goals {
     width: min(59%, 34rem);

@@ -4626,9 +4626,12 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
       const rowCount = campaignChecklist(level).length;
       assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), rowCount);
       const sizes = [
-        [320, 200], [390, 844], [667, 375], [768, 480], [844, 390], [1000, 800], [1280, 720],
+        [320, 200], [390, 844], [667, 375], [768, 480], [844, 390], [1000, 800],
+        [1280, 720], [1280, 736], [1280, 737], [1280, 768],
       ];
-      if ([1, 8, 30].includes(level.id)) sizes.push([280, 200], [768, 600], [800, 500], [320, 640]);
+      if ([1, 8, 30].includes(level.id)) {
+        sizes.push([280, 200], [768, 600], [800, 500], [320, 640]);
+      }
 
       for (const [width, height] of sizes) {
         const label = `${width} × ${height}, level ${level.id}`;
