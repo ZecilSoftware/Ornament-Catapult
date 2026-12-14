@@ -1,5 +1,52 @@
-import { BufferGeometry, Group, LineLoop, LineBasicMaterial, Vector3 } from 'three';
-import { bellDropLane, groundY, presents, santaPresents, sideTrees } from './layout.js';
+import {
+  BufferGeometry, CanvasTexture, Group, LineLoop, LineBasicMaterial, Mesh, MeshBasicMaterial, PlaneGeometry,
+  SRGBColorSpace, Vector3,
+} from 'three';
+import { bellDropLane, groundY, parkingMarkerRadius, presents, santaPresents, sideTrees } from './layout.js';
+
+function createChristmasRug([x, z, halfWidth, halfDepth]) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#f7d489';
+  context.fillRect(0, 0, 256, 256);
+  context.fillStyle = '#174b38';
+  context.fillRect(4, 12, 248, 232);
+  context.fillStyle = '#f7d489';
+  context.fillRect(21, 27, 214, 202);
+  context.fillStyle = '#a1192f';
+  context.fillRect(26, 32, 204, 192);
+  for (let column = 3; column < 256; column += 8) {
+    context.clearRect(column, 0, 3, 12);
+    context.clearRect(column, 244, 3, 12);
+  }
+
+  context.translate(128, 128);
+  context.strokeStyle = '#fff3d0';
+  context.lineWidth = 7;
+  context.lineCap = 'round';
+  for (let arm = 0; arm < 6; arm += 1) {
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(0, -64);
+    context.moveTo(-17, -51);
+    context.lineTo(0, -37);
+    context.lineTo(17, -51);
+    context.stroke();
+    context.rotate(Math.PI / 3);
+  }
+
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  const rug = new Mesh(
+    new PlaneGeometry(halfWidth * 2, halfDepth * 2),
+    new MeshBasicMaterial({ map: texture, alphaTest: 0.5 }),
+  );
+  rug.name = 'christmas-rug';
+  rug.position.set(x, groundY + 0.025, z);
+  rug.rotation.x = -Math.PI / 2;
+  return rug;
+}
 
 export function createCampaignMarkers(scene, setup) {
   const group = new Group();
@@ -34,14 +81,16 @@ export function createCampaignMarkers(scene, setup) {
     return outline(points, x, groundY + 0.065, z);
   }
 
-  for (const slot of setup.parking?.gifts ?? []) giftMarkers.set(slot, circle(presents[slot], 0.55));
+  for (const slot of setup.parking?.gifts ?? []) giftMarkers.set(slot, circle(presents[slot], parkingMarkerRadius));
   if (setup.santa) {
     for (const gift of santaPresents) deliveryMarkers.push(circle(gift, 0.52));
   }
   for (const index of setup.markedTrees ?? []) circle(sideTrees[index], 1);
   const aimMarker = circle({ x: 0, z: 0 }, 0.85);
   aimMarker.visible = false;
-  if (setup.parking) rectangle(...setup.parking.patch);
+  const rug = setup.parking?.rug ? createChristmasRug(setup.parking.patch) : undefined;
+  if (rug) group.add(rug);
+  else if (setup.parking) rectangle(...setup.parking.patch);
   if (setup.reindeer?.marked) {
     const { x, z, halfWidth, halfDepth } = bellDropLane;
     rectangle(x, z, halfWidth, halfDepth);
@@ -74,6 +123,11 @@ export function createCampaignMarkers(scene, setup) {
       group.removeFromParent();
       material.dispose();
       geometries.forEach((geometry) => geometry.dispose());
+      if (rug) {
+        rug.geometry.dispose();
+        rug.material.map.dispose();
+        rug.material.dispose();
+      }
     },
   };
 }

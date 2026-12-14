@@ -2,7 +2,7 @@ import {
   Body, Box, Cylinder, ObjectCollisionMatrix, Plane, PointToPointConstraint, Quaternion, RaycastResult, Sphere, Vec3, World,
 } from 'cannon-es';
 import {
-  decorations, evergreenLayers, frostyShape, groundY, launchOrigin, presents, projectileRadius, santaDecorations, santaPresents, sideTrees,
+  decorations, evergreenLayers, frostyShape, groundY, launchOrigin, parkingMarkerRadius, presents, projectileRadius, santaDecorations, santaPresents, sideTrees,
   sideTreeTrunk, treeLayers, treeScale, treeStar, treeZ, trunk,
 } from './layout.js';
 import { applyPose, packPose, packVector } from './checkpoint-pose.js';
@@ -1100,12 +1100,17 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
       return [...toys, ...extraGifts].some((body) => body.world && body.sleepState !== Body.SLEEPING);
     },
     addLandedToy,
-    toyParked(body, [x, z, halfWidth, halfDepth]) {
+    toyParked(body, { patch: [x, z, halfWidth, halfDepth], rug }) {
       if (body.velocity.lengthSquared() > 0.04 || body.angularVelocity.lengthSquared() > 0.16) return false;
       if (body.aabbNeedsUpdate) body.updateAABB();
       const { lowerBound: min, upperBound: max } = body.aabb;
-      return min.y <= groundY + 0.035 &&
-        min.x >= x - halfWidth && max.x <= x + halfWidth &&
+      if (min.y > groundY + 0.035) return false;
+      if (rug) {
+        const dx = Math.max(0, Math.abs(body.position.x - x) - halfWidth);
+        const dz = Math.max(0, Math.abs(body.position.z - z) - halfDepth);
+        return dx * dx + dz * dz <= parkingMarkerRadius ** 2 + 1e-9;
+      }
+      return min.x >= x - halfWidth && max.x <= x + halfWidth &&
         min.z >= z - halfDepth && max.z <= z + halfDepth;
     },
     launch,

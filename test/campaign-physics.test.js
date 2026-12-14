@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { campaignChecklist } from '../src/campaign-checklist.js';
 import { campaignLevels } from '../src/campaign-levels.js';
 import { createCampaignObjectives } from '../src/campaign-objectives.js';
-import { launchForward, launchOrigin, maxPull } from '../src/layout.js';
+import { createAttempt } from '../src/campaign-progress.js';
+import { launchForward, launchOrigin, maxPull, parkingMarkerRadius } from '../src/layout.js';
 import { createRoundPhysics, fixedStep } from '../src/physics.js';
 import { createScene } from '../src/scene.js';
 
@@ -72,6 +74,49 @@ test('a shot launched for the plum gift cannot open the red gift after the step 
   assert.ok(burstSlots.some((index) => index !== plum.index), 'Unmarked gifts can still burst');
   assert.equal(tracker.failure, undefined);
   assert.ok(round.gifts[red.index].world, 'The active gift remains available for a fresh direct shot');
+});
+
+test('Snow Parking accepts edge and corner contact and unlocks the grove shot after the dwell', () => {
+  const level = campaignLevels[12];
+  const { parking } = level.setup;
+  const [x, z, halfWidth, halfDepth] = parking.patch;
+  const tracker = createCampaignObjectives(level);
+  const round = createRoundPhysics({ observe: tracker.observe });
+  const attempt = createAttempt(level);
+  const toy = round.addLandedToy(parking.gifts[0], { x, y: 0.25, z },
+    { x: 0, y: 0, z: 0, w: 1 }, { x: 0.25, y: 0.25, z: 0.25 }, true);
+
+  function place(dx, dz, y = 0.25) {
+    toy.position.set(x + halfWidth + dx, y, z + halfDepth + dz);
+    toy.aabbNeedsUpdate = true;
+  }
+  function tick() {
+    const totals = tracker.sample(0, { toyParked: round.toyParked });
+    const { goals } = attempt.advance({}, 0, totals);
+    tracker.syncAimRoute(goals);
+    return campaignChecklist(level, { goals, milestones: tracker.checklistMilestones(0), aimTarget: tracker.aimTarget });
+  }
+
+  place(parkingMarkerRadius, -halfDepth);
+  assert.equal(round.toyParked(toy, parking), true, 'edge tangency');
+  assert.equal(tick()[2].current, false, 'the toy still needs a direct knock');
+  tracker.observe('toyKnock', toy);
+  for (let i = 0; i < 29; i++) assert.equal(tick()[2].complete, false);
+
+  place(0.45, 0.45);
+  assert.equal(round.toyParked(toy, parking), false, 'the circle misses the corner diagonally');
+  assert.equal(tick()[2].complete, false);
+  place(0.35, 0.35, 0.5);
+  assert.equal(round.toyParked(toy, parking), false, 'airborne');
+  place(0.35, 0.35);
+  toy.velocity.x = 0.3;
+  assert.equal(round.toyParked(toy, parking), false, 'moving');
+  toy.velocity.x = 0;
+
+  for (let i = 0; i < 29; i++) assert.equal(tick()[2].complete, false);
+  const steps = tick();
+  assert.equal(steps[2].complete, true);
+  assert.equal(steps[3].current, true);
 });
 
 test('the two Aisle Cleanup toys can share the patch using ordinary launch power', () => {

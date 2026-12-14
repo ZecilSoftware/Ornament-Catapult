@@ -54,6 +54,7 @@ function foliageRadiusInBand(minY, maxY) {
 }
 
 export const groundY = 0;
+export const parkingMarkerRadius = 0.55;
 // Fixed world-space drop window for marked campaign reindeer passes.
 export const bellDropLane = { x: -1.3, z: treeZ + 7.7, halfWidth: 2.25, halfDepth: 0.65 };
 export const frostyShape = {
