@@ -23,9 +23,12 @@
 
 .attempt-goals {
   box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   width: 29rem;
   max-width: 50%;
+  max-height: min(20rem, 45dvh);
   padding: 0.95rem 1.15rem;
   font-size: clamp(0.95rem, 1.4vw, 1.125rem);
   line-height: 1.35;
@@ -35,6 +38,14 @@
   margin: 0 0 0.55rem;
   color: #f5cf83;
   font: 700 clamp(1.1rem, 1.7vw, 1.45rem) Georgia, serif;
+}
+
+#attempt-goals-scroll {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  pointer-events: auto;
+  scrollbar-width: thin;
+  touch-action: pan-y;
 }
 
 #attempt-goals-scroll:focus-visible {
@@ -68,8 +79,7 @@
   overflow-wrap: anywhere;
 }
 
-.goal-checklist li::before {
-  content: '';
+.goal-checkbox {
   display: grid;
   place-items: center;
   align-self: start;
@@ -81,14 +91,25 @@
   border-radius: 0.16em;
 }
 
-.goal-checklist li[data-complete="true"]::before {
-  content: '✓' / '';
+.goal-checkbox[aria-checked="true"] {
   background: #285246;
   border-color: #285246;
   color: #fff3cc;
   font-size: 0.9em;
   line-height: 1;
 }
+
+.goal-checkbox[aria-checked="true"]::before { content: '✓' / ''; }
+
+.goal-progress {
+  display: block;
+  color: #a8c5bb;
+  font-size: 0.82em;
+}
+
+.goal-progress:empty { display: none; }
+.goal-checklist li[aria-current="step"] .goal-progress { color: #f5cf83; }
+.result-pages .goal-progress { color: #634831; }
 
 .attempt-timer {
   display: grid;
@@ -308,18 +329,8 @@
 
 @media (max-width: 32rem) {
   .attempt-goals {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
     max-width: calc(50% - 0.95rem);
     max-height: 12rem;
-  }
-
-  #attempt-goals-scroll {
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    pointer-events: auto;
-    scrollbar-width: thin;
-    touch-action: pan-y;
   }
 }
 

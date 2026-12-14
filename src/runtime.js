@@ -636,7 +636,9 @@ export function createRuntime({
         events.startingBauble = startingBaubles;
         const openedStartingGift = giftBursts.some(({ impact }) => impact.targetIndex < presents.length);
         if (openedStartingGift && ((setup.santa === 'burst' && visit.visits === 0 && !visit.active) ||
-            (setup.santaReturn && visit.visits === 1 && objectives.firstDeliveryOpened))) visit.start();
+            (setup.santaReturn && visit.visits === 1 && objectives.firstDeliveryOpened))) {
+          if (visit.start()) objectives.observe('santaCalled');
+        }
       } else visit.recordDisturbance(giftBursts);
       for (const burst of giftBursts) {
         const slot = burst.impact.targetIndex;
@@ -701,7 +703,12 @@ export function createRuntime({
       scoreFlights?.clear();
       setScore(checkpointScore);
     }
-    onAttemptChange({ ...update, status: campaignStatus() });
+    onAttemptChange({
+      ...update,
+      status: campaignStatus(),
+      aimTarget: objectives.aimTarget,
+      milestones: objectives.checklistMilestones(checkpointScore),
+    });
   }
 
   function frame(now) {
