@@ -57,20 +57,20 @@ function updateGoals(list, level, attempt, summary = false) {
   if (list.children.length !== checklist.length) {
     list.replaceChildren(...checklist.map((_, index) => checklistRow(list, index)));
   }
-  checklist.forEach(({ label, count, target, complete, step, current, waiting }, index) => {
+  checklist.forEach(({ label, count, target, complete, ordered, current, waiting }, index) => {
     const row = list.children[index];
     const [checkbox, copy] = row.children;
     const [labelNode, progressNode] = copy.children;
     const checked = String(complete);
     if (checkbox.getAttribute('aria-checked') !== checked) checkbox.setAttribute('aria-checked', checked);
-    const isCurrent = !summary && Boolean(step && current);
+    const isCurrent = !summary && ordered && current;
     if (isCurrent && !row.hasAttribute('aria-current')) row.setAttribute('aria-current', 'step');
     else if (!isCurrent && row.hasAttribute('aria-current')) row.removeAttribute('aria-current');
     const progress = target > 1 ? `${number.format(count)}/${number.format(target)}` : '';
     const status = summary ? (complete ? 'Complete' : 'Incomplete')
-      : step ? (complete ? 'Complete' : current ? 'Current' : 'Locked')
+      : ordered ? (complete ? 'Complete' : current ? 'Current' : 'Locked')
       : waiting ? 'Locked' : '';
-    const text = [step, status, progress].filter(Boolean).join(' · ');
+    const text = [status, progress].filter(Boolean).join(' · ');
     if (labelNode.textContent !== label) labelNode.textContent = label;
     if (progressNode.textContent !== text) progressNode.textContent = text;
   });
