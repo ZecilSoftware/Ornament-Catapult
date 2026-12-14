@@ -4059,19 +4059,32 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await button('Exit to main menu').count(), 0);
     await button('Abandon Level').tap();
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Level abandoned');
-    assert.match(await result.locator('#result-goals li').textContent(), /middle tier.*left grove fir.*0\/2.*Incomplete/);
+    const resultGoals = result.locator('#result-goals');
+    assert.equal(await resultGoals.getByRole('checkbox', { checked: false }).count(), 2);
+    assert.match(await resultGoals.locator('li').first().textContent(), /middle tier.*Incomplete/);
+    assert.match(await resultGoals.locator('li').last().textContent(), /left grove fir.*Incomplete/);
     assert.equal(await button('Continue').count(), 0);
     await button('Back to Map').tap();
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
     assert.equal(await page.locator('canvas').count(), 0);
     await playLevel.tap();
     await disableFX();
+    const goals = page.locator('#attempt-goals');
+    const middleTier = goals.getByRole('checkbox', { name: 'Hit the middle tier with a fresh shot.' });
+    const leftFir = goals.getByRole('checkbox', { name: 'Hit the left grove fir with a fresh shot.' });
+    assert.equal(await middleTier.getAttribute('aria-readonly'), 'true');
+    assert.match(await goals.locator('[aria-current="step"]').textContent(), /middle tier.*Aim 1 of 2.*Current/);
+    assert.match(await goals.locator('li').last().textContent(), /Aim 2 of 2.*Locked/);
     await field.press('Enter');
     await page.evaluate(() => window.advanceFrames(15));
     assert.equal(await result.isVisible(), false, 'A single center shot cannot clear First Flurry');
+    assert.equal(await middleTier.getAttribute('aria-checked'), 'true');
+    assert.equal(await leftFir.getAttribute('aria-checked'), 'false');
+    assert.match(await goals.locator('[aria-current="step"]').textContent(), /left grove fir.*Aim 2 of 2.*Current/);
     await aimCampaignShot(field, 100, -15, -2);
     await page.evaluate(() => window.advanceFrames(15));
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    assert.equal(await resultGoals.getByRole('checkbox', { checked: true }).count(), 2);
     assert.match(await result.locator('#result-score').textContent(), /Main fir hit.*Total score/);
     assert.match(await result.locator('#result-records').textContent(), /First medal.*Fastest clear.*High score/);
     assert.match(await result.locator('#result-medals li').first().textContent(), /Gold ≤ 8 s.*under.*Earned/);
@@ -4131,7 +4144,8 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
       await page.evaluate(() => window.advanceFrames(30, 75));
     };
     await fireAtGift(-52, 19);
-    assert.match(await page.locator('#attempt-goals li').textContent(), /1\/2/);
+    assert.equal(await goals.getByRole('checkbox', { name: /plum gift/, checked: true }).count(), 1);
+    assert.equal(await goals.getByRole('checkbox', { name: /red gift/, checked: false }).count(), 1);
     await fireAtGift(52, 19);
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
     await button('Continue').tap();
@@ -4145,6 +4159,8 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await aimCampaignShot(field, 30, -8, -5);
     await page.evaluate(() => window.advanceFrames(92, 83));
     assert.equal(await result.isVisible(), false, 'opening a starting gift must only call Santa');
+    assert.equal(await goals.getByRole('checkbox', { name: /call Santa/, checked: true }).count(), 1);
+    assert.equal(await goals.getByRole('checkbox', { name: /gifts from that visit/, checked: false }).count(), 1);
     await aimCampaignShot(field, 30, -1, -6);
     await page.evaluate(() => window.advanceFrames(26, 83));
     await waitForReload();
@@ -4262,7 +4278,8 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     assert.ok(fieldBounds.y + fieldBounds.height - (timerBounds.y + timerBounds.height) < 15);
     assert.ok(fieldBounds.x + fieldBounds.width - (timerBounds.x + timerBounds.width) < 15);
     assert.equal(await page.locator('#attempt-clock').textContent(), '0:30');
-    assert.equal(await page.locator('#attempt-goals li').textContent(), 'Hit the middle tier, then hit the left grove fir. Use a fresh shot for each target. · 0/2');
+    assert.deepEqual(await page.locator('#attempt-goals .goal-progress').allTextContents(),
+      ['Aim 1 of 2 · Current', 'Aim 2 of 2 · Locked']);
 
     const goals = page.locator('.attempt-goals');
     const assertMenuClearsGoals = async (size) => {
@@ -4305,7 +4322,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
       await aimCampaignShot(field, 100, -15, -2);
       await page.evaluate(() => window.advanceFrames(18));
       assert.equal(await attempt.isVisible(), true);
-      assert.match(await attempt.locator('#result-goals li').textContent(), /Complete$/);
+      assert.equal(await attempt.locator('#result-goals').getByRole('checkbox', { checked: true }).count(), 2);
       assert.match(await attempt.locator('#result-medals li').last().textContent(), /Bronze ≤ 30 s.*over/);
       assert.equal(await attempt.locator('#result-records').isVisible(), false);
       assert.equal(await button('Continue').count(), 0);
@@ -4314,7 +4331,8 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     await button('Retry Level').tap();
     assert.equal(await page.getByRole('dialog').count(), 0);
     assert.equal(await page.locator('#attempt-clock').textContent(), '0:30');
-    assert.equal(await page.locator('#attempt-goals li').getAttribute('data-complete'), 'false');
+    assert.equal(await page.locator('#attempt-goals').getByRole('checkbox', { checked: false }).count(), 2);
+    assert.match(await page.locator('#attempt-goals [aria-current="step"]').textContent(), /middle tier/);
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
 
     await page.evaluate(() => window.advanceFrames(370));
@@ -4344,7 +4362,7 @@ test('small campaign playfields keep the goals, open Game menu and ornament grab
       await page.goto(url);
       await page.getByRole('button', { name: 'Play', exact: true }).click();
       await page.getByRole('button', { name: 'Slot 1, HUD Tester', exact: true }).click();
-      for (const level of [13, 22, 24, 26, 28, 30]) {
+      for (const level of [1, 5, 13, 22, 24, 26, 28, 30]) {
         const label = `${width} × ${height}, level ${level}`;
         await page.locator(`.atlas-pin[data-level="${level}"]`).evaluate((pin) => pin.click());
         await page.getByRole('button', { name: 'Play level', exact: true }).click();
@@ -4371,6 +4389,7 @@ test('small campaign playfields keep the goals, open Game menu and ornament grab
         assert.deepEqual(geometry, { inside: true, separate: true, grabbable: true }, label);
 
         if (level === 30) {
+          assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), 7, label);
           await menu.click();
           const checklist = goals.getByRole('region', { name: 'Goal checklist' });
           const grabBox = await grab.boundingBox();

@@ -1,4 +1,5 @@
 import { medals, ticksPerSecond } from './campaign-progress.js';
+import { campaignChecklist } from './campaign-checklist.js';
 
 const number = new Intl.NumberFormat();
 const signed = new Intl.NumberFormat(undefined, { signDisplay: 'exceptZero' });
@@ -32,18 +33,46 @@ function scoreRow(label, value) {
   return row;
 }
 
-function updateGoals(list, level, goals, summary = false) {
-  if (list.children.length !== goals.length) {
-    list.replaceChildren(...goals.map(() => item('')));
+function checklistRow(list, index) {
+  const row = document.createElement('li');
+  const checkbox = document.createElement('span');
+  const copy = document.createElement('div');
+  const label = document.createElement('span');
+  const progress = document.createElement('small');
+  label.id = `${list.id}-label-${index}`;
+  progress.id = `${list.id}-progress-${index}`;
+  progress.className = 'goal-progress';
+  checkbox.className = 'goal-checkbox';
+  checkbox.setAttribute('role', 'checkbox');
+  checkbox.setAttribute('aria-readonly', 'true');
+  checkbox.setAttribute('aria-labelledby', label.id);
+  checkbox.setAttribute('aria-describedby', progress.id);
+  copy.append(label, progress);
+  row.append(checkbox, copy);
+  return row;
+}
+
+function updateGoals(list, level, attempt, summary = false) {
+  const checklist = campaignChecklist(level, attempt);
+  if (list.children.length !== checklist.length) {
+    list.replaceChildren(...checklist.map((_, index) => checklistRow(list, index)));
   }
-  goals.forEach(({ count, target }, index) => {
+  checklist.forEach(({ label, count, target, complete, step, current, waiting }, index) => {
     const row = list.children[index];
-    const done = count === target;
-    if (row.dataset.complete !== String(done)) row.dataset.complete = String(done);
-    const progress = target > 1 ? ` · ${count}/${target}` : '';
-    const status = done ? ' · Complete' : summary ? ' · Incomplete' : '';
-    const text = level.goals[index] + progress + status;
-    if (row.textContent !== text) row.textContent = text;
+    const [checkbox, copy] = row.children;
+    const [labelNode, progressNode] = copy.children;
+    const checked = String(complete);
+    if (checkbox.getAttribute('aria-checked') !== checked) checkbox.setAttribute('aria-checked', checked);
+    const isCurrent = !summary && Boolean(step && current);
+    if (isCurrent && !row.hasAttribute('aria-current')) row.setAttribute('aria-current', 'step');
+    else if (!isCurrent && row.hasAttribute('aria-current')) row.removeAttribute('aria-current');
+    const progress = target > 1 ? `${number.format(count)}/${number.format(target)}` : '';
+    const status = summary ? (complete ? 'Complete' : 'Incomplete')
+      : step ? (complete ? 'Complete' : current ? 'Current' : 'Locked')
+      : waiting ? 'Locked' : '';
+    const text = [step, status, progress].filter(Boolean).join(' · ');
+    if (labelNode.textContent !== label) labelNode.textContent = label;
+    if (progressNode.textContent !== text) progressNode.textContent = text;
   });
 }
 
@@ -65,17 +94,19 @@ export function createCampaignUI() {
       hud.hidden = !visible;
       if (visible) goalsList.replaceChildren();
     },
-    update(level, { ticks, goals, result, status: attemptStatus = '' }) {
+    update(level, attempt) {
+      const { ticks, result, status: attemptStatus = '' } = attempt;
       const remaining = Math.max(0, Math.ceil(level.limits.bronze - ticks / ticksPerSecond));
       const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
       if (clock.textContent !== time) clock.textContent = time;
       const status = remaining === 0 && !result?.medal ? 'Medal window closed' : '';
       if (overtime.textContent !== status) overtime.textContent = status;
       if (details.textContent !== attemptStatus) details.textContent = attemptStatus;
-      updateGoals(goalsList, level, goals);
+      updateGoals(goalsList, level, attempt);
       if (ticks === 0) goalsScroll.scrollTop = 0;
     },
-    showResult(level, { ticks, goals, result }, saved, sessionOnly) {
+    showResult(level, attempt, saved, sessionOnly) {
+      const { ticks, result } = attempt;
       const { medal, abandoned, failure, score, breakdown } = result;
       const title = medal ? `${capitalize(medal)} medal` : abandoned ? 'Level abandoned' : failure ? 'Level failed' : 'Level complete';
       dialog.dataset.medal = medal ?? 'none';
@@ -86,7 +117,7 @@ export function createCampaignUI() {
         ? 'All goals complete.'
         : failure ?? (abandoned ? 'This attempt ended before all goals were complete.' : 'All goals complete after the medal window. No medal earned.');
       mapButton.textContent = medal ? 'Continue' : 'Back to Map';
-      updateGoals(document.querySelector('#result-goals'), level, goals, true);
+      updateGoals(document.querySelector('#result-goals'), level, attempt, true);
 
       const scoreRows = scoreCategories
         .filter(([key]) => breakdown[key])

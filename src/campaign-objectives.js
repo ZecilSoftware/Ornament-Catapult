@@ -61,6 +61,9 @@ export function createCampaignObjectives(level) {
       case 'aimContact':
         aimContact(event);
         break;
+      case 'santaCalled':
+        counts.santaCalled = 1;
+        break;
       case 'upperTierContact':
         if (level.setup?.forbidUpper) failure = 'The upper tier was hit.';
         break;
@@ -184,6 +187,7 @@ export function createCampaignObjectives(level) {
         progressChain('doubleThaw', freezeChain, event.loss);
         break;
       case 'bellDrop':
+        counts.bellDropped = 1;
         if (event.gallop) gallopDropped = true;
         if (event.marked) {
           markedDrop = true;
@@ -221,8 +225,6 @@ export function createCampaignObjectives(level) {
 
   function status() {
     const details = [];
-    const target = aimRouteOpen && aimRoute[aimStep];
-    if (target) details.push(`Next target · ${target.label}`);
     if (level.setup?.parking) {
       if (parkingTicks > 0 && parkingTicks < 30) details.push('Hold the toys in the patch');
       else if (parkedToys.size < level.setup.parking.gifts.length) details.push('Open the marked gifts and wait for their toys');
@@ -237,6 +239,40 @@ export function createCampaignObjectives(level) {
 
   return {
     observe, sample, status,
+    checklistMilestones(score) {
+      const replacements = distinct.get('sideReplacement');
+      const gallopTrees = distinct.get('groveAfterGallop');
+      const banks = distinct.get('bank');
+      return {
+        santaCalled: counts.santaCalled,
+        santaGift: counts.santaGift,
+        bellDropped: counts.bellDropped,
+        markedDrop: Number(markedDrop),
+        bellChainStarted: Number(Boolean(bellChain)),
+        bellChainInterrupted: Number(Boolean(bellChain?.second)),
+        gallopDropped: Number(gallopDropped),
+        gallopLeft: Number(Boolean(gallopTrees?.has(0))),
+        gallopRight: Number(Boolean(gallopTrees?.has(1))),
+        ordinaryHatLost: Number(Boolean(ordinaryRescue)),
+        hatReturn: counts.hatReturn,
+        rescueChainStarted: Number(Boolean(hatChain || (ordinaryRescue && !ordinaryRescue.returned))),
+        rescueInterrupted: Number(Boolean(hatChain)),
+        frostyFrozen: Number(frozen.has(frostCycle) || Boolean(freezeChain) || coldSnapCycles.size > 0),
+        doubleFreezeStarted: Number(Boolean(freezeChain)),
+        superWhileFrozen: Number(coldSnapCycles.size > 0),
+        escapeFrozen: Number(Boolean(ordinaryRescue?.freeze)),
+        thaw: counts.thaw,
+        allThawed: Number(thawedFrosty && frozen.size === 0),
+        combo: counts.combo,
+        score: Math.max(0, score),
+        leftReplacement: Number(Boolean(replacements?.has(0))),
+        rightReplacement: Number(Boolean(replacements?.has(1))),
+        nearBank: Number(Boolean(banks?.has(0))),
+        farBank: Number(Boolean(banks?.has(3))),
+        markedToysLanded: parkedToys.size,
+        markedToysKnocked: [...parkedToys.values()].filter((toy) => knockedToys.has(toy)).length,
+      };
+    },
     syncAimRoute(goals) {
       aimRouteOpen = level.objectives.every(({ event }, index) =>
         event === 'aimRoute' || goals[index].count === goals[index].target);

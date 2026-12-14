@@ -43,7 +43,11 @@ const probe = {
 // The probe uses normal launch admission and trajectory math. It reads actor positions
 // for deterministic lead and suppresses drawing while fixed simulation ticks run.
 test('all 30 campaign levels reject blind shots and have an aimed medal route', async (t) => {
-  const server = await createServer({ plugins: [probe], server: { host: '127.0.0.1', port: 0 } });
+  const server = await createServer({
+    plugins: [probe],
+    cacheDir: 'node_modules/.vite-campaign-routes',
+    server: { host: '127.0.0.1', port: 0 },
+  });
   await server.listen();
   let browser;
   try {
@@ -288,14 +292,24 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
           await openingRoutes[id]?.();
           const { goals, aimTarget } = await read();
           assert.ok(aimTarget, `Core goals incomplete: ${JSON.stringify(goals)}`);
-          for (const target of level.aimRoute) {
+          const checklist = page.locator('#attempt-goals');
+          const boxes = checklist.getByRole('checkbox');
+          const openingRows = await boxes.count() - level.aimRoute.length;
+          assert.ok(openingRows >= level.objectives.length - 1);
+          assert.equal(await checklist.getByRole('checkbox', { checked: true }).count(), openingRows);
+          for (const [step, target] of level.aimRoute.entries()) {
             assert.deepEqual((await read()).aimTarget, target);
+            const active = checklist.locator('[aria-current="step"]');
+            assert.match(await active.textContent(), new RegExp(target.label));
+            assert.equal(await boxes.nth(openingRows + step).getAttribute('aria-checked'), 'false');
             const route = aimedShots[target.kind][target.index];
             assert.ok(route, `Missing replay aim for ${target.label}`);
             await shoot(...route);
+            assert.equal(await boxes.nth(openingRows + step).getAttribute('aria-checked'), 'true');
           }
           const finish = await read();
           assert.ok(finish.result?.medal, JSON.stringify(finish));
+          assert.equal(await page.locator('#result-goals').getByRole('checkbox', { checked: false }).count(), 0);
           assert.ok(finish.launches >= 2, 'The clear uses multiple launches');
           if (level.setup?.launchLimit) assert.ok(finish.launches <= level.setup.launchLimit);
           caseTest.diagnostic(`${name} · ${finish.result.medal} · ${(finish.result.ticks / 60).toFixed(2)} s · ${finish.launches} launches`);
