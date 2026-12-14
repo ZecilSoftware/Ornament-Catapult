@@ -2,6 +2,7 @@ import { createRuntime, missPenaltyPoints } from './runtime.js';
 import { bindAppInstallation } from './install-app.js';
 import { bindFileSelect } from './file-select.js';
 import { createCampaignUI } from './campaign-ui.js';
+import { campaignLevels } from './campaign-levels.js';
 import { bindWorldMap } from './world-map.js';
 import { createSoundEffects } from './sound-effects.js';
 import './style.css';
@@ -55,6 +56,7 @@ const ammoCallouts = {
 let runtime;
 let activeSlot;
 let activeLevel;
+let mapReturnLevelId;
 let enhancedEffects = true;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
@@ -212,7 +214,7 @@ function openFileMap(index, file) {
 function returnToMap() {
   leavePlayfield();
   const file = files.read(activeSlot);
-  if (file) worldMap.show(file, activeLevel?.id);
+  if (file) worldMap.show(file, mapReturnLevelId);
   else showFiles();
 }
 
@@ -245,7 +247,10 @@ function startGame(index, file, event, level) {
     onAttemptChange(update) {
       campaignUI.update(level, update);
       if (!update.result) return;
-      const saved = update.result.medal && files.saveResult(index, file.id, level.id, update.result);
+      const { medal } = update.result;
+      const saved = medal && files.saveResult(index, file.id, level.id, update.result);
+      const nextLevel = medal ? campaignLevels[campaignLevels.indexOf(level) + 1] : undefined;
+      mapReturnLevelId = nextLevel?.id ?? level.id;
       dismissMenu();
       campaignUI.showResult(level, update, saved, files.isSessionFile(index));
     },

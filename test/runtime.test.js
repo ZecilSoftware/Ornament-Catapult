@@ -4001,6 +4001,19 @@ async function aimCampaignShot(field, draw, yaw, pitch) {
   await field.press('Enter');
 }
 
+const campaignSimulationOnly = {
+  name: 'test-campaign-simulation-only',
+  transform(source, id) {
+    if (!id.endsWith('/src/runtime.js')) return;
+    // Fixed-tick campaign replays still simulate and update the UI on each frame.
+    // Skip drawing the synthetic frames so software WebGL cannot backlog input.
+    return source.replace(
+      '    if (bloom) bloom.render(renderCamera, elapsed);\n    else renderer.render(scene, renderCamera);',
+      '',
+    );
+  },
+};
+
 test('the atlas uncovers locations, saves campaign clears by slot, and retains Free Play', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -4019,6 +4032,12 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     const result = page.getByRole('dialog');
     const playLevel = button('Play level');
     const medalRows = page.getByRole('list', { name: 'Medal times' }).getByRole('listitem');
+    const assertSelectedLocation = async (id, name) => {
+      const selected = pins.and(page.getByRole('button', { pressed: true }));
+      assert.deepEqual(await selected.evaluateAll((nodes) => nodes.map((pin) => Number(pin.dataset.level))), [id]);
+      assert.equal(await selected.evaluate((pin) => pin === document.activeElement), true);
+      assert.equal(await page.locator('#briefing-title').textContent(), name);
+    };
     const assertBriefingMedals = async (earnedTiers) => {
       assert.equal(await medalRows.count(), 3);
       for (const [index, name] of ['Bronze', 'Silver', 'Gold'].entries()) {
@@ -4097,8 +4116,11 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await button('Retry Level').evaluate((retry) => retry === document.activeElement), true);
     await page.keyboard.press('Tab');
     assert.equal(await button('Continue').evaluate((next) => next === document.activeElement), true);
-    await button('Continue').tap();
+    await page.keyboard.press('Enter');
     assert.equal(await pins.count(), 2);
+    await assertSelectedLocation(2, 'Tinsel Drop');
+    await assertBriefingMedals(0);
+    await page.keyboard.press('ArrowLeft');
     await assertBriefingMedals(3);
     assert.match(await page.locator('#briefing-record').textContent(), /Best score [\d,]+/);
     await page.keyboard.press('ArrowRight');
@@ -4118,12 +4140,16 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Silver medal');
     await button('Continue').tap();
     assert.equal(await pins.count(), 3);
+    await assertSelectedLocation(3, 'Rip the Ribbon');
+    await page.keyboard.press('ArrowLeft');
     await assertBriefingMedals(2);
-    await pins.last().tap();
-    assert.equal(await page.locator('#briefing-title').textContent(), 'Rip the Ribbon');
+    await page.keyboard.press('ArrowRight');
 
     await page.setViewportSize({ width: 1000, height: 800 });
     await playLevel.click();
+    await field.press('=');
+    // Pass the 24-second Silver cutoff before opening the two gifts.
+    await page.evaluate(() => window.advanceFrames(300, 100));
     const waitForReload = async () => {
       await page.evaluate(() => {
         const grab = document.querySelector('.ornament-grab-target');
@@ -4152,11 +4178,18 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await goals.getByRole('checkbox', { name: /plum gift/, checked: true }).count(), 1);
     assert.equal(await goals.getByRole('checkbox', { name: /red gift/, checked: false }).count(), 1);
     await fireAtGift(52, 19);
-    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
+    assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Bronze medal');
     await button('Continue').tap();
-    await pins.last().tap();
     assert.equal(await pins.count(), 4);
-    assert.equal(await page.locator('#briefing-title').textContent(), 'Special Delivery');
+    await assertSelectedLocation(4, 'Special Delivery');
+    await page.keyboard.press('ArrowLeft');
+    await assertBriefingMedals(1);
+    await playLevel.click();
+    await button('Game menu').click();
+    await button('Abandon Level').click();
+    await button('Back to Map').click();
+    await assertSelectedLocation(3, 'Rip the Ribbon');
+    await page.keyboard.press('ArrowRight');
     assert.equal(await playLevel.isEnabled(), true);
 
     await playLevel.click();
@@ -4191,7 +4224,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await createFile(2, 'Other player');
     assert.equal(await pins.count(), 1);
     assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
-  });
+  }, [campaignSimulationOnly]);
 });
 
 test('campaign pointer replay matches across single ticks, five-tick batches, and a stalled frame', async () => {
@@ -4251,10 +4284,13 @@ test('campaign pointer replay matches across single ticks, five-tick batches, an
         score: await page.locator('#result-score').textContent(),
         medal: await page.locator('#attempt-heading').textContent(),
       });
-      await button('Continue').click();
+      if (ticksPerFrame === 1) await button('Continue').click();
+      else await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#briefing-title').textContent(), 'Tinsel Drop');
+      await page.keyboard.press('ArrowLeft');
     }
     assert.deepEqual(replays[1], replays[0]);
-  }, [renderProbe]);
+  }, [renderProbe, campaignSimulationOnly]);
 });
 
 test('the campaign keeps playing after the medal window and offers a clean retry on a late clear', async () => {
@@ -4349,7 +4385,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     await button('Back to Map').tap();
     assert.equal(await page.locator('#atlas-locations button').count(), 1);
     assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
-  });
+  }, [campaignSimulationOnly]);
 });
 
 test('the campaign clock waits for slingshot input and rearms after Reset and Retry', async () => {
