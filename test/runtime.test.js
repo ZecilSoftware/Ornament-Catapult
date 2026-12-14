@@ -4061,8 +4061,6 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await playLevel.tap();
     await button('Game menu').tap();
     assert.equal(await button('Exit to main menu').count(), 0);
-    assert.equal(await page.locator('#reset').isVisible(), false);
-    assert.equal(await button('Reset').count(), 0);
     await button('Abandon Level').tap();
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Level abandoned');
     const resultGoals = result.locator('#result-goals');
@@ -4188,22 +4186,38 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
     await button('Game menu').tap();
     assert.equal(await button('Abandon Level').count(), 0);
-    assert.equal(await button('Reset').isVisible(), true);
     await button('Exit to main menu').tap();
     assert.equal(await button('Slot 1, Tester').evaluate((slot) => slot === document.activeElement), true);
-    await button('Slot 1, Tester').tap();
-    await playLevel.tap();
-    await button('Game menu').tap();
-    assert.equal(await page.locator('#reset').isVisible(), false, 'Entering a level hides the Free Play action');
-    await button('Abandon Level').tap();
-    await button('Back to Map').tap();
-    await button('Free Play').tap();
-    await button('Game menu').tap();
-    assert.equal(await button('Reset').isVisible(), true, 'Returning to Free Play restores Reset');
-    await button('Exit to main menu').tap();
     await createFile(2, 'Other player');
     assert.equal(await pins.count(), 1);
     assert.equal(await page.locator('#briefing-record').textContent(), 'Best score —');
+  });
+});
+
+test('the Game menu shows Reset only in Free Play when switching modes', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 320, height: 200 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const menu = button('Game menu');
+    const reset = button('Reset');
+
+    await openPlayfield(page, url);
+    await menu.click();
+    assert.equal(await reset.isVisible(), true);
+    await button('Exit to main menu').click();
+
+    await button('Slot 1, Tester').click();
+    await button('Play level').click();
+    await menu.click();
+    assert.equal(await page.locator('#reset').isVisible(), false);
+    assert.equal(await reset.count(), 0);
+    await button('Abandon Level').click();
+    await button('Back to Map').click();
+
+    await button('Free Play').click();
+    await menu.click();
+    assert.equal(await reset.isVisible(), true);
   });
 });
 
