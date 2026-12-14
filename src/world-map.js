@@ -32,8 +32,9 @@ export function bindWorldMap({ onPlay, onFreePlay, onFiles, signal }) {
     const setup = document.querySelector('#briefing-setup');
     const pattern = level.setup?.ammo;
     const hint = level.setup?.hint;
+    const allowance = level.setup?.launchLimit;
     const reloads = pattern ? `Start with Standard. Reloads repeat ${pattern.map(capitalize).join(' → ')}.` : '';
-    setup.textContent = [reloads, hint].filter(Boolean).join(' ');
+    setup.textContent = [allowance && `Up to ${allowance} launches.`, reloads, hint].filter(Boolean).join(' ');
     setup.hidden = !setup.textContent;
     document.querySelector('#briefing-record').textContent = record
       ? `Best score ${numbers.format(record.score)} · ${(record.ticks / ticksPerSecond).toFixed(2)} s fastest`

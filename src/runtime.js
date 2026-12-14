@@ -69,7 +69,7 @@ export function createRuntime({
   const aimSight = createAimSight(scene);
   const setup = level?.setup ?? {};
   const ammoPattern = setup.ammo ?? ['standard'];
-  const markers = setup.parking || setup.reindeer?.marked || setup.santa || setup.markedTrees
+  const markers = setup.parking || setup.reindeer?.marked || setup.santa || setup.markedTrees || level?.aimRoute
     ? createCampaignMarkers(scene, setup) : undefined;
   const markedToys = new Map();
   let objectives;
@@ -466,7 +466,6 @@ export function createRuntime({
     setScore(startingScore);
     setCheckpointScore(startingScore);
     loadNext('ready', saved?.loaded);
-    markers?.update(round, markedToys);
     if (attempt) publishAttempt(attempt.snapshot());
     lastSavedTick = round.tick;
     roundNeedsSaving = !saved;
@@ -483,6 +482,7 @@ export function createRuntime({
     aim.clear();
     if (attempt) launches += 1;
     const shot = round.launch(scaledVelocity, position, ammo === 'super', ammo === 'ice');
+    objectives?.trackLaunch(shot);
     projectile.position.copy(shot.body.position);
     projectile.userData.ammo = ammo;
     activeShots.set(shot, { model: projectile, age: 0 });
@@ -633,10 +633,9 @@ export function createRuntime({
 
       const giftBursts = round.drainGiftBursts();
       if (events) {
-        events.treeHit = treeImpact ? 1 : 0;
         events.startingBauble = startingBaubles;
-        events.startingGift = giftBursts.filter(({ impact }) => impact.targetIndex < presents.length).length;
-        if (events.startingGift && ((setup.santa === 'burst' && visit.visits === 0 && !visit.active) ||
+        const openedStartingGift = giftBursts.some(({ impact }) => impact.targetIndex < presents.length);
+        if (openedStartingGift && ((setup.santa === 'burst' && visit.visits === 0 && !visit.active) ||
             (setup.santaReturn && visit.visits === 1 && objectives.firstDeliveryOpened))) visit.start();
       } else visit.recordDisturbance(giftBursts);
       for (const burst of giftBursts) {
@@ -686,7 +685,6 @@ export function createRuntime({
       addAwards([{ ...frostyRescue, tick: round.tick }]);
     }
     if (attempt) {
-      markers?.update(round, markedToys);
       const totals = objectives?.sample(checkpointScore, { bellsSettled: setup.reindeer && crossing.bellsSettled, toyParked: round.toyParked });
       publishAttempt(attempt.advance(events, checkpointScore, totals, objectives?.failure));
     }
@@ -695,6 +693,8 @@ export function createRuntime({
 
   function publishAttempt(update) {
     if (!update) return;
+    objectives.syncAimRoute(update.goals);
+    markers?.update(round, markedToys, objectives.aimTarget);
     if (update.result) {
       aim.clear();
       aim.setReady(false);

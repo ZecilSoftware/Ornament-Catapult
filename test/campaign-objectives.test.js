@@ -104,3 +104,51 @@ test('Double Jingle rearms after a missed retriever and tracks only the new pair
   tracker.observe('bellExit', 3);
   assert.equal(sample(tracker).doubleBells, 2);
 });
+
+test('an earlier shot cannot steal credit after the opening goal or advance two targets', () => {
+  const level = campaignLevels[1];
+  const tracker = createCampaignObjectives(level);
+  const [lowerTier, rightGrove] = level.aimRoute;
+  const contact = (shot, target) => tracker.observe('aimContact', { ...target, shot });
+
+  tracker.syncAimRoute([{ count: 0, target: 4 }, { count: 0, target: 2 }]);
+  const early = {};
+  tracker.trackLaunch(early);
+  assert.equal(tracker.aimTarget, undefined);
+
+  tracker.syncAimRoute([{ count: 4, target: 4 }, { count: 0, target: 2 }]);
+  contact(early, lowerTier);
+  assert.equal(tracker.aimTarget, lowerTier);
+
+  const first = {};
+  tracker.trackLaunch(first);
+  contact(first, rightGrove);
+  assert.equal(tracker.aimTarget, lowerTier);
+  contact(first, lowerTier);
+  contact(first, rightGrove);
+  assert.equal(tracker.aimTarget, rightGrove);
+  assert.equal(sample(tracker).aimRoute, 1);
+
+  const second = {};
+  tracker.trackLaunch(second);
+  contact(second, rightGrove);
+  assert.equal(sample(tracker).aimRoute, 2);
+  assert.equal(tracker.aimTarget, undefined);
+});
+
+test('opening the second marked gift early ends the attempt and retry starts with the first gift', () => {
+  const level = campaignLevels[2];
+  const attempt = createCampaignObjectives(level);
+  const [first, second] = level.aimRoute;
+  attempt.syncAimRoute([{ count: 0, target: 2 }]);
+  const shot = {};
+  attempt.trackLaunch(shot);
+  attempt.observe('aimContact', { ...second, shot });
+  assert.match(attempt.failure, /in order/);
+
+  const retry = createCampaignObjectives(level);
+  retry.syncAimRoute([{ count: 0, target: 2 }]);
+  assert.equal(retry.failure, undefined);
+  assert.equal(retry.aimTarget, first);
+  assert.equal(sample(retry).aimRoute, undefined);
+});

@@ -26,6 +26,21 @@ export function createCampaignObjectives(level) {
   let parkingTicks = 0;
   let parkingReady = 0;
   let failure;
+  const aimRoute = level.aimRoute ?? [];
+  const eligibleShots = new WeakMap();
+  let aimStep = 0;
+  let aimRouteOpen = false;
+
+  function aimContact({ kind, index, shot }) {
+    const target = aimRoute[aimStep];
+    if (target?.kind === kind && target.index === index && shot && eligibleShots.get(shot) === aimStep) {
+      aimStep += 1;
+      counts.aimRoute = aimStep;
+    } else if (kind === 'gift' && aimRoute.slice(aimStep).some((remaining) =>
+      remaining.kind === kind && remaining.index === index)) {
+      failure = 'Open the marked gifts in order with separate direct shots.';
+    }
+  }
 
   function add(goal, id) {
     if (!distinct.has(goal)) distinct.set(goal, new Set());
@@ -43,6 +58,9 @@ export function createCampaignObjectives(level) {
 
   function observe(type, event) {
     switch (type) {
+      case 'aimContact':
+        aimContact(event);
+        break;
       case 'upperTierContact':
         if (level.setup?.forbidUpper) failure = 'The upper tier was hit.';
         break;
@@ -52,7 +70,10 @@ export function createCampaignObjectives(level) {
         }
         break;
       case 'detach': {
-        if (event.replaced && directAttachments.delete(event.replaced)) add('sideReplacement', event.replaced.impact.targetIndex);
+        if (event.replaced && directAttachments.delete(event.replaced)) {
+          const index = event.replaced.impact.targetIndex;
+          if (!level.setup?.markedTrees || level.setup.markedTrees.includes(index)) add('sideReplacement', index);
+        }
         if (!event.starting) {
           const visit = hung.get(event.body);
           const reaction = deliveryReactions.get(event.reactionId);
@@ -82,10 +103,16 @@ export function createCampaignObjectives(level) {
         break;
       }
       case 'sideAttach':
-        if (event.impact.ricochet) add('bank', event.impact.targetIndex);
-        else if (!event.grounded) {
+        if (event.impact.ricochet) {
+          const index = event.impact.targetIndex;
+          if (!level.setup?.bankTrees || level.setup.bankTrees.includes(index)) add('bank', index);
+        } else if (!event.grounded) {
+          const index = event.impact.targetIndex;
           directAttachments.add(event);
-          if (gallopDropped) add('groveAfterGallop', event.impact.targetIndex);
+          aimContact({ kind: 'grove', index, shot: event });
+          if (gallopDropped && (!level.setup?.markedTrees || level.setup.markedTrees.includes(index))) {
+            add('groveAfterGallop', index);
+          }
         }
         break;
       case 'delivery':
@@ -194,6 +221,8 @@ export function createCampaignObjectives(level) {
 
   function status() {
     const details = [];
+    const target = aimRouteOpen && aimRoute[aimStep];
+    if (target) details.push(`Next target · ${target.label}`);
     if (level.setup?.parking) {
       if (parkingTicks > 0 && parkingTicks < 30) details.push('Hold the toys in the patch');
       else if (parkedToys.size < level.setup.parking.gifts.length) details.push('Open the marked gifts and wait for their toys');
@@ -208,6 +237,14 @@ export function createCampaignObjectives(level) {
 
   return {
     observe, sample, status,
+    syncAimRoute(goals) {
+      aimRouteOpen = level.objectives.every(({ event }, index) =>
+        event === 'aimRoute' || goals[index].count === goals[index].target);
+    },
+    trackLaunch(shot) {
+      if (aimRouteOpen && aimStep < aimRoute.length) eligibleShots.set(shot, aimStep);
+    },
+    get aimTarget() { return aimRouteOpen ? aimRoute[aimStep] : undefined; },
     get firstDeliveryOpened() { return counts.santaGift > 0; },
     get failure() { return failure; },
   };

@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+import { campaignLevels } from '../src/campaign-levels.js';
+import { launchForward as forward, launchOrigin as origin, maxPull, launchSpeed } from '../src/layout.js';
+
+const probe = {
+  name: 'campaign-route-probe',
+  transform(source, id) {
+    if (id.endsWith('/src/frosty-crossing.js')) return source.replace('    clear, resize, hit, update,',
+      '    clear, resize, hit, update,\n    get routeActors() { return actors.map(({ phase, model }) => ({ phase, point: model.root.position.toArray() })); },');
+    if (id.endsWith('/src/reindeer-crossing.js')) return source.replace('    get bellsSettled()', '    get routePhase() { return phase; },\n    get bellsSettled()');
+    if (!id.endsWith('/src/runtime.js')) return;
+    return ("import { launchForward, launchSpeed, maxPull } from './layout.js';\n" + source).replace('  const playfield = createScene();', '  renderer.render = () => {};\n  const playfield = createScene();')
+      .replace('  function resetRound(startingScore, saved)', `
+        window.routeProbe = {
+          fire(draw, yawDegrees, pitchDegrees) {
+            const yaw = yawDegrees * Math.PI / 180;
+            const pitch = pitchDegrees * Math.PI / 180;
+            const { x: forwardX, z: forwardZ } = launchForward;
+            const speed = launchSpeed * 1.25 * draw;
+            return launch({
+              velocity: {
+                x: (forwardX * Math.cos(yaw) - forwardZ * Math.sin(yaw)) * Math.cos(pitch) * speed,
+                y: Math.sin(pitch) * speed,
+                z: (forwardZ * Math.cos(yaw) + forwardX * Math.sin(yaw)) * Math.cos(pitch) * speed,
+              },
+              position: { x: launchOrigin.x - forwardX * maxPull * draw, y: launchOrigin.y, z: launchOrigin.z - forwardZ * maxPull * draw },
+            });
+          },
+          read() {
+            return { ...attempt.snapshot(), state, launches,
+              aimTarget: objectives.aimTarget, frosty: frostyCrossing.routeActors,
+              reindeer: { phase: crossing.routePhase, point: reindeer.root.position.toArray() },
+              toys: [...landedToys].map(([body, model]) => ({ slot: model.userData.slot, point: body.position.toArray() })),
+            };
+          },
+        };
+        function resetRound(startingScore, saved)`);
+  },
+};
+// The probe uses normal launch admission and trajectory math. It reads actor positions
+// for deterministic lead and suppresses drawing while fixed simulation ticks run.
+test('all 30 campaign levels reject blind shots and have an aimed medal route', async (t) => {
+  const server = await createServer({ plugins: [probe], server: { host: '127.0.0.1', port: 0 } });
+  await server.listen();
+  let browser;
+  try {
+    browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
+    const url = server.resolvedUrls.local[0];
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      let frame;
+      let now = 0;
+      window.requestAnimationFrame = (callback) => { frame = callback; };
+      window.advance = (ticks) => {
+        for (let step = 0; step < ticks; step += 5) frame(now += Math.min(5, ticks - step) * 1000 / 60 + 1e-10);
+      };
+    });
+    const campaign = Object.fromEntries(campaignLevels.slice(0, 29).map(({ id }) => [id, { medal: 'bronze', ticks: 600, score: 0 }]));
+    await page.context().addCookies([{ url, name: 'ornament_save_v2_%2F_1',
+      value: encodeURIComponent(JSON.stringify({ id: 'difficulty', name: 'Route Tester', score: 0, best: 0, campaign })),
+    }]);
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Slot 1, Route Tester', exact: true }).click();
+    const click = (selector) => page.locator(selector).evaluate((element) => element.click());
+    const advance = (seconds) => page.evaluate((elapsed) => window.advance(Math.round(elapsed * 60)), seconds);
+    const read = () => page.evaluate(() => window.routeProbe.read());
+    async function start(id) {
+      await click(`.atlas-pin[data-level="${id}"]`);
+      await click('#play-level');
+      if (await page.locator('#effects').getAttribute('aria-pressed') === 'true') await click('#effects');
+      await advance(1 / 60);
+    }
+    async function leave() {
+      if (!(await read()).result) {
+        await click('#game-menu-toggle');
+        await click('#exit-to-main-menu');
+      }
+      await click('#attempt-map');
+    }
+    async function shoot(draw, yaw, pitch, wait = 0.65) {
+      const ready = await read();
+      if (ready.state === 'in-flight') await advance(1.2);
+      const accepted = await page.evaluate((args) => window.routeProbe.fire(...args), [draw / 100, yaw, pitch]);
+      if (!accepted) throw new Error('Launcher unavailable');
+      await advance(wait);
+    }
+    const left = [100, -15, -2];
+    const right = [100, 11, -2];
+    const middle = [100, 0, 0];
+    const gift11 = [30, -8, -3, 2.5];
+    const gift12 = [30, 8, -3, 2];
+    const gift14 = [30, 0, -5, 4];
+    const gift15 = [30, -4, -5, 4];
+    const deliveryLeft = [30, -1, -6, 2];
+    const deliveryRight = [30, 12, -5, 2];
+    const bankNear = [45, -7, -2, 3.5];
+    const bankFar = [60, -6, 1, 1];
+    async function until(predicate, seconds) {
+      for (let time = 0; time <= seconds; time += 1 / 12) {
+        const snapshot = await read();
+        const found = predicate(snapshot);
+        if (found) return found;
+        if (snapshot.result) throw new Error(`Attempt ended early: ${JSON.stringify(snapshot.result)}`);
+        await advance(1 / 12);
+      }
+      throw new Error('Target window expired');
+    }
+    function angles(x, y, z, draw = 100) {
+      const dx = x - origin.x + forward.x * maxPull * draw / 100;
+      const dz = z - origin.z + forward.z * maxPull * draw / 100;
+      const distance = Math.hypot(dx, dz);
+      const speed = launchSpeed * 1.25 * 4.5 * draw / 100;
+      const yaw = Math.atan2(dx, -dz) - Math.atan2(forward.x, -forward.z);
+      const pitch = Math.atan2(y - origin.y + 4.91 * (distance / speed) ** 2, distance);
+      return [draw, yaw * 180 / Math.PI, pitch * 180 / Math.PI];
+    }
+    async function deer(phase = 'crossing', min = -3.1) {
+      const { point: [x, , z] } = await until(({ reindeer }) =>
+        reindeer.phase === phase && reindeer.point[0] > min && reindeer.point[0] < 4 && reindeer, 25);
+      await shoot(...angles(x + (phase === 'fetching' ? 0.35 : 0.60), 1.27, z));
+    }
+    async function frost(phase = 'walking', min = -4.7, head = true) {
+      const { point: [x, , z] } = await until(({ frosty }) => frosty.find((actor) =>
+        actor.phase === phase && actor.point[0] > min), 28);
+      await shoot(...angles(x + 0.35, head ? 1.92 : 1.16, z), 0.45);
+    }
+    async function runShots(...routes) {
+      for (const route of routes) await shoot(...route);
+    }
+    const openingRoutes = {
+      2: async () => runShots(middle),
+      4: async () => {
+        await shoot(30, -8, -5, 2.5);
+        await advance(4.5);
+        await runShots(deliveryLeft, deliveryRight);
+      },
+      5: async () => runShots(middle, [100, 0, 12]),
+      6: async () => {
+        await deer();
+        await advance(4);
+      },
+      7: async () => {
+        await frost();
+        await advance(15);
+      },
+      8: async () => runShots(left, left, right, right),
+      9: async () => runShots(left, middle),
+      10: async () => {
+        await shoot(...middle);
+        await advance(2);
+      },
+      11: async () => {
+        await shoot(...left);
+        await frost('walking', -4.7, false);
+        await advance(15);
+      },
+      12: async () => runShots(left, [100, 20 / 13, 20 / 13, 3.5]),
+      13: async () => runShots([30, -8, -5, 4], [20, -5, -4, 4]),
+      14: async () => {
+        await advance(7.4);
+        await runShots(deliveryLeft, deliveryRight);
+        const { point: [x, y, z] } = await until(({ toys }) => toys.find(({ slot }) => slot === 18 || slot === 20), 3);
+        await shoot(...angles(x, y, z, 30), 1.5);
+      },
+      15: async () => {
+        await deer();
+        await advance(20);
+      },
+      16: async () => {
+        await frost();
+        await frost('helping', -6.5);
+        await advance(18);
+      },
+      17: async () => {
+        await shoot(...left);
+        await frost('walking', -4.7, false);
+        await frost('helping', -6.5, false);
+        await advance(18);
+      },
+      18: async () => {
+        await deer();
+        await runShots(left, right);
+      },
+      19: async () => {
+        await deer();
+        await runShots(deliveryLeft, deliveryRight);
+      },
+      20: async () => {
+        await advance(7.4);
+        await shoot(...deliveryRight);
+        await advance(15);
+        await shoot(30, -8, -5, 2.5);
+        await advance(4.5);
+        await shoot(...deliveryRight);
+      },
+      21: async () => runShots(bankNear),
+      22: async () => {
+        await shoot(...left);
+        await frost('walking', -4.7, false);
+        await shoot(...middle);
+        await advance(16);
+      },
+      23: async () => {
+        await advance(7.4);
+        await shoot(...deliveryRight);
+        await shoot(...middle);
+        await advance(3);
+      },
+      24: async () => {
+        await shoot(...left);
+        await frost('walking', -4.7, false);
+        await shoot(...middle);
+        await advance(16);
+      },
+      25: async () => runShots(left, middle),
+      26: async () => runShots(gift15, [20, -4, -3, 4], gift14, [20, 1, -4, 4]),
+      27: async () => {
+        await deer();
+        await deer('fetching', -10);
+        await advance(33);
+      },
+      28: async () => {
+        await frost();
+        const { point: previous } = await until(({ frosty }) => frosty[0].phase === 'escaping' && frosty[0], 24);
+        await advance(5 / 60);
+        const { frosty: [{ point: current }] } = await read();
+        const [x, , z] = current.map((value, index) => value + (value - previous[index]) * 1.6);
+        await shoot(...angles(x, 1.16, z), 0.5);
+        await advance(18);
+      },
+      29: async () => runShots(bankNear, bankFar),
+      30: async () => {
+        await shoot(30, -8, -5, 2.5);
+        await frost('walking', -4.7, false);
+        await shoot(...middle);
+        await frost('helping', -6.5, false);
+        await runShots(deliveryLeft, deliveryRight);
+        await deer();
+        await advance(25);
+      },
+    };
+
+    const aimedShots = {
+      fir: [[100, 0, -3], middle, [100, 0, 11]],
+      gift: { 11: gift11, 12: gift12 },
+      grove: [left, right],
+    };
+
+    for (const level of campaignLevels) {
+      const { id, limits, name } = level;
+      await t.test(`${id} ${name}`, async (caseTest) => {
+        await start(id);
+        try {
+          // Seed each level independently so changes elsewhere cannot alter its sample.
+          let seed = id;
+          const random = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+          };
+          await advance(5 + random() * 3);
+          await shoot(25 + random() * 75, -22 + random() * 44, -12 + random() * 25);
+          await advance(limits.bronze + 1);
+          const single = await read();
+          assert.equal(single.launches, 1);
+          assert.ok(!single.result || single.result.failure, 'One random shot cannot clear the attempt');
+        } finally {
+          await leave();
+        }
+
+        await start(id);
+        try {
+          for (let shot = 0; shot < 3 && !(await read()).result; shot++) {
+            await shoot(...middle, 2.5);
+          }
+          await advance(limits.bronze + 1);
+          const unaimed = await read();
+          assert.ok(!unaimed.result || unaimed.result.failure, 'Repeated center shots cannot clear the attempt');
+        } finally {
+          await leave();
+        }
+
+        await start(id);
+        try {
+          await openingRoutes[id]?.();
+          const { goals, aimTarget } = await read();
+          assert.ok(aimTarget, `Core goals incomplete: ${JSON.stringify(goals)}`);
+          for (const target of level.aimRoute) {
+            assert.deepEqual((await read()).aimTarget, target);
+            const route = aimedShots[target.kind][target.index];
+            assert.ok(route, `Missing replay aim for ${target.label}`);
+            await shoot(...route);
+          }
+          const finish = await read();
+          assert.ok(finish.result?.medal, JSON.stringify(finish));
+          assert.ok(finish.launches >= 2, 'The clear uses multiple launches');
+          if (level.setup?.launchLimit) assert.ok(finish.launches <= level.setup.launchLimit);
+          caseTest.diagnostic(`${name} · ${finish.result.medal} · ${(finish.result.ticks / 60).toFixed(2)} s · ${finish.launches} launches`);
+        } finally {
+          await leave();
+        }
+      });
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});

@@ -3988,6 +3988,19 @@ async function assertResultActionsAtEdges(page) {
   assert.ok(gap >= 8 && Math.abs(rowOffset) < 1, 'The buttons share one row with a gap');
 }
 
+async function aimCampaignShot(field, draw, yaw, pitch) {
+  await field.focus();
+  // Batch the steering keys so only the test's fixed ticks determine the medal.
+  await field.evaluate((element, keys) => {
+    for (const key of keys) element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  }, [
+    ...Array((100 - draw) / 5).fill('-'),
+    ...Array(Math.abs(yaw)).fill(yaw < 0 ? 'ArrowLeft' : 'ArrowRight'),
+    ...Array(Math.abs(pitch)).fill(pitch < 0 ? 'ArrowDown' : 'ArrowUp'),
+  ]);
+  await field.press('Enter');
+}
+
 test('the atlas uncovers locations, saves campaign clears by slot, and retains Free Play', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -4037,7 +4050,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await pins.count(), 1);
     assert.equal(await page.locator('canvas').count(), 0);
     assert.equal(await page.locator('#briefing-title').textContent(), 'First Flurry');
-    assert.match(await page.locator('#briefing-medals').textContent(), /Bronze ≤ 20 s.*Silver ≤ 10 s.*Gold ≤ 5 s/);
+    assert.match(await page.locator('#briefing-medals').textContent(), /Bronze ≤ 30 s.*Silver ≤ 16 s.*Gold ≤ 8 s/);
     await assertBriefingMedals(0);
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
 
@@ -4046,7 +4059,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await button('Exit to main menu').count(), 0);
     await button('Abandon Level').tap();
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Level abandoned');
-    assert.equal(await result.locator('#result-goals li').textContent(), 'Hit the main fir once, anywhere. · Incomplete');
+    assert.match(await result.locator('#result-goals li').textContent(), /middle tier.*left grove fir.*0\/2.*Incomplete/);
     assert.equal(await button('Continue').count(), 0);
     await button('Back to Map').tap();
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
@@ -4055,10 +4068,13 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await disableFX();
     await field.press('Enter');
     await page.evaluate(() => window.advanceFrames(15));
+    assert.equal(await result.isVisible(), false, 'A single center shot cannot clear First Flurry');
+    await aimCampaignShot(field, 100, -15, -2);
+    await page.evaluate(() => window.advanceFrames(15));
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
     assert.match(await result.locator('#result-score').textContent(), /Main fir hit.*Total score/);
     assert.match(await result.locator('#result-records').textContent(), /First medal.*Fastest clear.*High score/);
-    assert.match(await result.locator('#result-medals li').first().textContent(), /Gold ≤ 5 s.*under.*Earned/);
+    assert.match(await result.locator('#result-medals li').first().textContent(), /Gold ≤ 8 s.*under.*Earned/);
     await assertResultActionsAtEdges(page);
     await page.keyboard.press('Tab');
     assert.equal(await button('Retry Level').evaluate((retry) => retry === document.activeElement), true);
@@ -4073,10 +4089,14 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     await assertBriefingMedals(0);
 
     await playLevel.tap();
-    // Advance eight simulated seconds so Tinsel Drop can still earn Silver.
-    await page.evaluate(() => window.advanceFrames(96, 100));
-    await field.press('Enter');
+    // Begin after the Gold cutoff, with time for the two directed follow-up shots.
+    await page.evaluate(() => window.advanceFrames(156, 100));
+    await aimCampaignShot(field, 100, 0, 0);
     await page.evaluate(() => window.advanceFrames(25));
+    await aimCampaignShot(field, 100, 0, -3);
+    await page.evaluate(() => window.advanceFrames(15));
+    await aimCampaignShot(field, 100, 11, -2);
+    await page.evaluate(() => window.advanceFrames(15));
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Silver medal');
     await button('Continue').tap();
     assert.equal(await pins.count(), 3);
@@ -4086,7 +4106,20 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
 
     await page.setViewportSize({ width: 1000, height: 800 });
     await playLevel.click();
+    const waitForReload = async () => {
+      await page.evaluate(() => {
+        const grab = document.querySelector('.ornament-grab-target');
+        const results = document.querySelector('#attempt-result');
+        for (let frame = 0; frame < 54 && grab.hidden && !results.open; frame++) {
+          window.advanceFrames(1, 1000 / 12);
+        }
+      });
+      const status = await page.locator('#round-status').textContent();
+      const outcome = await page.locator('#attempt-summary').textContent();
+      assert.equal(await page.locator('.ornament-grab-target').isVisible(), true, `${status} · ${outcome}`);
+    };
     const fireAtGift = async (dx, dy) => {
+      await waitForReload();
       const grab = await page.locator('.ornament-grab-target').boundingBox();
       const x = Math.round(grab.x + grab.width / 2);
       const y = Math.round(grab.y + grab.height / 2);
@@ -4095,12 +4128,11 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
       await page.mouse.move(x + dx, y + dy);
       await page.evaluate(() => window.advanceFrames(18, 1000 / 60));
       await page.mouse.up();
-      await page.evaluate(() => window.advanceFrames(20));
+      await page.evaluate(() => window.advanceFrames(30, 75));
     };
-    await fireAtGift(-35, 17);
-    const giftProgress = await page.locator('#attempt-goals li').textContent();
-    assert.match(giftProgress, /[12]\/2/);
-    if (giftProgress.endsWith('1/2')) await fireAtGift(55, 8);
+    await fireAtGift(-52, 19);
+    assert.match(await page.locator('#attempt-goals li').textContent(), /1\/2/);
+    await fireAtGift(52, 19);
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
     await button('Continue').tap();
     await pins.last().tap();
@@ -4110,16 +4142,16 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
 
     await playLevel.click();
     await disableFX();
-    const keyboardShot = async (yaw, pitch) => {
-      for (let key = 0; key < 14; key++) await field.press('-');
-      for (let key = 0; key < Math.abs(yaw); key++) await field.press(yaw < 0 ? 'ArrowLeft' : 'ArrowRight');
-      for (let key = 0; key < Math.abs(pitch); key++) await field.press(pitch < 0 ? 'ArrowDown' : 'ArrowUp');
-      await field.press('Enter');
-    };
-    await keyboardShot(-8, -5);
+    await aimCampaignShot(field, 30, -8, -5);
     await page.evaluate(() => window.advanceFrames(92, 83));
     assert.equal(await result.isVisible(), false, 'opening a starting gift must only call Santa');
-    await keyboardShot(12, -5);
+    await aimCampaignShot(field, 30, -1, -6);
+    await page.evaluate(() => window.advanceFrames(26, 83));
+    await waitForReload();
+    await aimCampaignShot(field, 30, 12, -5);
+    await page.evaluate(() => window.advanceFrames(26, 83));
+    await waitForReload();
+    await aimCampaignShot(field, 100, 11, -2);
     await page.evaluate(() => window.advanceFrames(18, 83));
     assert.equal(await result.isVisible(), true, await page.locator('#round-status').textContent());
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
@@ -4184,8 +4216,11 @@ test('campaign pointer replay matches across single ticks, five-tick batches, an
       assert.equal(await page.evaluate(() => window.ornamentShots.length), 0, 'Release queues a shot until the next tick');
 
       await advance(90 / ticksPerFrame, frameMs);
+      assert.equal(await page.evaluate(() => window.ornamentShots.length), 1);
+      await aimCampaignShot(page.getByRole('region', { name: 'Playfield' }), 100, -15, -2);
+      await advance(90 / ticksPerFrame, frameMs);
       const shots = await page.evaluate(() => window.ornamentShots.map(({ velocity, position }) => ({ velocity, position })));
-      assert.equal(shots.length, 1);
+      assert.equal(shots.length, 2);
       assert.equal(await page.locator('#attempt-heading').textContent(), 'Gold medal');
       assert.equal(await page.locator('#result-records').isVisible(), ticksPerFrame === 1);
       replays.push({
@@ -4226,8 +4261,8 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     const fieldBounds = await field.boundingBox();
     assert.ok(fieldBounds.y + fieldBounds.height - (timerBounds.y + timerBounds.height) < 15);
     assert.ok(fieldBounds.x + fieldBounds.width - (timerBounds.x + timerBounds.width) < 15);
-    assert.equal(await page.locator('#attempt-clock').textContent(), '0:20');
-    assert.equal(await page.locator('#attempt-goals li').textContent(), 'Hit the main fir once, anywhere.');
+    assert.equal(await page.locator('#attempt-clock').textContent(), '0:30');
+    assert.equal(await page.locator('#attempt-goals li').textContent(), 'Hit the middle tier, then hit the left grove fir. Use a fresh shot for each target. · 0/2');
 
     const goals = page.locator('.attempt-goals');
     const assertMenuClearsGoals = async (size) => {
@@ -4259,7 +4294,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     await page.locator('#effects').evaluate((button) => {
       if (button.getAttribute('aria-pressed') === 'true') button.click();
     });
-    await page.evaluate(() => window.advanceFrames(250));
+    await page.evaluate(() => window.advanceFrames(370));
     assert.equal(await page.locator('#attempt-clock').textContent(), '0:00');
     assert.equal(await page.locator('#attempt-overtime').textContent(), 'Medal window closed');
     assert.equal(await page.getByRole('dialog').count(), 0);
@@ -4267,20 +4302,22 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     const finishLate = async () => {
       await field.press('Enter');
       await page.evaluate(() => window.advanceFrames(18));
+      await aimCampaignShot(field, 100, -15, -2);
+      await page.evaluate(() => window.advanceFrames(18));
       assert.equal(await attempt.isVisible(), true);
       assert.match(await attempt.locator('#result-goals li').textContent(), /Complete$/);
-      assert.match(await attempt.locator('#result-medals li').last().textContent(), /Bronze ≤ 20 s.*over/);
+      assert.match(await attempt.locator('#result-medals li').last().textContent(), /Bronze ≤ 30 s.*over/);
       assert.equal(await attempt.locator('#result-records').isVisible(), false);
       assert.equal(await button('Continue').count(), 0);
     };
     await finishLate();
     await button('Retry Level').tap();
     assert.equal(await page.getByRole('dialog').count(), 0);
-    assert.equal(await page.locator('#attempt-clock').textContent(), '0:20');
+    assert.equal(await page.locator('#attempt-clock').textContent(), '0:30');
     assert.equal(await page.locator('#attempt-goals li').getAttribute('data-complete'), 'false');
     assert.equal(await page.locator('#chaos-score-value').textContent(), '000000');
 
-    await page.evaluate(() => window.advanceFrames(250));
+    await page.evaluate(() => window.advanceFrames(370));
     await page.setViewportSize({ width: 280, height: 200 });
     await finishLate();
     await assertResultActionsAtEdges(page);

@@ -6,16 +6,19 @@ import { createAttempt, discoveredLevels, medalFor, recordResult, ticksPerSecond
 test('campaign data has 30 distinct locations and strictly increasing medal limits', () => {
   assert.deepEqual(campaignLevels.map(({ id }) => id), Array.from({ length: 30 }, (_, index) => index + 1));
   assert.equal(new Set(campaignLevels.map(({ goals }) => goals.join(' '))).size, 30);
-  for (const { x, y, goals, limits, objectives } of campaignLevels) {
+  for (const { x, y, goals, limits, objectives, aimRoute } of campaignLevels) {
     assert.ok(x > 0 && x < 100 && y > 0 && y < 100);
     assert.ok(goals.every(Boolean));
     assert.equal(objectives.length, goals.length);
+    assert.equal(objectives.at(-1).event, 'aimRoute');
+    assert.equal(objectives.at(-1).target, aimRoute.length);
+    assert.ok(aimRoute.length >= 2 || objectives.length >= 2);
     assert.ok(0 < limits.gold && limits.gold < limits.silver && limits.silver < limits.bronze);
   }
 });
 
 test('a clear on the Bronze tick earns a medal and later completions still finish', () => {
-  const [level] = campaignLevels;
+  const level = { ...campaignLevels[0], objectives: [{ event: 'treeHit', target: 1 }] };
   for (const [medal, time] of Object.entries(level.limits)) {
     assert.equal(medalFor(level, time * ticksPerSecond), medal);
   }
@@ -64,11 +67,11 @@ test('each goal tracks its own progress, and abandoning keeps a snapshot without
 test('a successful replay merges independent records and reveals one new location', () => {
   assert.deepEqual(discoveredLevels().map(({ id }) => id), [1]);
   assert.equal(recordResult(undefined, 2, { ticks: 1, score: 10_000 }), undefined);
-  const first = recordResult(undefined, 1, { ticks: 600, score: 21_000 });
+  const first = recordResult(undefined, 1, { ticks: 480, score: 21_000 });
   const replay = recordResult(first, 1, { ticks: 200, score: 10_000 });
   assert.deepEqual(replay[1], { medal: 'gold', ticks: 200, score: 21_000 });
   assert.deepEqual(discoveredLevels(replay).map(({ id }) => id), [1, 2]);
-  assert.equal(recordResult(replay, 1, { ticks: 601, score: 20_000 }), replay);
+  assert.equal(recordResult(replay, 1, { ticks: 481, score: 20_000 }), replay);
 });
 
 test('each medalled clear unlocks its successor, and the finale records campaign completion', () => {
