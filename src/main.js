@@ -172,11 +172,13 @@ function bindGameControls() {
   }, options);
   exitButton.addEventListener('click', () => activeLevel ? runtime?.abandonAttempt() : showFiles(), options);
   document.querySelector('#attempt-map').addEventListener('click', returnToMap, options);
-  document.querySelector('#attempt-retry').addEventListener('click', () => {
-    resultDialog.close();
+  function retryLevel() {
+    if (resultDialog.open) resultDialog.close();
     runtime?.reset();
     viewport.focus();
-  }, options);
+  }
+  document.querySelector('#attempt-retry').addEventListener('click', retryLevel, options);
+  document.querySelector('#attempt-retry-empty').addEventListener('click', retryLevel, options);
   resultDialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     returnToMap();
@@ -277,7 +279,8 @@ function startGame(index, file, event, level) {
     onRoundState(state, loadedAmmo) {
       const callout = ammoCallouts[loadedAmmo];
       ammoNotice.hidden = !callout;
-      ammoNotice.dataset.ammo = loadedAmmo;
+      if (loadedAmmo) ammoNotice.dataset.ammo = loadedAmmo;
+      else delete ammoNotice.dataset.ammo;
       if (callout) {
         ammoTitle.textContent = `${callout.name}!`;
         ammoDetail.textContent = callout.detail;
