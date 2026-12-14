@@ -323,15 +323,15 @@
   .result-actions button { padding-inline: 0.45rem; font-size: 0.9rem; }
 }
 
-@media (width < 48rem), (height < 23rem), (aspect-ratio < 3/2) and (max-width: 56rem), (aspect-ratio < 3/2) and (max-height: 44rem) {
+@media (width < 50rem), (height < 23rem), (aspect-ratio < 3/2) and (max-width: 56rem), (max-height: 46rem) and (width > 56rem) {
   /* Keep camera framing steady as progress and status text wrap. */
   #playfield-layout:has(#campaign-hud:not([hidden])) {
-    --goals-space: 7rem;
-    grid-template-rows: max(12rem, calc(100dvh - 1.5rem - var(--goals-space))) auto;
+    --goals-space: 9rem;
+    grid-template-rows: max(var(--minimum-playfield-height, 12rem), calc(100dvh - 1.5rem - var(--goals-space))) auto;
     align-content: start;
   }
 
-  #playfield-layout:has(#campaign-hud:not([hidden])):has(#attempt-goals li:nth-child(5)) { --goals-space: 10rem; }
+  #playfield-layout:has(#campaign-hud:not([hidden])):has(#attempt-goals li:nth-child(5)) { --goals-space: 12rem; }
   #playfield-layout:has(#campaign-hud:not([hidden])):has(#attempt-goals li:nth-child(8)) { --goals-space: 15rem; }
 
   #campaign-hud:not([hidden]) {
@@ -364,7 +364,7 @@
   #campaign-hud .goal-checklist li { margin-bottom: 0; }
 }
 
-@media (width >= 48rem) and (aspect-ratio >= 3/2) and (23rem <= height <= 44rem) {
+@media (50rem <= width <= 56rem) and (aspect-ratio >= 3/2) and (23rem <= height <= 46rem) {
   .attempt-goals {
     width: min(59%, 34rem);
     padding: 0.45rem 0.65rem;
@@ -387,6 +387,37 @@
   .attempt-goals {
     font-size: 0.75rem;
     line-height: 1.15;
+  }
+}
+
+@media (32rem < width < 50rem) and (max-height: 25rem) and (orientation: landscape) {
+  #playfield-layout:has(#campaign-hud:not([hidden])) {
+    --minimum-playfield-height: 11rem;
+  }
+
+  .attempt-goals:has(li:nth-child(8)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 0.65rem;
+    padding-block: 0.35rem;
+  }
+
+  #campaign-hud .goal-checklist:has(li:nth-child(8)) {
+    display: block;
+    grid-column: 1 / -1;
+    column-count: 3;
+    column-gap: 0.6rem;
+  }
+
+  #campaign-hud .goal-checklist:has(li:nth-child(8)) li {
+    margin-bottom: 0.2rem;
+  }
+
+  .attempt-goals:has(li:nth-child(8)) #attempt-details {
+    grid-area: 1 / 2;
+    margin: 0;
+    text-align: end;
   }
 }
 

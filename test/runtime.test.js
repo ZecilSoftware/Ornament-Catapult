@@ -4625,14 +4625,15 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
       await button('Play level').click();
       const rowCount = campaignChecklist(level).length;
       assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), rowCount);
-      const sizes = [[320, 200], [390, 844], [844, 390], [1000, 800]];
+      const sizes = [
+        [320, 200], [390, 844], [667, 375], [768, 480], [844, 390], [1000, 800], [1280, 720],
+      ];
       if ([1, 8, 30].includes(level.id)) sizes.push([280, 200], [768, 600], [800, 500], [320, 640]);
 
       for (const [width, height] of sizes) {
         const label = `${width} × ${height}, level ${level.id}`;
         await page.setViewportSize({ width, height });
-        await menu.click();
-        const geometry = await page.evaluate(() => {
+        const readGeometry = () => page.evaluate(() => {
           const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
           const contains = (outer, inner) => inner.width > 0 && inner.height > 0 &&
             inner.left >= outer.left && inner.right <= outer.right &&
@@ -4642,7 +4643,9 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
           const panel = goals.getBoundingClientRect();
           const grab = rect('.ornament-grab-target');
           const timer = rect('.attempt-timer');
-          const menu = rect('#game-menu-panel');
+          const menuPanel = document.querySelector('#game-menu-panel');
+          const controls = [grab, timer];
+          if (!menuPanel.hidden) controls.push(menuPanel.getBoundingClientRect());
           const layout = rect('#playfield-layout');
           const field = rect('#viewport');
           const rows = [...goals.querySelectorAll('h2, li, #attempt-details:not(:empty)')];
@@ -4651,16 +4654,18 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
             panelScrolls: goals.scrollHeight > goals.clientHeight || goals.scrollWidth > goals.clientWidth,
             windowFits: layout.left >= 0 && layout.right <= innerWidth &&
               (innerHeight <= 200 || layout.bottom <= innerHeight), // The shortest windows allow page scroll.
-            controlsClear: ![grab, timer, menu].some((box) => overlaps(panel, box)) &&
-              [grab, timer, menu].every((box) => contains(field, box)),
+            controlsClear: controls.every((box) => !overlaps(panel, box) && contains(field, box)),
             grabbable: document.elementFromPoint(grab.x + grab.width / 2, grab.y + grab.height / 2)
               ?.matches('.ornament-grab-target'),
           };
         });
-        assert.deepEqual(geometry, {
+        const expected = {
           panelFits: true, panelScrolls: false, windowFits: true, controlsClear: true, grabbable: true,
-        }, label);
+        };
         await menu.click();
+        assert.deepEqual(await readGeometry(), expected, `${label}, menu open`);
+        await menu.click();
+        assert.deepEqual(await readGeometry(), expected, `${label}, menu closed`);
       }
 
       if (level.id === 30) {
