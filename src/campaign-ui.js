@@ -81,6 +81,8 @@ export function createCampaignUI() {
   const goalsList = document.querySelector('#attempt-goals');
   const goalsScroll = document.querySelector('#attempt-goals-scroll');
   const clock = document.querySelector('#attempt-clock');
+  const clockLabel = document.querySelector('#attempt-clock-label');
+  const readyHint = document.querySelector('#attempt-ready');
   const details = document.querySelector('#attempt-details');
   const overtime = document.querySelector('#attempt-overtime');
   const dialog = document.querySelector('#attempt-result');
@@ -95,7 +97,11 @@ export function createCampaignUI() {
       if (visible) goalsList.replaceChildren();
     },
     update(level, attempt) {
-      const { ticks, result, status: attemptStatus = '' } = attempt;
+      const { ticks, started, result, status: attemptStatus = '' } = attempt;
+      const ready = !started && !result;
+      const label = ready ? 'Ready' : 'Medal time left';
+      if (clockLabel.textContent !== label) clockLabel.textContent = label;
+      readyHint.hidden = !ready;
       const remaining = Math.max(0, Math.ceil(level.limits.bronze - ticks / ticksPerSecond));
       const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
       if (clock.textContent !== time) clock.textContent = time;
@@ -103,7 +109,7 @@ export function createCampaignUI() {
       if (overtime.textContent !== status) overtime.textContent = status;
       if (details.textContent !== attemptStatus) details.textContent = attemptStatus;
       updateGoals(goalsList, level, attempt);
-      if (ticks === 0) goalsScroll.scrollTop = 0;
+      if (attempt.fresh) goalsScroll.scrollTop = 0;
     },
     showResult(level, attempt, saved, sessionOnly) {
       const { ticks, result } = attempt;

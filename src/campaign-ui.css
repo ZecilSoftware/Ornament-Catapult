@@ -343,8 +343,10 @@
 
 @media (max-width: 22rem) and (max-height: 25rem) {
   .attempt-timer {
-    min-width: 4.6rem;
-    max-width: 5.25rem;
+    box-sizing: border-box;
+    width: 5.25rem;
+    min-width: 0;
+    padding-inline: 0.25rem;
     font-size: 0.66rem;
   }
 

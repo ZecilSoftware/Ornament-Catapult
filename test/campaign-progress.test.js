@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { campaignLevels } from '../src/campaign-levels.js';
+import { campaignChecklist } from '../src/campaign-checklist.js';
 import { createAttempt, discoveredLevels, medalFor, recordResult, ticksPerSecond } from '../src/campaign-progress.js';
 
 test('campaign data has 30 distinct locations and strictly increasing medal limits', () => {
@@ -9,12 +10,37 @@ test('campaign data has 30 distinct locations and strictly increasing medal limi
   for (const { x, y, goals, limits, objectives, aimRoute } of campaignLevels) {
     assert.ok(x > 0 && x < 100 && y > 0 && y < 100);
     assert.ok(goals.every(Boolean));
-    assert.equal(objectives.length, goals.length);
+    assert.ok(goals.length >= objectives.length);
     assert.equal(objectives.at(-1).event, 'aimRoute');
     assert.equal(objectives.at(-1).target, aimRoute.length);
     assert.ok(aimRoute.length >= 2 || objectives.length >= 2);
     assert.ok(0 < limits.gold && limits.gold < limits.silver && limits.silver < limits.bronze);
   }
+});
+
+test('all briefings use the live checklist labels and number their aimed shots', () => {
+  const parallel = new Set([8, 18, 19, 24, 26, 29, 30]);
+  const ordinals = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
+  for (const level of campaignLevels) {
+    const live = campaignChecklist(level, createAttempt(level).snapshot());
+    assert.deepEqual(live.map(({ label }) => label), level.goals);
+    const aims = live.slice(-level.aimRoute.length);
+    const offset = parallel.has(level.id) ? 0 : live.length - aims.length;
+    for (const [index, { label }] of aims.entries()) {
+      const aim = level.aimRoute[index];
+      const action = aim.kind === 'gift' ? 'open' : 'hit';
+      const prerequisite = parallel.has(level.id) && index === 0 ? ' after completing the opening goals' : '';
+      assert.equal(label, `${ordinals[offset + index]}, ${action} ${aim.label} with a fresh shot${prerequisite}.`);
+    }
+  }
+  assert.deepEqual(campaignLevels[18].goals.slice(0, 2), [
+    "Open 2 gifts from Santa's visit.",
+    "Drop a reindeer's bells in the marked lane.",
+  ]);
+  assert.deepEqual(campaignLevels[28].goals.slice(0, 2), [
+    'Bank into the nearest left grove fir.',
+    'Bank into the farther left grove fir.',
+  ]);
 });
 
 test('a clear on the Bronze tick earns a medal and later completions still finish', () => {
