@@ -4065,8 +4065,7 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Level abandoned');
     const resultGoals = result.locator('#result-goals');
     assert.equal(await resultGoals.getByRole('checkbox', { checked: false }).count(), 2);
-    assert.match(await resultGoals.locator('li').first().textContent(), /First, hit the middle tier.*Incomplete/);
-    assert.match(await resultGoals.locator('li').last().textContent(), /Second, hit the left grove fir.*Incomplete/);
+    assert.deepEqual(await resultGoals.locator('.goal-progress').allTextContents(), ['Incomplete', 'Incomplete']);
     assert.equal(await button('Continue').count(), 0);
     await button('Back to Map').tap();
     assert.equal(await pins.first().evaluate((pin) => pin === document.activeElement), true);
@@ -4077,14 +4076,15 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
     const middleTier = goals.getByRole('checkbox', { name: 'First, hit the middle tier with a fresh shot.' });
     const leftFir = goals.getByRole('checkbox', { name: 'Second, hit the left grove fir with a fresh shot.' });
     assert.equal(await middleTier.getAttribute('aria-readonly'), 'true');
-    assert.match(await goals.locator('[aria-current="step"]').textContent(), /middle tier.*Aim 1 of 2.*Current/);
-    assert.match(await goals.locator('li').last().textContent(), /Aim 2 of 2.*Locked/);
+    assert.match(await goals.locator('[aria-current="step"]').textContent(), /middle tier.*Current/);
+    assert.deepEqual(await goals.locator('.goal-progress').allTextContents(), ['Current', 'Locked']);
     await field.press('Enter');
     await page.evaluate(() => window.advanceFrames(15));
     assert.equal(await result.isVisible(), false, 'A single center shot cannot clear First Flurry');
     assert.equal(await middleTier.getAttribute('aria-checked'), 'true');
     assert.equal(await leftFir.getAttribute('aria-checked'), 'false');
-    assert.match(await goals.locator('[aria-current="step"]').textContent(), /left grove fir.*Aim 2 of 2.*Current/);
+    assert.match(await goals.locator('[aria-current="step"]').textContent(), /left grove fir.*Current/);
+    assert.deepEqual(await goals.locator('.goal-progress').allTextContents(), ['Complete', 'Current']);
     await aimCampaignShot(field, 100, -15, -2);
     await page.evaluate(() => window.advanceFrames(15));
     assert.equal(await result.getByRole('heading', { level: 2 }).textContent(), 'Gold medal');
@@ -4285,7 +4285,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     assert.ok(fieldBounds.x + fieldBounds.width - (timerBounds.x + timerBounds.width) < 15);
     assert.equal(await page.locator('#attempt-clock').textContent(), '0:30');
     assert.deepEqual(await page.locator('#attempt-goals .goal-progress').allTextContents(),
-      ['Aim 1 of 2 · Current', 'Aim 2 of 2 · Locked']);
+      ['Current', 'Locked']);
 
     const goals = page.locator('.attempt-goals');
     const assertMenuClearsGoals = async (size) => {

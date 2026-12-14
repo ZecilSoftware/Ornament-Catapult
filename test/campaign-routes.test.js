@@ -263,7 +263,9 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       const checkbox = page.getByRole('checkbox', { name: label, exact: true });
       const row = live.locator('li').filter({ has: checkbox });
       assert.equal(await row.getByRole('checkbox').getAttribute('aria-checked'), String(checked), label);
-      assert.match(await row.locator('.goal-progress').textContent(), state, label);
+      const progress = await row.locator('.goal-progress').textContent();
+      assert.match(progress, state, label);
+      assert.doesNotMatch(progress, /^(?:Aim|Step) \d+ of \d+/, label);
     }
 
     await t.test('the walking reindeer schedule waits for the first aim input', async () => {

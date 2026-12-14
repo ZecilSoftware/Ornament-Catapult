@@ -161,7 +161,7 @@ export function campaignChecklist(level, { goals, milestones = {}, aimTarget } =
           complete: done,
           count: progress,
           target: goal,
-          step: ordered && groupSteps.length > 1 ? `Step ${step + 1} of ${groupSteps.length}` : undefined,
+          ordered: ordered && groupSteps.length > 1,
           current,
           waiting: Boolean(prerequisite && !milestones[prerequisite] && !complete),
         };
@@ -177,7 +177,7 @@ export function campaignChecklist(level, { goals, milestones = {}, aimTarget } =
     return {
       label: numbered(offset + step, `${action} ${aim.label} with a fresh shot${afterOpening}.`),
       complete: step < aimCount,
-      step: `Aim ${step + 1} of ${level.aimRoute.length}`,
+      ordered: true,
       current: aimTarget === aim,
     };
   }));
