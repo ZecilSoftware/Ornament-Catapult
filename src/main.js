@@ -269,7 +269,13 @@ function startGame(index, file, event, level) {
     onAttemptChange(update) {
       campaignUI.update(level, update);
       if (!update.result) return;
-      const { medal } = update.result;
+      const { medal, failure } = update.result;
+      if (failure) {
+        ammoNotice.hidden = true;
+        delete ammoNotice.dataset.ammo;
+        hideMissPenalty();
+        status.textContent = failure;
+      }
       const saved = medal && files.saveResult(index, file.id, level.id, update.result);
       const nextLevel = medal ? campaignLevels[campaignLevels.indexOf(level) + 1] : undefined;
       mapReturnLevelId = nextLevel?.id ?? level.id;
