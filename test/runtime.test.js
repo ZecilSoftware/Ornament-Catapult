@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { campaignLevels } from '../src/campaign-levels.js';
+import { campaignChecklist } from '../src/campaign-checklist.js';
 import { decorations, frostyShape, groundY, launchForward, launchOrigin, maxPull, presents, projectileRadius, sideTrees, testVelocity, treeLayers, treeZ } from '../src/layout.js';
 
 async function withBrowserPage(run, plugins = [], { fixedAmmo = true } = {}) {
@@ -4537,7 +4539,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
       const grab = document.querySelector('.ornament-grab-target').getBoundingClientRect();
       const goals = document.querySelector('.attempt-goals').getBoundingClientRect();
       const timer = document.querySelector('.attempt-timer').getBoundingClientRect();
-      return goals.right < grab.left && grab.right < timer.left;
+      return grab.bottom < goals.top && grab.right < timer.left;
     }, undefined, { polling: 20 });
     await assertMenuClearsGoals('280 × 200');
 
@@ -4603,12 +4605,16 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
     const advance = (frames) => page.evaluate((count) => window.advance(count), frames);
     const button = (name) => page.getByRole('button', { name, exact: true });
     const field = page.getByRole('region', { name: 'Playfield' });
-    const goals = page.getByRole('region', { name: 'Goal checklist' });
     const label = page.locator('#attempt-clock-label');
     const clock = page.locator('#attempt-clock');
     const hint = page.locator('#attempt-ready');
     const touch = await touchInput(page);
     const grabPoint = async () => {
+      await page.waitForFunction(() => {
+        const grab = document.querySelector('.ornament-grab-target');
+        const box = grab.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === grab;
+      }, undefined, { polling: 20 });
       const { x, y, width, height } = await page.locator('.ornament-grab-target').boundingBox();
       return { x: x + width / 2, y: y + height / 2 };
     };
@@ -4637,7 +4643,7 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
     const menu = button('Game menu');
     await menu.click();
     await menu.click();
-    await goals.press('ArrowDown');
+    await menu.press('ArrowDown');
     await verifyReady();
 
     let point = await grabPoint();
@@ -4676,85 +4682,90 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
   });
 });
 
-test('small campaign playfields keep the goals, open Game menu and ornament grab area separate', async () => {
+test('every campaign goal fits without a scrolling panel at compact and desktop sizes', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
-    const campaign = Object.fromEntries(Array.from({ length: 29 }, (_, index) => [
-      index + 1, { medal: 'bronze', ticks: 600, score: 0 },
+    const campaign = Object.fromEntries(campaignLevels.slice(0, -1).map(({ id }) => [
+      id, { medal: 'bronze', ticks: 600, score: 0 },
     ]));
     await page.context().addCookies([{
       url,
       name: 'ornament_save_v2_%2F_1',
       value: encodeURIComponent(JSON.stringify({ id: 'compact-hud', name: 'HUD Tester', score: 0, best: 0, campaign })),
     }]);
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const menu = button('Game menu');
+    const goals = page.getByRole('region', { name: 'Level goals', exact: true });
+    await page.goto(url);
+    await button('Play').click();
+    await button('Slot 1, HUD Tester').click();
 
-    for (const [width, height] of [[320, 200], [390, 844]]) {
-      await page.setViewportSize({ width, height });
-      await page.goto(url);
-      await page.getByRole('button', { name: 'Play', exact: true }).click();
-      await page.getByRole('button', { name: 'Slot 1, HUD Tester', exact: true }).click();
-      for (const level of [1, 5, 13, 22, 24, 26, 28, 30]) {
-        const label = `${width} × ${height}, level ${level}`;
-        await page.locator(`.atlas-pin[data-level="${level}"]`).evaluate((pin) => pin.click());
-        await page.getByRole('button', { name: 'Play level', exact: true }).click();
-        const menu = page.getByRole('button', { name: 'Game menu', exact: true });
-        const grab = page.locator('.ornament-grab-target');
-        const goals = page.getByRole('region', { name: 'Level goals', exact: true });
-        await menu.click();
-        assert.equal(await page.locator('#attempt-ready').isVisible(), true, label);
+    for (const level of campaignLevels) {
+      await page.locator(`.atlas-pin[data-level="${level.id}"]`).evaluate((pin) => pin.click());
+      await button('Play level').click();
+      const rowCount = campaignChecklist(level).length;
+      assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), rowCount);
+      const sizes = [
+        [320, 200], [390, 844], [667, 375], [768, 480], [844, 390], [1000, 800],
+        [1280, 720], [1280, 736], [1280, 737], [1280, 768],
+      ];
+      if ([1, 8, 30].includes(level.id)) {
+        sizes.push([280, 200], [768, 600], [800, 500], [320, 640]);
+      }
 
-        const geometry = await page.evaluate(() => {
+      for (const [width, height] of sizes) {
+        const label = `${width} × ${height}, level ${level.id}`;
+        await page.setViewportSize({ width, height });
+        const readGeometry = () => page.evaluate(() => {
           const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
-          const playfield = rect('#viewport');
-          const selectors = ['.attempt-goals', '.attempt-timer', '#game-menu-toggle', '#game-menu-panel', '.ornament-grab-target'];
-          const boxes = selectors.map(rect);
+          const contains = (outer, inner) => inner.width > 0 && inner.height > 0 &&
+            inner.left >= outer.left && inner.right <= outer.right &&
+            inner.top >= outer.top && inner.bottom <= outer.bottom;
           const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-          const area = boxes.at(-1);
+          const goals = document.querySelector('.attempt-goals');
+          const panel = goals.getBoundingClientRect();
+          const grab = rect('.ornament-grab-target');
+          const timer = rect('.attempt-timer');
+          const menuPanel = document.querySelector('#game-menu-panel');
+          const controls = [grab, timer];
+          if (!menuPanel.hidden) controls.push(menuPanel.getBoundingClientRect());
+          const layout = rect('#playfield-layout');
+          const field = rect('#viewport');
+          const rows = [...goals.querySelectorAll('h2, li, #attempt-details:not(:empty)')];
           return {
-            inside: boxes.every((box) => box.width > 0 && box.height > 0 &&
-              box.left >= playfield.left && box.right <= playfield.right &&
-              box.top >= playfield.top && box.bottom <= playfield.bottom),
-            overlaps: boxes.flatMap((box, index) => boxes.slice(index + 1)
-              .flatMap((next, offset) => overlaps(box, next) ? [[selectors[index], selectors[index + 1 + offset]]] : [])),
-            grabbable: document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2)
+            panelFits: contains(layout, panel) && rows.every((row) => contains(panel, row.getBoundingClientRect())),
+            panelScrolls: goals.scrollHeight > goals.clientHeight || goals.scrollWidth > goals.clientWidth,
+            windowFits: layout.left >= 0 && layout.right <= innerWidth &&
+              (innerHeight <= 200 || layout.bottom <= innerHeight), // The shortest windows allow page scroll.
+            controlsClear: controls.every((box) => !overlaps(panel, box) && contains(field, box)),
+            grabbable: document.elementFromPoint(grab.x + grab.width / 2, grab.y + grab.height / 2)
               ?.matches('.ornament-grab-target'),
           };
         });
-        assert.deepEqual(geometry, { inside: true, overlaps: [], grabbable: true }, label);
-
-        if (level === 30) {
-          assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), 11, label);
-          await menu.click();
-          const checklist = goals.getByRole('region', { name: 'Goal checklist' });
-          const grabBox = await grab.boundingBox();
-          const scrollBox = await checklist.boundingBox();
-          await page.mouse.move(scrollBox.x + 8, scrollBox.y + 8);
-          await page.mouse.wheel(0, 400);
-          await page.waitForFunction(() => document.querySelector('#attempt-goals-scroll').scrollTop > 0,
-            undefined, { polling: 50 });
-          await checklist.press('Home');
-          await page.waitForFunction(() => document.querySelector('#attempt-goals-scroll').scrollTop === 0,
-            undefined, { polling: 50 });
-          await checklist.press('End');
-          await page.waitForFunction(() => {
-            const scroll = document.querySelector('#attempt-goals-scroll').getBoundingClientRect();
-            const lastGoal = document.querySelector('#attempt-goals li:last-child').getBoundingClientRect();
-            return lastGoal.top < scroll.bottom && lastGoal.bottom <= scroll.bottom + 1;
-          }, undefined, { polling: 50 });
-          await page.mouse.move(grabBox.x + grabBox.width / 2, grabBox.y + grabBox.height / 2);
-          await page.mouse.down();
-          assert.equal(await page.locator('.draw-readout').isVisible(), true, label);
-          await page.mouse.up();
-          await menu.click();
-          await page.getByRole('button', { name: 'Abandon Level', exact: true }).click();
-          await page.getByRole('button', { name: 'Retry Level', exact: true }).click();
-          assert.equal(await checklist.evaluate((element) => element.scrollTop), 0, label);
-          await menu.click();
-        }
-
-        await page.getByRole('button', { name: 'Abandon Level', exact: true }).click();
-        await page.getByRole('button', { name: 'Back to Map', exact: true }).click();
+        const expected = {
+          panelFits: true, panelScrolls: false, windowFits: true, controlsClear: true, grabbable: true,
+        };
+        await menu.click();
+        assert.deepEqual(await readGeometry(), expected, `${label}, menu open`);
+        await menu.click();
+        assert.deepEqual(await readGeometry(), expected, `${label}, menu closed`);
       }
+
+      if (level.id === 30) {
+        const grab = await page.locator('.ornament-grab-target').boundingBox();
+        await page.mouse.move(grab.x + grab.width / 2, grab.y + grab.height / 2);
+        await page.mouse.down();
+        assert.equal(await page.locator('.draw-readout').isVisible(), true);
+        await page.mouse.up();
+        await menu.click();
+        await button('Abandon Level').click();
+        await button('Retry Level').click();
+        assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), rowCount);
+      }
+
+      await menu.click();
+      await button('Abandon Level').click();
+      await button('Back to Map').click();
     }
   });
 });

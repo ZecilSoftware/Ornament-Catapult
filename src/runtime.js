@@ -473,7 +473,7 @@ export function createRuntime({
     setScore(startingScore);
     setCheckpointScore(startingScore);
     loadNext('ready', saved?.loaded);
-    if (attempt) publishAttempt(attempt.snapshot(), true);
+    if (attempt) publishAttempt(attempt.snapshot());
     lastSavedTick = round.tick;
     roundNeedsSaving = !saved;
   }
@@ -709,7 +709,7 @@ export function createRuntime({
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
   }
 
-  function publishAttempt(update, fresh = false) {
+  function publishAttempt(update) {
     if (!update) return;
     objectives.syncAimRoute(update.goals);
     markers?.update(round, markedToys, objectives.aimTarget);
@@ -722,7 +722,6 @@ export function createRuntime({
     onAttemptChange({
       ...update,
       started: attemptStarted,
-      fresh,
       status: campaignStatus(),
       aimTarget: objectives.aimTarget,
       milestones: objectives.checklistMilestones(checkpointScore),

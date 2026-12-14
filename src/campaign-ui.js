@@ -79,7 +79,6 @@ function updateGoals(list, level, attempt, summary = false) {
 export function createCampaignUI() {
   const hud = document.querySelector('#campaign-hud');
   const goalsList = document.querySelector('#attempt-goals');
-  const goalsScroll = document.querySelector('#attempt-goals-scroll');
   const clock = document.querySelector('#attempt-clock');
   const clockLabel = document.querySelector('#attempt-clock-label');
   const readyHint = document.querySelector('#attempt-ready');
@@ -109,7 +108,6 @@ export function createCampaignUI() {
       if (overtime.textContent !== status) overtime.textContent = status;
       if (details.textContent !== attemptStatus) details.textContent = attemptStatus;
       updateGoals(goalsList, level, attempt);
-      if (attempt.fresh) goalsScroll.scrollTop = 0;
     },
     showResult(level, attempt, saved, sessionOnly) {
       const { ticks, result } = attempt;
