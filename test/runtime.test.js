@@ -4194,6 +4194,33 @@ test('the atlas uncovers locations, saves campaign clears by slot, and retains F
   });
 });
 
+test('the Game menu shows Reset only in Free Play when switching modes', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 320, height: 200 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const menu = button('Game menu');
+    const reset = button('Reset');
+
+    await openPlayfield(page, url);
+    await menu.click();
+    assert.equal(await reset.isVisible(), true);
+    await button('Exit to main menu').click();
+
+    await button('Slot 1, Tester').click();
+    await button('Play level').click();
+    await menu.click();
+    assert.equal(await page.locator('#reset').isVisible(), false);
+    assert.equal(await reset.count(), 0);
+    await button('Abandon Level').click();
+    await button('Back to Map').click();
+
+    await button('Free Play').click();
+    await menu.click();
+    assert.equal(await reset.isVisible(), true);
+  });
+});
+
 test('campaign pointer replay matches across single ticks, five-tick batches, and a stalled frame', async () => {
   await withBrowserPage(async (page, url) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -4352,7 +4379,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
   });
 });
 
-test('the campaign clock waits for slingshot input and rearms after Reset and Retry', async () => {
+test('the campaign clock waits for slingshot input and rearms after Retry Level', async () => {
   await withBrowserPage(async (page, url) => {
     await page.setViewportSize({ width: 320, height: 200 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -4415,7 +4442,8 @@ test('the campaign clock waits for slingshot input and rearms after Reset and Re
     assert.ok(Number((await clock.textContent()).split(':')[1]) < 28, 'Cancel keeps the timer running');
 
     await menu.click();
-    await button('Reset').click();
+    await button('Abandon Level').click();
+    await button('Retry Level').click();
     await verifyReady();
     await page.setViewportSize({ width: 390, height: 844 });
     point = await grabPoint();
@@ -4510,7 +4538,8 @@ test('small campaign playfields keep the goals, open Game menu and ornament grab
           assert.equal(await page.locator('.draw-readout').isVisible(), true, label);
           await page.mouse.up();
           await menu.click();
-          await page.getByRole('button', { name: 'Reset', exact: true }).click();
+          await page.getByRole('button', { name: 'Abandon Level', exact: true }).click();
+          await page.getByRole('button', { name: 'Retry Level', exact: true }).click();
           assert.equal(await checklist.evaluate((element) => element.scrollTop), 0, label);
           await menu.click();
         }
