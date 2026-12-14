@@ -159,7 +159,8 @@ function bindGameControls() {
     effectsButton.setAttribute('aria-pressed', String(enhancedEffects));
   }, options);
   resetButton.addEventListener('click', () => {
-    runtime?.reset();
+    if (!runtime || activeLevel) return;
+    runtime.reset();
     dismissMenu();
   }, options);
   exitButton.addEventListener('click', () => activeLevel ? runtime?.abandonAttempt() : showFiles(), options);
@@ -224,6 +225,7 @@ function startGame(index, file, event, level) {
   activeLevel = level;
   worldMap.hide();
   campaignUI.showHUD(Boolean(level));
+  resetButton.hidden = Boolean(level);
   exitButton.textContent = level ? 'Abandon Level' : 'Exit to main menu';
   sound.setMusicVolume(gameplayMusicVolume);
   sound.unlock(event);
