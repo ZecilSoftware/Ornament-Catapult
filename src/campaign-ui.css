@@ -54,10 +54,6 @@
 
 #attempt-details:empty { display: none; }
 
-#attempt-retry-empty {
-  margin-top: 0.4rem;
-}
-
 .goal-checklist {
   display: grid;
   gap: 0.3rem;

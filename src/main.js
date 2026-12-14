@@ -178,7 +178,6 @@ function bindGameControls() {
     viewport.focus();
   }
   document.querySelector('#attempt-retry').addEventListener('click', retryLevel, options);
-  document.querySelector('#attempt-retry-empty').addEventListener('click', retryLevel, options);
   resultDialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     returnToMap();

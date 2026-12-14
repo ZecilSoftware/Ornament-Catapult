@@ -304,18 +304,6 @@ export function createCampaignObjectives(level) {
     trackLaunch(shot) {
       if (aimRouteOpen && aimStep < aimRoute.length) eligibleShots.set(shot, aimStep);
     },
-    needsAnotherAimShot(activeShots) {
-      const remaining = aimRoute.length - aimStep;
-      if (remaining !== 1) return remaining > 1;
-      for (const shot of activeShots) {
-        if (eligibleShots.get(shot) === aimStep && !shot.grounded && !shot.ricocheted) return false;
-      }
-      return true;
-    },
-    get openingGoalPending() {
-      return (parkingTicks > 0 && parkingTicks < 30) ||
-        (frozen.size > 0 && level.objectives.some(({ event }) => event === 'afterThaw'));
-    },
     get aimTarget() { return aimRouteOpen ? aimRoute[aimStep] : undefined; },
     get firstDeliveryOpened() { return counts.santaGift > 0; },
     get failure() { return failure; },

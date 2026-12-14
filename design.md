@@ -242,18 +242,16 @@ The atlas uses the goals and medal times in [the campaign plan](levels.md). Ever
 | --- | --- |
 | 1–5 | Switch from the main fir to a grove tree, open two marked gifts in order, and combine a 50,000-point score with two aimed shots. |
 | 6–10 | Lead moving characters and aim repeat shots at grove trees. Use a Super Bauble to start a large reaction and earn a combo. |
-| 11–15 | Budget launches around a thaw, a toy landing, or a bell recovery. Use the remaining shots to hit the named targets. |
+| 11–15 | Time shots around a thaw, a toy landing, or a bell recovery. Then hit the named targets. |
 | 16–20 | Interrupt an active rescue, keep two actors frozen at once, lead a faster crossing, and plan around Santa’s refill cooldown. |
 | 21–25 | Bank shots, combine reactions with character goals, build permanent score after a thaw, and protect the upper tier. |
-| 26–30 | Park two marked toys together, interrupt a bell retriever, and freeze Frosty during his escape. Level 29 fits two specific banks and two direct shots into eight launches. The finale combines four opening goals and three aimed targets. |
+| 26–30 | Park two marked toys together, interrupt a bell retriever, and freeze Frosty during his escape. Level 29 asks for two specific banks followed by two direct shots. The finale combines four opening goals and three aimed targets. |
 
 Each level has an ordered sequence of direct shots. First Flurry and Rip the Ribbon begin with their first target active. In the other levels, settle the opening goals before launching at the next target. The HUD names each active target and a ring marks the active gift or grove fir. Shots fired before a target activates and snow bounces give no sequence credit. In Rip the Ribbon, only a direct shot launched during the current step can open a marked gift. A bounce or a shot left over from the previous step can bump the box and leaves it available for another shot. A fresh direct shot that opens the red gift before the plum gift ends the attempt.
 
 Every attempt starts with Standard ammo. The briefing lists special reload sequences, and the HUD shows the loaded and next bauble when a level uses them. The marked bells must land in the outlined lane where a later reindeer can reach them. Parking goals require a direct shot on each marked toy after it lands and a half-second at rest. In Snow Parking, the toy’s circle can touch any part of the Christmas rug, including an edge or corner. In Aisle Cleanup, both toys must rest fully inside the snow patch at the same time. Try a low draw to keep the toys close. On the bank challenges, the briefing gives keyboard routes for the left edge of the main fir.
 
-Most goals can be completed after the medal window closes. Levels 11–30 state their launch limit in the briefing and show the remaining launches in the HUD, including before the first shot. Bring Back the Bells has 12 launches. A canceled aim spends none.
-
-After the last launch, the HUD shows **No launches left** while the shot resolves. If an unfinished target still needs a fresh shot, **Level failed** opens as soon as the current shot resolves or loses its chance at that target. A qualifying final shot can still clear the level and earn a medal. If the aimed shots are complete, allow pending motion, a parking dwell, or a thaw to finish an opening goal. Retry restores the full allowance and Standard ammo. **Keep the Star** still fails on a qualifying upper-tier contact, including the star or a hanging bauble on that tier. Existing Atlas medals and unlocks remain on the save file. New attempts use the revised goals and medal cutoffs.
+Every level allows unlimited launches. Keep shooting after the medal window closes to complete the goals. Pending motion, a parking dwell, or a thaw can still complete an opening goal. Retry restores the level setup and loads Standard ammo. **Keep the Star** fails on a qualifying upper-tier contact, including the star or a hanging bauble on that tier. Existing Atlas medals and unlocks remain on the save file.
 
 ## Campaign HUD and results
 

@@ -74,9 +74,7 @@ export function createRuntime({
   const markedToys = new Map();
   let objectives;
   let campaignRandom;
-  let launches = 0;
   let nextAmmo = 0;
-  const hasAmmo = () => launches < (setup.launchLimit ?? Infinity);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarsePointer = window.matchMedia('(any-pointer: coarse)');
@@ -118,7 +116,7 @@ export function createRuntime({
   const aim = bindAim({
     canvas,
     camera,
-    isReady: () => state !== 'in-flight' && !attempt?.finished && hasAmmo(),
+    isReady: () => state !== 'in-flight' && !attempt?.finished,
     keyboardTarget: level ? viewport : undefined,
     pointerTicksPerSecond: level ? ticksPerSecond : undefined,
     onAimStart: startAttempt,
@@ -194,16 +192,11 @@ export function createRuntime({
 
   function setState(nextState) {
     state = nextState;
-    aim.setReady(state !== 'in-flight' && hasAmmo());
+    aim.setReady(state !== 'in-flight');
     onRoundState(nextState, nextState !== 'in-flight' && projectile ? ammo : undefined);
   }
 
   function loadNext(nextState, saved) {
-    if (!hasAmmo()) {
-      projectile = undefined;
-      setState(nextState);
-      return;
-    }
     const roll = level || nextState === 'ready' ? 1 : ammoRandom();
     ammo = saved?.[0] ?? (level && nextState !== 'ready'
       ? ammoPattern[nextAmmo++ % ammoPattern.length]
@@ -442,7 +435,6 @@ export function createRuntime({
     attemptStarted = false;
     objectives = level ? createCampaignObjectives(level) : undefined;
     markedToys.clear();
-    launches = 0;
     nextAmmo = 0;
     let seed = level?.id ?? 0;
     campaignRandom = level ? () => {
@@ -489,7 +481,7 @@ export function createRuntime({
 
   function launch({ velocity, position = launchOrigin }, multiplier) {
     const { x, y, z } = velocity;
-    if (disposed || attempt?.finished || !hasAmmo() || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
+    if (disposed || attempt?.finished || state === 'in-flight' || ![x, y, z].every(Number.isFinite) ||
         (x === 0 && y === 0 && z === 0)) return false;
 
     const scaledVelocity = scaleLaunchVelocity(velocity, multiplier);
@@ -497,7 +489,6 @@ export function createRuntime({
 
     startAttempt();
     aim.clear();
-    if (attempt) launches += 1;
     const shot = round.launch(scaledVelocity, position, ammo === 'super', ammo === 'ice');
     objectives?.trackLaunch(shot);
     projectile.position.copy(shot.body.position);
@@ -512,14 +503,10 @@ export function createRuntime({
 
   function campaignStatus() {
     const details = [];
-    if (setup.ammo && hasAmmo()) {
+    if (setup.ammo) {
       const names = { standard: 'Standard', ice: 'Ice', super: 'Super' };
       if (state !== 'in-flight') details.push(`Loaded ${names[ammo]}`);
       details.push(`Next ${names[ammoPattern[nextAmmo % ammoPattern.length]]}`);
-    }
-    if (setup.launchLimit) {
-      const left = setup.launchLimit - launches;
-      details.push(left === 0 ? 'No launches left' : left === 1 ? '1 launch left' : `${left} launches left`);
     }
     if (setup.santaReturn && visit.visits === 1 && !visit.active && objectives.firstDeliveryOpened) {
       details.push(visit.canStart ? 'Open a starting gift to call Santa back' : 'Waiting for Santa to be ready to return');
@@ -705,12 +692,7 @@ export function createRuntime({
     }
     if (attempt) {
       const totals = objectives?.sample(checkpointScore, { bellsSettled: setup.reindeer && crossing.bellsSettled, toyParked: round.toyParked });
-      const aimRouteComplete = totals.aimRoute === level.aimRoute.length;
-      const exhausted = !hasAmmo() && state !== 'in-flight' && (
-        objectives.needsAnotherAimShot(activeShots.keys()) ||
-        (aimRouteComplete && !activeShots.size && reactionTime <= 0 && !round.hasMovingProps && !objectives.openingGoalPending)
-      );
-      publishAttempt(attempt.advance(events, checkpointScore, totals, objectives.failure, exhausted));
+      publishAttempt(attempt.advance(events, checkpointScore, totals, objectives.failure));
     }
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
   }
@@ -732,7 +714,6 @@ export function createRuntime({
     onAttemptChange({
       ...update,
       started: attemptStarted,
-      outOfAmmo: !hasAmmo(),
       status: campaignStatus(),
       aimTarget: objectives.aimTarget,
       milestones: objectives.checklistMilestones(checkpointScore),
