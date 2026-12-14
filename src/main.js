@@ -2,8 +2,10 @@ import { createRuntime, missPenaltyPoints } from './runtime.js';
 import { bindAppInstallation } from './install-app.js';
 import { bindFileSelect } from './file-select.js';
 import { createCampaignUI } from './campaign-ui.js';
+import { campaignLevels } from './campaign-levels.js';
 import { bindWorldMap } from './world-map.js';
 import { createSoundEffects } from './sound-effects.js';
+import musicFiles from 'virtual:music-library';
 import './style.css';
 import './title-screen.css';
 import './file-select.css';
@@ -30,7 +32,11 @@ const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
 const gameplayMusicVolume = 0.5;
-const sound = createSoundEffects({ music: true });
+const titleMusicPath = 'audio/music/mickeyscat-jazz-christmas-theme-background-music-no-copyright-644339.mp3';
+const titleMusic = musicFiles.includes(titleMusicPath) ? musicUrl(titleMusicPath) : undefined;
+const levelMusic = musicFiles.filter((file) => file !== titleMusicPath).map(musicUrl);
+const sound = createSoundEffects({ music: true, titleMusic });
+let lastLevelMusic;
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
@@ -55,6 +61,7 @@ const ammoCallouts = {
 let runtime;
 let activeSlot;
 let activeLevel;
+let mapReturnLevelId;
 let enhancedEffects = true;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
@@ -159,16 +166,19 @@ function bindGameControls() {
     effectsButton.setAttribute('aria-pressed', String(enhancedEffects));
   }, options);
   resetButton.addEventListener('click', () => {
-    runtime?.reset();
+    if (!runtime || activeLevel) return;
+    runtime.reset();
     dismissMenu();
   }, options);
   exitButton.addEventListener('click', () => activeLevel ? runtime?.abandonAttempt() : showFiles(), options);
   document.querySelector('#attempt-map').addEventListener('click', returnToMap, options);
-  document.querySelector('#attempt-retry').addEventListener('click', () => {
-    resultDialog.close();
+  function retryLevel() {
+    if (resultDialog.open) resultDialog.close();
     runtime?.reset();
     viewport.focus();
-  }, options);
+  }
+  document.querySelector('#attempt-retry').addEventListener('click', retryLevel, options);
+  document.querySelector('#attempt-retry-empty').addEventListener('click', retryLevel, options);
   resultDialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     returnToMap();
@@ -180,6 +190,18 @@ function showTitle() {
   files.hide();
   titleScreen.hidden = false;
   playButton.focus();
+}
+
+function musicUrl(file) {
+  return new URL(import.meta.env.BASE_URL + file, document.baseURI).href;
+}
+
+function selectLevelMusic() {
+  const candidates = levelMusic.length > 1
+    ? levelMusic.filter((track) => track !== lastLevelMusic)
+    : levelMusic;
+  lastLevelMusic = candidates[Math.floor(Math.random() * candidates.length)];
+  sound.setMusicTrack(lastLevelMusic);
 }
 
 function leavePlayfield() {
@@ -194,6 +216,7 @@ function leavePlayfield() {
   error.hidden = true;
   titleScreen.hidden = true;
   sound.setMusicVolume(1);
+  sound.setMusicTrack(titleMusic);
 }
 
 function showFiles() {
@@ -212,7 +235,7 @@ function openFileMap(index, file) {
 function returnToMap() {
   leavePlayfield();
   const file = files.read(activeSlot);
-  if (file) worldMap.show(file, activeLevel?.id);
+  if (file) worldMap.show(file, mapReturnLevelId);
   else showFiles();
 }
 
@@ -224,6 +247,7 @@ function startGame(index, file, event, level) {
   activeLevel = level;
   worldMap.hide();
   campaignUI.showHUD(Boolean(level));
+  resetButton.hidden = Boolean(level);
   exitButton.textContent = level ? 'Abandon Level' : 'Exit to main menu';
   sound.setMusicVolume(gameplayMusicVolume);
   sound.unlock(event);
@@ -245,14 +269,18 @@ function startGame(index, file, event, level) {
     onAttemptChange(update) {
       campaignUI.update(level, update);
       if (!update.result) return;
-      const saved = update.result.medal && files.saveResult(index, file.id, level.id, update.result);
+      const { medal } = update.result;
+      const saved = medal && files.saveResult(index, file.id, level.id, update.result);
+      const nextLevel = medal ? campaignLevels[campaignLevels.indexOf(level) + 1] : undefined;
+      mapReturnLevelId = nextLevel?.id ?? level.id;
       dismissMenu();
       campaignUI.showResult(level, update, saved, files.isSessionFile(index));
     },
     onRoundState(state, loadedAmmo) {
       const callout = ammoCallouts[loadedAmmo];
       ammoNotice.hidden = !callout;
-      ammoNotice.dataset.ammo = loadedAmmo;
+      if (loadedAmmo) ammoNotice.dataset.ammo = loadedAmmo;
+      else delete ammoNotice.dataset.ammo;
       if (callout) {
         ammoTitle.textContent = `${callout.name}!`;
         ammoDetail.textContent = callout.detail;
@@ -274,6 +302,7 @@ function startGame(index, file, event, level) {
   });
 
   if (runtime) {
+    if (level) selectLevelMusic();
     if (!enhancedEffects) runtime.setEnhancedEffects(false);
     effectsButton.hidden = !runtime.supportsEnhancedEffects;
     effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));

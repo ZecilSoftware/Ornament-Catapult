@@ -195,18 +195,19 @@ export function createRuntime({
   function setState(nextState) {
     state = nextState;
     aim.setReady(state !== 'in-flight' && hasAmmo());
-    onRoundState(nextState, nextState === 'in-flight' ? 'standard' : ammo);
+    onRoundState(nextState, nextState !== 'in-flight' && projectile ? ammo : undefined);
   }
 
   function loadNext(nextState, saved) {
+    if (!hasAmmo()) {
+      projectile = undefined;
+      setState(nextState);
+      return;
+    }
     const roll = level || nextState === 'ready' ? 1 : ammoRandom();
     ammo = saved?.[0] ?? (level && nextState !== 'ready'
       ? ammoPattern[nextAmmo++ % ammoPattern.length]
       : roll < superBaubleCutoff ? 'super' : roll < iceBaubleCutoff ? 'ice' : 'standard');
-    if (!hasAmmo()) {
-      setState(nextState);
-      return;
-    }
     projectile = loadOrnament(ammo === 'super', ammo === 'ice', saved?.[1]);
     projectile.position.copy(launchOrigin);
     scene.add(projectile);
@@ -322,7 +323,7 @@ export function createRuntime({
       santa: visit.captureCheckpoint(),
       bells: crossing.captureCheckpoint(),
       frosty: frostyCrossing.captureCheckpoint(),
-      loaded: state === 'in-flight' ? null : [ammo, projectile.userData.variant],
+      loaded: state === 'in-flight' || !projectile ? null : [ammo, projectile.userData.variant],
       pairs: [...scoredPairs],
       combos: Array.from(comboTimes, ([id, times]) => [
         id, ...['detachment', 'contact', 'travel'].map((kind) => Number.isFinite(times[kind]) ? times[kind] : null),
@@ -450,7 +451,11 @@ export function createRuntime({
     } : undefined;
     attemptAccumulator = 0;
     const observe = objectives?.observe;
-    round = createRoundPhysics({ observe, trackGiftSlides: level?.objectives.some(({ event }) => event === 'giftSlide') });
+    round = createRoundPhysics({
+      observe,
+      canOpenGift: objectives?.canOpenGift,
+      trackGiftSlides: level?.objectives.some(({ event }) => event === 'giftSlide'),
+    });
     visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa, observe);
     crossing = createReindeerCrossing({
       round, model: reindeer, camera, playCue: sound.reindeer, schedule: setup.reindeer, observe,
@@ -469,7 +474,7 @@ export function createRuntime({
     setScore(startingScore);
     setCheckpointScore(startingScore);
     loadNext('ready', saved?.loaded);
-    if (attempt) publishAttempt(attempt.snapshot(), true);
+    if (attempt) publishAttempt(attempt.snapshot());
     lastSavedTick = round.tick;
     roundNeedsSaving = !saved;
   }
@@ -705,7 +710,7 @@ export function createRuntime({
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
   }
 
-  function publishAttempt(update, fresh = false) {
+  function publishAttempt(update) {
     if (!update) return;
     objectives.syncAimRoute(update.goals);
     markers?.update(round, markedToys, objectives.aimTarget);
@@ -718,7 +723,7 @@ export function createRuntime({
     onAttemptChange({
       ...update,
       started: attemptStarted,
-      fresh,
+      outOfAmmo: !hasAmmo(),
       status: campaignStatus(),
       aimTarget: objectives.aimTarget,
       milestones: objectives.checklistMilestones(checkpointScore),

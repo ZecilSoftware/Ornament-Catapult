@@ -79,11 +79,11 @@ function updateGoals(list, level, attempt, summary = false) {
 export function createCampaignUI() {
   const hud = document.querySelector('#campaign-hud');
   const goalsList = document.querySelector('#attempt-goals');
-  const goalsScroll = document.querySelector('#attempt-goals-scroll');
   const clock = document.querySelector('#attempt-clock');
   const clockLabel = document.querySelector('#attempt-clock-label');
   const readyHint = document.querySelector('#attempt-ready');
   const details = document.querySelector('#attempt-details');
+  const retryEmpty = document.querySelector('#attempt-retry-empty');
   const overtime = document.querySelector('#attempt-overtime');
   const dialog = document.querySelector('#attempt-result');
   const mapButton = document.querySelector('#attempt-map');
@@ -97,7 +97,7 @@ export function createCampaignUI() {
       if (visible) goalsList.replaceChildren();
     },
     update(level, attempt) {
-      const { ticks, started, result, status: attemptStatus = '' } = attempt;
+      const { ticks, started, result, outOfAmmo, status: attemptStatus = '' } = attempt;
       const ready = !started && !result;
       const label = ready ? 'Ready' : 'Medal time left';
       if (clockLabel.textContent !== label) clockLabel.textContent = label;
@@ -108,8 +108,8 @@ export function createCampaignUI() {
       const status = remaining === 0 && !result?.medal ? 'Medal window closed' : '';
       if (overtime.textContent !== status) overtime.textContent = status;
       if (details.textContent !== attemptStatus) details.textContent = attemptStatus;
+      retryEmpty.hidden = !outOfAmmo || Boolean(result);
       updateGoals(goalsList, level, attempt);
-      if (attempt.fresh) goalsScroll.scrollTop = 0;
     },
     showResult(level, attempt, saved, sessionOnly) {
       const { ticks, result } = attempt;

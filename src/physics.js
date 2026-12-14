@@ -46,7 +46,7 @@ function contactPoint(body, contact) {
   return { x, y, z };
 }
 
-export function createRoundPhysics({ observe, trackGiftSlides = false } = {}) {
+export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = false } = {}) {
   const world = new World({ gravity: new Vec3(0, -9.81, 0), allowSleep: true });
   // The world swaps these each step. Use body IDs so removing a shot preserves other contacts.
   world.collisionMatrix = new ObjectCollisionMatrix();
@@ -540,7 +540,9 @@ export function createRoundPhysics({ observe, trackGiftSlides = false } = {}) {
       if (hitPresent?.role === 'present') shot.hitPresent = true;
       if (hitPresent?.role === 'present' && !pendingGiftBursts.has(body)) {
         const speed = contact.getImpactVelocityAlongNormal();
-        if (speed >= minimumSecondarySpeed) {
+        const directShot = shot.grounded || shot.ricocheted ? undefined : shot;
+        // A rejected contact still pushes the gift through the normal collision solver.
+        if (speed >= minimumSecondarySpeed && canOpenGift?.(hitPresent.index, directShot) !== false) {
           // Capture the approach before the contact solver changes the shot's velocity.
           const normal = contact.bi === body ? contact.ni : contact.ni.negate();
           const approach = projectile.velocity.vsub(body.velocity);
@@ -559,7 +561,7 @@ export function createRoundPhysics({ observe, trackGiftSlides = false } = {}) {
               ...ammoImpact,
             },
           });
-          observe?.('aimContact', { kind: 'gift', index: hitPresent.index, shot: shot.grounded ? undefined : shot });
+          observe?.('aimContact', { kind: 'gift', index: hitPresent.index, shot: directShot });
         }
       }
       const attachedShot = attachedShots.get(body);

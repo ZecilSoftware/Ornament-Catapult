@@ -287,6 +287,81 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       }
     });
 
+    await t.test('a fresh shot that opens the red gift first still fails Rip the Ribbon', async () => {
+      await start(3);
+      try {
+        await shoot(...gift12);
+        assert.match((await read()).result?.failure ?? '', /in order/);
+        assert.match(await page.locator('#attempt-summary').textContent(), /in order/);
+      } finally {
+        await leave();
+      }
+    });
+
+    await t.test('Keep the Star still fails on an upper-tier shot', async () => {
+      await start(25);
+      try {
+        await shoot(...aimedShots.fir[2]);
+        assert.equal((await read()).result?.failure, 'The upper tier was hit.');
+      } finally {
+        await leave();
+      }
+    });
+
+    await t.test('Loose Cargo hides the Super Bauble callout at the launch cap and can be retried', async () => {
+      await start(12);
+      const details = page.locator('#attempt-details');
+      const callout = page.locator('#ammo-callout');
+      const grabTarget = page.locator('.ornament-grab-target');
+      const retry = page.getByRole('region', { name: 'Level goals' })
+        .getByRole('button', { name: 'Retry Level', exact: true });
+      const originalSize = page.viewportSize();
+      try {
+        const launchLimit = campaignLevels.find(({ id }) => id === 12).setup.launchLimit;
+        for (let shot = 1; shot < launchLimit; shot += 1) await shoot(100, 90, -65, 1);
+        assert.match(await details.textContent(), /Loaded Super.*1 launches left/);
+        assert.equal(await callout.isVisible(), true);
+        assert.equal(await retry.isVisible(), false);
+
+        await shoot(100, 90, -65, 1);
+        assert.match(await details.textContent(), /No launches left/);
+        assert.equal(await callout.isVisible(), false);
+        assert.doesNotMatch(await page.locator('#round-status').textContent(), /loaded/i);
+        assert.equal(await grabTarget.isVisible(), false);
+        assert.equal(await page.evaluate(() => window.routeProbe.fire(1, 90, -65)), false);
+        const spent = await read();
+        assert.equal(spent.launches, launchLimit);
+        assert.equal(spent.result, undefined);
+        assert.equal(spent.state, 'missed');
+        assert.equal(await page.locator('#chaos-score-value').textContent(), '−010000');
+        await advance(1);
+        assert.ok((await read()).ticks > spent.ticks);
+        assert.equal(await page.locator('#chaos-score-value').textContent(), '−010000');
+
+        for (const size of [{ width: 320, height: 640 }, { width: 280, height: 200 }]) {
+          await page.setViewportSize(size);
+          await retry.scrollIntoViewIfNeeded();
+          await retry.click({ trial: true });
+          const button = await retry.boundingBox();
+          const status = await details.boundingBox();
+          assert.ok(button.y >= status.y + status.height, 'Retry is below the launch status');
+          assert.ok(button.x >= 0 && button.x + button.width <= size.width, 'Retry fits the screen width');
+          assert.ok(button.y >= 0 && button.y + button.height <= size.height, 'Retry can be scrolled fully into view');
+        }
+        await retry.click();
+        assert.equal((await read()).launches, 0);
+        assert.equal((await read()).ticks, 0);
+        assert.match(await details.textContent(), /Loaded Standard.*10 launches left/);
+        assert.equal(await retry.isVisible(), false);
+        assert.equal(await grabTarget.isVisible(), true);
+        await shoot(100, 90, -65, 1);
+        assert.equal(await callout.isVisible(), true);
+      } finally {
+        await page.setViewportSize(originalSize);
+        await leave();
+      }
+    });
+
     await t.test('missing the escape makes a later hat return current again', async () => {
       await start(28);
       try {
@@ -377,7 +452,8 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
         await start(id);
         try {
           await openingRoutes[id]?.();
-          const { goals, aimTarget } = await read();
+          const { goals, aimTarget, result } = await read();
+          assert.equal(result, undefined, 'The authored opening must leave the attempt in play');
           assert.ok(aimTarget, `Core goals incomplete: ${JSON.stringify(goals)}`);
           const checklist = page.locator('#attempt-goals');
           const boxes = checklist.getByRole('checkbox');
@@ -393,6 +469,9 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
             assert.ok(route, `Missing replay aim for ${target.label}`);
             await shoot(...route);
             assert.equal(await boxes.nth(openingRows + step).getAttribute('aria-checked'), 'true');
+            if (step + 1 < level.aimRoute.length) {
+              assert.equal((await read()).result, undefined, 'A correct nonfinal shot must leave the attempt in play');
+            }
           }
           const finish = await read();
           assert.ok(finish.result?.medal, JSON.stringify(finish));

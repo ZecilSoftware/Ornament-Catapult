@@ -82,48 +82,49 @@
           </article>
         </div>
       </section>
-      <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status" tabindex="-1" hidden>
-        <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
-        <p id="ammo-callout" aria-hidden="true" hidden>
-          <strong></strong>
-          <span></span>
-        </p>
-        <div id="playfield-error" hidden>
-          <p role="alert" tabindex="-1">This browser could not start the playfield. WebGL 2 is required.</p>
-          <button id="error-files" type="button">Back to files</button>
+      <div id="playfield-layout">
+        <div id="viewport" role="region" aria-label="Playfield" aria-describedby="round-status" tabindex="-1" hidden>
+          <p id="round-status" class="visually-hidden" role="status">Loading playfield…</p>
+          <p id="ammo-callout" aria-hidden="true" hidden>
+            <strong></strong>
+            <span></span>
+          </p>
+          <div id="playfield-error" hidden>
+            <p role="alert" tabindex="-1">This browser could not start the playfield. WebGL 2 is required.</p>
+            <button id="error-files" type="button">Back to files</button>
+          </div>
+          <output id="chaos-score" aria-labelledby="chaos-score-label">
+            <span id="chaos-score-label">SCORE</span>
+            <span id="chaos-score-value">000000</span>
+            <span id="miss-penalty" aria-hidden="true" hidden></span>
+          </output>
+          <div class="game-menu">
+            <button id="game-menu-toggle" type="button" aria-label="Game menu" aria-expanded="false" aria-controls="game-menu-panel" disabled>
+              <span class="hamburger-icon" aria-hidden="true"></span>
+            </button>
+            <div id="game-menu-panel" hidden>
+              <button id="reset" type="button" hidden>Reset</button>
+              <button id="effects" type="button" aria-label="Enhanced effects" aria-pressed="false" hidden>FX</button>
+              <button id="sound" type="button" aria-pressed="false" hidden>Sound</button>
+              <button id="music" type="button" aria-pressed="false" hidden>Music</button>
+              <button id="exit-to-main-menu" type="button">Exit to main menu</button>
+              <button id="install-app" type="button" hidden>Install app</button>
+              <p id="install-hint" hidden>Share → Add to Home Screen</p>
+            </div>
+          </div>
         </div>
-        <output id="chaos-score" aria-labelledby="chaos-score-label">
-          <span id="chaos-score-label">SCORE</span>
-          <span id="chaos-score-value">000000</span>
-          <span id="miss-penalty" aria-hidden="true" hidden></span>
-        </output>
         <div id="campaign-hud" hidden>
           <section class="attempt-goals" aria-labelledby="attempt-goals-heading">
             <h2 id="attempt-goals-heading">Level goals</h2>
-            <div id="attempt-goals-scroll" role="region" aria-label="Goal checklist" tabindex="0">
-              <ul id="attempt-goals" class="goal-checklist" role="list" aria-live="polite"></ul>
-              <p id="attempt-details" role="status"></p>
-            </div>
+            <ul id="attempt-goals" class="goal-checklist" role="list" aria-live="polite"></ul>
+            <p id="attempt-details" role="status"></p>
+            <button id="attempt-retry-empty" type="button" hidden>Retry Level</button>
           </section>
           <div class="attempt-timer">
             <span id="attempt-clock-label">Ready</span>
             <strong id="attempt-clock"></strong>
             <small id="attempt-ready">Grab or use aim keys</small>
             <span id="attempt-overtime" role="status"></span>
-          </div>
-        </div>
-        <div class="game-menu">
-          <button id="game-menu-toggle" type="button" aria-label="Game menu" aria-expanded="false" aria-controls="game-menu-panel" disabled>
-            <span class="hamburger-icon" aria-hidden="true"></span>
-          </button>
-          <div id="game-menu-panel" hidden>
-            <button id="reset" type="button">Reset</button>
-            <button id="effects" type="button" aria-label="Enhanced effects" aria-pressed="false" hidden>FX</button>
-            <button id="sound" type="button" aria-pressed="false" hidden>Sound</button>
-            <button id="music" type="button" aria-pressed="false" hidden>Music</button>
-            <button id="exit-to-main-menu" type="button">Exit to main menu</button>
-            <button id="install-app" type="button" hidden>Install app</button>
-            <p id="install-hint" hidden>Share → Add to Home Screen</p>
           </div>
         </div>
       </div>
