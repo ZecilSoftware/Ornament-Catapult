@@ -369,7 +369,7 @@ test('music falls back to the synthesized loop and preserves the music controls'
     await play.click();
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
     await page.getByRole('button', { name: 'Free Play', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.6) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
     assert.deepEqual(await snapshot(), playing);
@@ -402,7 +402,7 @@ test('music falls back to the synthesized loop and preserves the music controls'
     assert.equal(visible.starts.length, 3);
     assert.ok(visible.starts[2] > 0 && visible.starts[2] < playing.duration);
     assert.equal(visible.stops, 2);
-    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.5) < 0.001);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.6) < 0.001);
 
     await music.click();
     assert.equal(await music.getAttribute('aria-pressed'), 'false');
@@ -417,6 +417,11 @@ test('music falls back to the synthesized loop and preserves the music controls'
     assert.equal(await music.getAttribute('aria-pressed'), 'true');
     assert.equal(await sound.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await snapshot(), { ...visible, starts: [...visible.starts, 0], stops: 3 });
+    await page.getByRole('button', { name: 'Exit to main menu', exact: true }).click();
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 1) < 0.001);
+    await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    await page.getByRole('button', { name: 'Play level', exact: true }).click();
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.6) < 0.001);
   });
 });
 
