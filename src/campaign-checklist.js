@@ -84,7 +84,7 @@ const parallelOpeningSteps = {
   ],
   18: [
     { ordered: true, steps: [
-      ['Knock the bells off a galloping reindeer before aiming at either marked fir.', 'gallopDropped'],
+      ['Knock the bells off a galloping reindeer before sticking a shot to either marked fir.', 'gallopDropped'],
     ] },
     { steps: [
       ['Stick a shot to the left marked fir.', 'gallopLeft', 1, 'gallopDropped'],

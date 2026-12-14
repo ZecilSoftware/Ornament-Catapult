@@ -259,14 +259,40 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
     };
 
     const live = page.locator('#attempt-goals');
+    const results = page.locator('#result-goals');
+    async function assertGoalCopy(list, level) {
+      const rows = await list.locator('li').allTextContents();
+      assert.equal(rows.length, level.goals.length, level.name);
+      for (const [index, text] of rows.entries()) {
+        assert.doesNotMatch(text, /\baim(?:s|ed|ing)?\b|\bstep \d+ of \d+\b/i, `${level.name}, goal ${index + 1}`);
+      }
+    }
+
     async function assertLiveRow(label, checked, state) {
       const checkbox = page.getByRole('checkbox', { name: label, exact: true });
       const row = live.locator('li').filter({ has: checkbox });
       assert.equal(await row.getByRole('checkbox').getAttribute('aria-checked'), String(checked), label);
-      const progress = await row.locator('.goal-progress').textContent();
-      assert.match(progress, state, label);
-      assert.doesNotMatch(progress, /^(?:Aim|Step) \d+ of \d+/, label);
+      assert.match(await row.locator('.goal-progress').textContent(), state, label);
     }
+
+    await t.test('the second marked gift shows only its status in the HUD and results', async () => {
+      await start(3);
+      const progress = (list) => list.locator('li').nth(1).locator('.goal-progress').textContent();
+      const secondGift = 'Second, open the marked red gift on the right with a fresh shot.';
+      try {
+        assert.equal(await live.locator('li').nth(1).getByRole('checkbox', { name: secondGift, exact: true }).count(), 1);
+        assert.equal(await progress(live), 'Locked');
+        await shoot(...gift11);
+        assert.equal(await live.locator('li').nth(1).getAttribute('aria-current'), 'step');
+        assert.equal(await progress(live), 'Current');
+        await click('#game-menu-toggle');
+        await click('#exit-to-main-menu');
+        assert.equal(await results.locator('li').nth(1).getByRole('checkbox', { name: secondGift, exact: true, checked: false }).count(), 1);
+        assert.equal(await progress(results), 'Incomplete');
+      } finally {
+        await leave();
+      }
+    });
 
     await t.test('the walking reindeer schedule waits for the first aim input', async () => {
       await start(6, false);
@@ -382,7 +408,6 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
 
     await t.test('finale tracks the two opening sequences independently and preserves partial results', async () => {
       await start(30);
-      const results = page.locator('#result-goals');
       const checkedRows = (list) => list.getByRole('checkbox').evaluateAll((boxes) => boxes.map((box) => ({
         label: document.getElementById(box.getAttribute('aria-labelledby')).textContent,
         checked: box.getAttribute('aria-checked'),
@@ -451,19 +476,20 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
 
         await start(id);
         try {
+          await assertGoalCopy(live, level);
           await openingRoutes[id]?.();
           const { goals, aimTarget, result } = await read();
           assert.equal(result, undefined, 'The authored opening must leave the attempt in play');
           assert.ok(aimTarget, `Core goals incomplete: ${JSON.stringify(goals)}`);
-          const checklist = page.locator('#attempt-goals');
-          const boxes = checklist.getByRole('checkbox');
+          const boxes = live.getByRole('checkbox');
           const openingRows = await boxes.count() - level.aimRoute.length;
           assert.ok(openingRows >= level.objectives.length - 1);
-          assert.equal(await checklist.getByRole('checkbox', { checked: true }).count(), openingRows);
+          assert.equal(await live.getByRole('checkbox', { checked: true }).count(), openingRows);
           for (const [step, target] of level.aimRoute.entries()) {
             assert.deepEqual((await read()).aimTarget, target);
-            const active = checklist.locator('[aria-current="step"]');
+            const active = live.locator('[aria-current="step"]');
             assert.match(await active.textContent(), new RegExp(target.label));
+            assert.equal(await active.locator('.goal-progress').textContent(), 'Current');
             assert.equal(await boxes.nth(openingRows + step).getAttribute('aria-checked'), 'false');
             const route = aimedShots[target.kind][target.index];
             assert.ok(route, `Missing replay aim for ${target.label}`);
@@ -475,7 +501,8 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
           }
           const finish = await read();
           assert.ok(finish.result?.medal, JSON.stringify(finish));
-          assert.equal(await page.locator('#result-goals').getByRole('checkbox', { checked: false }).count(), 0);
+          assert.equal(await results.getByRole('checkbox', { checked: false }).count(), 0);
+          await assertGoalCopy(results, level);
           assert.ok(finish.launches >= 2, 'The clear uses multiple launches');
           if (level.setup?.launchLimit) assert.ok(finish.launches <= level.setup.launchLimit);
           caseTest.diagnostic(`${name} · ${finish.result.medal} · ${(finish.result.ticks / 60).toFixed(2)} s · ${finish.launches} launches`);
