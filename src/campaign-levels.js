@@ -18,6 +18,7 @@ export const campaignLevels = [
     aimRoute: [lowerTier, rightGrove] },
   { id: 3, name: "Rip the Ribbon", x: 22, y: 55,
     limits: { gold: 12, silver: 24, bronze: 39 }, objectives: [],
+    setup: { hint: 'Use direct hits on the marked gifts. Bounces leave them intact.' },
     aimRoute: [plumGift, redGift] },
   { id: 4, name: "Special Delivery", x: 13, y: 43,
     limits: { gold: 17, silver: 29, bronze: 46 },
