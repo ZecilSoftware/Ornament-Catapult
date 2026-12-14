@@ -135,6 +135,12 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
     async function runShots(...routes) {
       for (const route of routes) await shoot(...route);
     }
+    async function startFinaleFreezeChain() {
+      await shoot(30, -8, -5, 2.5);
+      await frost('walking', -4.7, false);
+      await shoot(...middle);
+      await frost('helping', -6.5, false);
+    }
     const openingRoutes = {
       2: async () => runShots(middle),
       4: async () => {
@@ -238,10 +244,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       },
       29: async () => runShots(bankNear, bankFar),
       30: async () => {
-        await shoot(30, -8, -5, 2.5);
-        await frost('walking', -4.7, false);
-        await shoot(...middle);
-        await frost('helping', -6.5, false);
+        await startFinaleFreezeChain();
         await runShots(deliveryLeft, deliveryRight);
         await deer();
         await advance(25);
@@ -253,6 +256,68 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       gift: { 11: gift11, 12: gift12 },
       grove: [left, right],
     };
+
+    const live = page.locator('#attempt-goals');
+    async function assertLiveRow(label, checked, state) {
+      const checkbox = page.getByRole('checkbox', { name: label, exact: true });
+      const row = live.locator('li').filter({ has: checkbox });
+      assert.equal(await row.getByRole('checkbox').getAttribute('aria-checked'), String(checked), label);
+      assert.match(await row.locator('.goal-progress').textContent(), state, label);
+    }
+
+    await t.test('missing the escape makes a later hat return current again', async () => {
+      await start(28);
+      try {
+        await frost();
+        await until(({ frosty }) => frosty[0].phase === 'escaping', 24);
+        await assertLiveRow('Let a helper return that hat.', true, /Complete$/);
+        await assertLiveRow('Freeze that Frosty during his escape.', false, /Current$/);
+
+        // Spend Ice away from Frosty and wait for the next walk with Standard loaded.
+        await shoot(100, 90, -65, 1);
+        await frost();
+        await assertLiveRow('Let a helper return that hat.', false, /Current$/);
+        await assertLiveRow('Freeze that Frosty during his escape.', false, /Locked$/);
+      } finally {
+        await leave();
+      }
+    });
+
+    await t.test('finale tracks the two opening sequences independently and preserves partial results', async () => {
+      await start(30);
+      const results = page.locator('#result-goals');
+      const checkedRows = (list) => list.getByRole('checkbox').evaluateAll((boxes) => boxes.map((box) => ({
+        label: document.getElementById(box.getAttribute('aria-labelledby')).textContent,
+        checked: box.getAttribute('aria-checked'),
+      })));
+
+      try {
+        assert.equal(await live.getByRole('checkbox').count(), 10);
+        await assertLiveRow('Freeze Frosty.', false, /Current$/);
+        await assertLiveRow('Freeze his first helper while Frosty is frozen.', false, /Locked$/);
+        await assertLiveRow('Drop a bell set in the marked lane.', false, /Current$/);
+        await assertLiveRow('Let a later reindeer carry that set off screen.', false, /Locked$/);
+
+        await startFinaleFreezeChain();
+        await assertLiveRow('Freeze Frosty.', true, /Complete$/);
+        await assertLiveRow('Freeze his first helper while Frosty is frozen.', true, /Complete$/);
+        await assertLiveRow('Let a replacement thaw both.', false, /Current/);
+        await assertLiveRow('Drop a bell set in the marked lane.', false, /Current$/);
+
+        await runShots(deliveryLeft, deliveryRight);
+        await deer();
+        await assertLiveRow('Drop a bell set in the marked lane.', true, /Complete$/);
+        await assertLiveRow('Let a later reindeer carry that set off screen.', false, /Current$/);
+
+        const partial = await checkedRows(live);
+        await click('#game-menu-toggle');
+        await click('#exit-to-main-menu');
+        assert.equal((await read()).result.abandoned, true);
+        assert.deepEqual(await checkedRows(results), partial);
+      } finally {
+        await leave();
+      }
+    });
 
     for (const level of campaignLevels) {
       const { id, limits, name } = level;

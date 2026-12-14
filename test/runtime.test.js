@@ -4256,7 +4256,7 @@ test('the campaign keeps playing after the medal window and offers a clean retry
     await page.setViewportSize({ width: 320, height: 640 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(() => {
-      Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 });
+      Object.defineProperty(window, 'devicePixelRatio', { value: 0.125 });
       let nextFrame;
       let now = 0;
       window.advanceFrames = (count) => {
@@ -4389,7 +4389,7 @@ test('small campaign playfields keep the goals, open Game menu and ornament grab
         assert.deepEqual(geometry, { inside: true, separate: true, grabbable: true }, label);
 
         if (level === 30) {
-          assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), 7, label);
+          assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), 10, label);
           await menu.click();
           const checklist = goals.getByRole('region', { name: 'Goal checklist' });
           const grabBox = await grab.boundingBox();

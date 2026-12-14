@@ -255,6 +255,8 @@ Most goals can be completed after the medal window closes. The briefing lists th
 
 The campaign playfield shows a large countdown in the lower right and a checklist in the lower left. Opening goals, their tracked milestones, and each aimed target have individual read-only checkboxes. Ordered rows show their step number and whether the step is current, locked, or complete. Counts show partial progress within a step, such as one of two delivered gifts. Checks follow the live goal state, so a recovery chain that restarts clears its earlier checks. The results show the same checklist at the end of the attempt.
 
+In Second Chance, missing the escape window and knocking off Frosty's hat on a later crossing makes the hat return current again. In the finale, the two freezes and thaw form one checklist sequence, and dropping and recovering the bells form another. Both sequences are available from the start and advance independently.
+
 The checklist uses larger type and spacing, with a compact layout on short screens that keeps the Draw readout beside the Game menu. At zero, the timer marks the medal window closed while the player can continue working on the goals. A finish on the final Bronze tick still earns Bronze. Finishing later earns no medal and leaves the next location locked.
 
 On narrow playfields, **Level goals** stays visible while the checklist and status details scroll within a bounded panel. Swipe or scroll inside the checklist, or focus it with Tab and use the arrow keys. On short, narrow playfields, the panel also leaves room above for the open Game menu. The loaded ornament and its grab area stay clear.

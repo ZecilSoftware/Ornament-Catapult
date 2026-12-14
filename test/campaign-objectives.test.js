@@ -139,6 +139,52 @@ test('parallel checklist goals tick independently of their combined opening obje
   assert.deepEqual(rows().map(({ complete }) => complete), [true, true, false, false]);
 });
 
+test('Second Chance waits for the new hat return after missing the first escape', () => {
+  const level = campaignLevels[27];
+  const tracker = track(level.id);
+  const rows = () => campaignChecklist(level, {
+    goals: [{ count: 0, target: 1 }, { count: 0, target: 2 }],
+    milestones: tracker.checklistMilestones(0),
+  });
+  tracker.observe('hatLoss', { loss: 1, main: true, standard: true, crossing: 1 });
+  tracker.observe('hatReturned', { loss: 1 });
+  assert.equal(rows()[1].complete, true);
+  assert.equal(rows()[2].current, true);
+
+  // The first escape went by without an Ice hit. A new crossing supplies a new hat.
+  tracker.observe('hatLoss', { loss: 2, main: true, standard: true, crossing: 2 });
+  assert.equal(sample(tracker).hatReturn, 1);
+  assert.equal(rows()[0].complete, true);
+  assert.equal(rows()[1].complete, false);
+  assert.equal(rows()[1].current, true);
+  assert.equal(rows()[2].current, false);
+
+  tracker.observe('hatReturned', { loss: 2 });
+  assert.equal(rows()[1].complete, true);
+  assert.equal(rows()[2].current, true);
+});
+
+test('the finale rearms its double-freeze checklist after a solo thaw', () => {
+  const level = campaignLevels[29];
+  const tracker = track(level.id);
+  const rows = () => campaignChecklist(level, {
+    goals: level.objectives.map(({ target }) => ({ count: 0, target })),
+    milestones: tracker.checklistMilestones(0),
+  });
+  tracker.observe('hatLoss', { loss: 1, main: true, ice: true });
+  tracker.observe('treeHit', { reactionId: 1, superBauble: true });
+  for (const body of [1, 2, 3, 4, 5]) tracker.observe('detach', { reactionId: 1, body, starting: true });
+  assert.equal(rows()[1].complete, true);
+  assert.equal(rows()[2].current, true);
+
+  tracker.observe('hatReturned', { loss: 1 });
+  assert.equal(sample(tracker).coldSnap, 1);
+  assert.equal(rows()[1].complete, false);
+  assert.equal(rows()[1].current, true);
+  assert.equal(rows()[2].current, false);
+  assert.equal(rows()[4].current, true, 'The parallel bell sequence remains available');
+});
+
 test('an earlier shot cannot steal credit after the opening goal or advance two targets', () => {
   const level = campaignLevels[1];
   const tracker = createCampaignObjectives(level);
