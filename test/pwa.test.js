@@ -74,6 +74,14 @@ test('a subpath build offers installation in the compact menu and plays offline'
 
   await context.setOffline(true);
   await page.reload();
+  const titleMusic = await page.evaluate(async () => {
+    const response = await fetch('audio/music/mickeyscat-jazz-christmas-theme-background-music-no-copyright-644339.mp3');
+    const bytes = await response.arrayBuffer();
+    const audio = new OfflineAudioContext(1, 1, 44100);
+    return { status: response.status, duration: (await audio.decodeAudioData(bytes)).duration };
+  });
+  assert.equal(titleMusic.status, 200);
+  assert.ok(titleMusic.duration > 18);
   await play.click();
   await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
   await page.getByRole('button', { name: 'Free Play', exact: true }).click();

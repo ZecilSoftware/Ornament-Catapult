@@ -138,13 +138,15 @@ A charged release plays a short slingshot snap. A tree hit produces a deeper thu
 
 The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any cues from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
 
-## ZEC-372 background music
+## Background music
 
-An original bell-like melody plays softly over a plucked accompaniment. It begins on the title screen after a browser-recognized gesture and keeps looping through Play and Reset. The mix leaves room for the launch, impact, and Santa cues.
+Mickeyscat’s Jazz Christmas Theme starts on the title screen after a browser-recognized gesture and continues through the menus and Free Play. Each time a campaign level opens from the Atlas, the game draws uniformly from the other recordings, excluding the previous level’s pick when more than one track is available. Retry Level keeps playing the same recording. Returning to the menus brings back the title theme. Tracks loop during play, and switching recordings uses a short crossfade. If a recording fails to load, the original synthesized bell melody plays in its place.
 
 **Music** beside **Play** and in the **Game menu** controls the soundtrack. It starts enabled, carries its setting through Play and Reset, and plays during the game at 50% of the title-screen volume. Turning Music back on starts the loop from the beginning. **Sound** in the Game menu controls the gameplay effects independently.
 
 Music pauses when the window loses focus or the tab is hidden. It resumes from the same point once the tab is visible and focused again, provided Music is still on.
+
+Source recordings go in `public/audio/music/` as lowercase, hyphen-separated MP3 filenames. Export music with a clean loop boundary and record the source and license for each addition. Each recording and arrangement must be public domain or licensed for use and redistribution with the game.
 
 ## ZEC-359 gift bursts
 

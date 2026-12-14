@@ -247,8 +247,9 @@ test('root and nested installations create and erase independent cookie saves', 
   });
 });
 
-test('music follows its own toggle, plays at half gain in-game, and resumes after focus returns', async () => {
+test('music falls back to the synthesized loop and preserves the music controls', async () => {
   await withBrowserPage(async (page, url) => {
+    await page.route('**/audio/music/*.mp3', (route) => route.fulfill({ status: 404 }));
     await page.addInitScript(() => {
       const AudioContext = window.AudioContext;
       window.music = { starts: [], stops: 0 };
@@ -259,15 +260,19 @@ test('music follows its own toggle, plays at half gain in-game, and resumes afte
         document.dispatchEvent(new Event('visibilitychange'));
       };
       window.AudioContext = class extends AudioContext {
-        createBufferSource() {
-          const source = super.createBufferSource();
-          const connect = source.connect.bind(source);
-          const start = source.start.bind(source);
-          const stop = source.stop.bind(source);
-          source.connect = (node) => {
-            if (source.loop) window.musicGain = node.gain;
+        createGain() {
+          const gain = super.createGain();
+          const connect = gain.connect.bind(gain);
+          gain.connect = (node) => {
+            if (node === this.destination) window.musicGain = gain.gain;
             return connect(node);
           };
+          return gain;
+        }
+        createBufferSource() {
+          const source = super.createBufferSource();
+          const start = source.start.bind(source);
+          const stop = source.stop.bind(source);
           source.start = (...args) => {
             if (source.loop) {
               window.music.starts.push(args[1]);
@@ -366,6 +371,81 @@ test('music follows its own toggle, plays at half gain in-game, and resumes afte
     assert.equal(await sound.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await snapshot(), { ...visible, starts: [...visible.starts, 0], stops: 3 });
   });
+});
+
+test('recorded music loops, crossfades and avoids consecutive level picks', async () => {
+  const fixedMusicRoll = {
+    name: 'test-music-roll',
+    transform(source, id) {
+      if (id.endsWith('/src/main.js')) return source.replace('Math.random() * candidates.length', '0');
+    },
+  };
+  await withBrowserPage(async (page, url) => {
+    const requests = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('.mp3')) requests.push(new URL(request.url()).pathname);
+    });
+    await page.addInitScript(() => {
+      window.recordings = { starts: [], fades: [] };
+      const AudioContext = window.AudioContext;
+      window.AudioContext = class extends AudioContext {
+        createBufferSource() {
+          const source = super.createBufferSource();
+          const start = source.start.bind(source);
+          const stop = source.stop.bind(source);
+          source.start = (...args) => {
+            if (source.loop) window.recordings.starts.push(source.buffer.duration);
+            start(...args);
+          };
+          source.stop = (when) => {
+            if (source.loop && when > this.currentTime) window.recordings.fades.push(when - this.currentTime);
+            stop(when);
+          };
+          return source;
+        }
+      };
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const waitForStarts = (count) => page.waitForFunction((n) => window.recordings.starts.length >= n, count);
+    const abandon = async () => {
+      await button('Game menu').tap();
+      await button('Abandon Level').tap();
+    };
+
+    await page.goto(url);
+    await page.getByRole('heading', { name: 'Ornament Catapult' }).tap();
+    await waitForStarts(1);
+    assert.equal(requests.length, 1);
+    assert.match(requests[0], /\/mickeyscat-jazz-christmas-theme-background-music-no-copyright-644339\.mp3$/);
+    await button('Play').tap();
+    await button('Slot 1, New game').tap();
+    await page.getByLabel('Player name').fill('Tester');
+    await button('Start game').tap();
+    await button('Play level').tap();
+    await waitForStarts(2);
+    assert.notEqual(requests[1], requests[0]);
+    await abandon();
+    await button('Retry Level').tap();
+    assert.equal(requests.length, 2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.ornament-grab-target').tap();
+    await page.waitForFunction(() => document.querySelector('#attempt-clock-label').textContent === 'Medal time left');
+    await abandon();
+    await button('Back to Map').tap();
+    await waitForStarts(3);
+    assert.equal(requests.length, 2, 'returning to the Atlas reuses the title buffer');
+    await button('Play level').tap();
+    await waitForStarts(4);
+    assert.equal(requests.length, 3);
+    assert.notEqual(requests[2], requests[1]);
+    assert.notEqual(requests[2], requests[0]);
+
+    const { starts, fades } = await page.evaluate(() => window.recordings);
+    assert.equal(starts[2], starts[0]);
+    assert.ok(starts.every((duration) => duration > 18), 'started recorded buffers');
+    assert.equal(fades.length, 3);
+    assert.ok(fades.every((duration) => duration > 0.25 && duration <= 0.3 + 1e-6));
+  }, [fixedMusicRoll]);
 });
 
 async function installChargeClock(page) {

@@ -4,23 +4,37 @@ import { join, relative, sep } from 'node:path';
 import { defineConfig } from 'vite';
 
 const workerTemplate = new URL('./src/service-worker.js', import.meta.url);
+const musicModule = 'virtual:music-library';
 
-function appServiceWorker() {
+async function listPublicFiles(publicDir) {
+  return (await readdir(publicDir, { withFileTypes: true, recursive: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(publicDir, join(entry.parentPath, entry.name)).split(sep).join('/'))
+    .sort();
+}
+
+function appPublicAssets() {
   let publicDir;
 
   return {
-    name: 'ornament-catapult-service-worker',
-    apply: 'build',
+    name: 'ornament-catapult-public-assets',
     configResolved(config) {
       publicDir = config.publicDir;
+    },
+    resolveId(id) {
+      if (id === musicModule) return '\0' + musicModule;
+    },
+    async load(id) {
+      if (id !== '\0' + musicModule) return;
+      const files = await listPublicFiles(publicDir);
+      const tracks = files.filter((file) => /^audio\/music\/[^/]+\.mp3$/i.test(file));
+      return `export default ${JSON.stringify(tracks)};`;
     },
     generateBundle: {
       order: 'post',
       async handler(_options, bundle) {
         const worker = await readFile(workerTemplate, 'utf8');
-        const publicFiles = (await readdir(publicDir, { withFileTypes: true, recursive: true }))
-          .filter((entry) => entry.isFile())
-          .map((entry) => relative(publicDir, join(entry.parentPath, entry.name)).split(sep).join('/'));
+        const publicFiles = await listPublicFiles(publicDir);
         const files = [...Object.keys(bundle), ...publicFiles].sort();
         const hash = createHash('sha256').update(worker).update(JSON.stringify(files));
         for (const file of files) {
@@ -39,4 +53,4 @@ function appServiceWorker() {
   };
 }
 
-export default defineConfig({ plugins: [appServiceWorker()] });
+export default defineConfig({ plugins: [appPublicAssets()] });

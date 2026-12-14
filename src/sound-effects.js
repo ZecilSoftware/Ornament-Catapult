@@ -1,22 +1,17 @@
-import { renderBackgroundMusic } from './background-music.js';
+import { createMusicPlayback } from './music-playback.js';
 
 const impactInterval = 0.09;
 const secondaryInterval = 0.14;
 const minimumBounceSpeed = 0.75;
 
-export function createSoundEffects({ music = false } = {}) {
+export function createSoundEffects({ music = false, titleMusic } = {}) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   const voices = new Set();
   let context;
   let resume;
-  let musicBuffer;
-  let musicSource;
-  let musicGain;
+  const musicPlayback = music ? createMusicPlayback(titleMusic) : undefined;
   let musicEnabled = music && Boolean(AudioContext);
   let musicActive = true;
-  let musicVolume = 1;
-  let musicOffset = 0;
-  let musicStartedAt = 0;
   let snapBuffer;
   let hoBuffer;
   let oofBuffer;
@@ -27,32 +22,8 @@ export function createSoundEffects({ music = false } = {}) {
   let nextSecondary = 0;
 
   function startMusic() {
-    if (!musicEnabled || !musicActive || musicSource || disposed || context?.state !== 'running') return;
-    try {
-      musicBuffer ??= renderBackgroundMusic(context);
-      if (!musicGain) {
-        musicGain = context.createGain();
-        musicGain.gain.value = musicVolume;
-        musicGain.connect(context.destination);
-      }
-      const source = context.createBufferSource();
-      source.buffer = musicBuffer;
-      source.loop = true;
-      source.connect(musicGain);
-      musicStartedAt = context.currentTime;
-      source.start(musicStartedAt, musicOffset);
-      musicSource = source;
-    } catch {
-      // Background music is optional even when the other cues can play.
-    }
-  }
-
-  function stopMusic() {
-    if (!musicSource) return;
-    musicOffset = (musicOffset + (context.currentTime - musicStartedAt)) % musicBuffer.duration;
-    musicSource.stop();
-    musicSource.disconnect();
-    musicSource = undefined;
+    if (!musicEnabled || !musicActive || disposed || context?.state !== 'running') return;
+    musicPlayback.start(context);
   }
 
   function resumeAudio() {
@@ -324,20 +295,19 @@ export function createSoundEffects({ music = false } = {}) {
     setMusicEnabled(value) {
       musicEnabled = Boolean(value && music && AudioContext);
       if (musicEnabled) startMusic();
-      else {
-        stopMusic();
-        musicOffset = 0;
-      }
+      else musicPlayback?.pause(true);
     },
     setMusicActive(value) {
       if (value === musicActive) return;
       musicActive = value;
-      if (!musicActive) stopMusic();
+      if (!musicActive) musicPlayback?.pause();
       else if (musicEnabled && context) resumeAudio();
     },
     setMusicVolume(value) {
-      musicVolume = value;
-      if (musicGain) musicGain.gain.setTargetAtTime(value, context.currentTime, 0.01);
+      musicPlayback?.setVolume(value);
+    },
+    setMusicTrack(url) {
+      musicPlayback?.select(url);
     },
     unlock,
     launch,
@@ -349,14 +319,11 @@ export function createSoundEffects({ music = false } = {}) {
     dispose() {
       disposed = true;
       reset();
-      stopMusic();
-      musicGain?.disconnect();
+      musicPlayback?.dispose();
       context?.removeEventListener('statechange', startMusic);
       context?.close().catch(() => {});
       context = undefined;
       resume = undefined;
-      musicBuffer = undefined;
-      musicGain = undefined;
       snapBuffer = undefined;
       hoBuffer = undefined;
       oofBuffer = undefined;
