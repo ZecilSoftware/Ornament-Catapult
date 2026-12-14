@@ -4,6 +4,7 @@ import { bindFileSelect } from './file-select.js';
 import { createCampaignUI } from './campaign-ui.js';
 import { bindWorldMap } from './world-map.js';
 import { createSoundEffects } from './sound-effects.js';
+import musicFiles from 'virtual:music-library';
 import './style.css';
 import './title-screen.css';
 import './file-select.css';
@@ -31,6 +32,11 @@ const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
 const gameplayMusicVolume = 0.5;
 const sound = createSoundEffects({ music: true });
+const titleMusicPath = 'audio/music/mickeyscat-jazz-christmas-theme-background-music-no-copyright-644339.mp3';
+const titleMusic = musicFiles.includes(titleMusicPath) ? musicUrl(titleMusicPath) : undefined;
+const levelMusic = musicFiles.filter((file) => file !== titleMusicPath).map(musicUrl);
+let lastLevelMusic;
+sound.setMusicTrack(titleMusic);
 const roundLabels = {
   ready: 'Ready. Hold the ornament to charge, drag to aim, and release to fire.',
   'in-flight': 'In flight',
@@ -183,6 +189,18 @@ function showTitle() {
   playButton.focus();
 }
 
+function musicUrl(file) {
+  return new URL(import.meta.env.BASE_URL + file, document.baseURI).href;
+}
+
+function selectLevelMusic() {
+  const candidates = levelMusic.length > 1
+    ? levelMusic.filter((track) => track !== lastLevelMusic)
+    : levelMusic;
+  lastLevelMusic = candidates[Math.floor(Math.random() * candidates.length)];
+  sound.setMusicTrack(lastLevelMusic);
+}
+
 function leavePlayfield() {
   resultDialog.close();
   runtime?.saveCheckpoint();
@@ -195,6 +213,7 @@ function leavePlayfield() {
   error.hidden = true;
   titleScreen.hidden = true;
   sound.setMusicVolume(1);
+  sound.setMusicTrack(titleMusic);
 }
 
 function showFiles() {
@@ -276,6 +295,7 @@ function startGame(index, file, event, level) {
   });
 
   if (runtime) {
+    if (level) selectLevelMusic();
     if (!enhancedEffects) runtime.setEnhancedEffects(false);
     effectsButton.hidden = !runtime.supportsEnhancedEffects;
     effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));

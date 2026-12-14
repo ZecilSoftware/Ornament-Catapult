@@ -155,13 +155,15 @@ After a half-second warmup, one second of consecutive visible-frame intervals ab
 
 The shared impact dispatch runs audio for tree hits, gift bursts, and secondary contacts alongside visual effects. It also delivers Santa hits and passes the current combo flags to the visual effects handler. Physics also captures each shot's first snow-contact speed for a quiet bounce cue. The score and miss notice still follow the shot result. Main hits have a 90 ms cooldown. Secondary cues require at least 0.75 world units per second of closing speed and wait 140 ms after any played impact. Reset and muting stop active cue voices and clear both cooldowns. The runtime closes the context on disposal. The page exposes Sound when the browser provides the AudioContext API.
 
-## ZEC-372 background music
+## Background music
 
-`src/background-music.js` synthesizes an original eight-bar score into a mono Web Audio buffer with wrapped release tails. One looping buffer source feeds a dedicated GainNode. Its gain starts at 1 on the title screen and transitions to 0.5 on Play. Effects use their existing cue gains. The score is bundled as code and works offline.
+`vite.config.js` exposes the MP3 files directly in `public/audio/music/` as `virtual:music-library`. Track names use lowercase letters and hyphens, with a separate source and license record for additions. The same public-asset scan feeds the production service worker’s precache, so recordings are available offline after the release installs. The full library is about 70 MiB. The player fetches and decodes only the requested track using a base-relative URL, including under deployments such as `/ornaments/`.
 
-`src/main.js` creates the audio engine before Play and passes it to the runtime. Trusted mouse down, touch or pen release, and keyboard input can unlock its lazy context while the title is visible. Music starts after the context is running. The title and in-game Music buttons share a default-on setting. The in-game Sound toggle only controls cue playback. Turning Music off stops its source and clears the loop position. Turning it on reuses the cached buffer. Play and Reset keep the current loop position.
+`src/main.js` reserves `mickeyscat-jazz-christmas-theme-background-music-no-copyright-644339.mp3` for the title, menus, and Free Play. Opening a campaign level from the Atlas draws from the remaining MP3s, omitting the last level pick when alternatives exist. Retry Level keeps the selected track, and exiting the level restores the title theme. The page shares its lazy Web Audio context between the soundtrack and gameplay cues. A trusted mouse, touch, pen, or keyboard input unlocks it.
 
-Window `blur` and `focus` and document `visibilitychange` gate music independently of both settings. Pausing stops the loop source and saves its offset from the audio clock. Once the page is visible and focused, enabled music starts a new source at the saved offset using the existing context. Page or runtime disposal releases the source and gain node and closes the context.
+`src/music-playback.js` loops decoded buffers through a dedicated gain bus at full menu volume and half gameplay volume. During track changes the outgoing loop plays until the new buffer is ready, then the two sources crossfade over 300 ms. A superseded request cannot replace the current track. A missing track or failed fetch or decode uses the original eight-bar score synthesized by `src/background-music.js`.
+
+The two Music buttons share one setting, enabled by default. Muting stops all music sources and resets the loop offset. Window focus and page visibility pause music and preserve the active track’s offset. The Sound button controls gameplay cues independently. Audio engine disposal aborts pending music work, releases the audio nodes, and closes the context.
 
 ## ZEC-359 gift bursts
 
