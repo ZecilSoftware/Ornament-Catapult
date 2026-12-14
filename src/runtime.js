@@ -519,7 +519,7 @@ export function createRuntime({
     }
     if (setup.launchLimit) {
       const left = setup.launchLimit - launches;
-      details.push(left ? `${left} launches left` : 'No launches left');
+      details.push(left === 0 ? 'No launches left' : left === 1 ? '1 launch left' : `${left} launches left`);
     }
     if (setup.santaReturn && visit.visits === 1 && !visit.active && objectives.firstDeliveryOpened) {
       details.push(visit.canStart ? 'Open a starting gift to call Santa back' : 'Waiting for Santa to be ready to return');
@@ -705,10 +705,12 @@ export function createRuntime({
     }
     if (attempt) {
       const totals = objectives?.sample(checkpointScore, { bellsSettled: setup.reindeer && crossing.bellsSettled, toyParked: round.toyParked });
-      const exhausted = setup.failOnExhaustion && !hasAmmo() && state !== 'in-flight' &&
-        objectives.needsAnotherAimShot(activeShots.keys());
-      const failure = objectives.failure ?? (exhausted ? 'You used all your launches before completing the goals.' : undefined);
-      publishAttempt(attempt.advance(events, checkpointScore, totals, failure));
+      const aimRouteComplete = totals.aimRoute === level.aimRoute.length;
+      const exhausted = !hasAmmo() && state !== 'in-flight' && (
+        objectives.needsAnotherAimShot(activeShots.keys()) ||
+        (aimRouteComplete && !activeShots.size && reactionTime <= 0 && !round.hasMovingProps && !objectives.openingGoalPending)
+      );
+      publishAttempt(attempt.advance(events, checkpointScore, totals, objectives.failure, exhausted));
     }
     if (scoreNeedsSaving || round.tick - lastSavedTick >= 60) saveCheckpoint();
   }

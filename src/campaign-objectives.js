@@ -312,6 +312,10 @@ export function createCampaignObjectives(level) {
       }
       return true;
     },
+    get openingGoalPending() {
+      return (parkingTicks > 0 && parkingTicks < 30) ||
+        (frozen.size > 0 && level.objectives.some(({ event }) => event === 'afterThaw'));
+    },
     get aimTarget() { return aimRouteOpen ? aimRoute[aimStep] : undefined; },
     get firstDeliveryOpened() { return counts.santaGift > 0; },
     get failure() { return failure; },

@@ -50,7 +50,7 @@ export function createAttempt(level) {
     addPoints(category, points) {
       if (points) pointsByCategory.set(category, (pointsByCategory.get(category) ?? 0) + points);
     },
-    advance(events, score, totals = {}, failure) {
+    advance(events, score, totals = {}, failure, exhausted = false) {
       if (result) return;
       ticks += 1;
       goals = goals.map(({ count, target }, index) => ({
@@ -59,6 +59,7 @@ export function createAttempt(level) {
       }));
       if (failure) finish(score, false, failure);
       else if (goals.every(({ count, target }) => count === target)) finish(score, false);
+      else if (exhausted) finish(score, false, 'You used all your launches before completing the goals.');
       return snapshot();
     },
     abandon(score) {
