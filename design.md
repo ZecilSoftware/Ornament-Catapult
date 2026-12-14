@@ -238,16 +238,18 @@ The atlas uses the goals and medal times in [the campaign plan](levels.md). Ever
 
 | Levels | What the challenges ask of the player |
 | --- | --- |
-| 1–5 | Learn the fir, bauble, and gift lanes. Call Santa with a gift burst and open a delivery. Build 40,000 net chaos. |
+| 1–5 | Switch from the main fir to a grove tree, open two marked gifts in order, and combine a 50,000-point score with two aimed shots. |
 | 6–10 | Lead moving characters and aim repeat shots at grove trees. Use a Super Bauble to start a large reaction and earn a combo. |
-| 11–15 | Wait for the payoff from an earlier shot, including a thaw, a toy landing, or a bell recovery. Marked outlines show the targets and their destinations. |
+| 11–15 | Budget launches around a thaw, a toy landing, or a bell recovery. Use the remaining shots to hit the named targets. |
 | 16–20 | Interrupt an active rescue, keep two actors frozen at once, lead a faster crossing, and plan around Santa’s refill cooldown. |
 | 21–25 | Bank shots, combine reactions with character goals, build permanent score after a thaw, and protect the upper tier. |
-| 26–30 | Park two marked toys together, interrupt a bell retriever, freeze Frosty during his escape, land two distinct banks in eight launches, and complete four overlapping goals in the finale. |
+| 26–30 | Park two marked toys together, interrupt a bell retriever, and freeze Frosty during his escape. Level 29 fits two specific banks and two direct shots into eight launches. The finale combines four opening goals and three aimed targets. |
+
+Each level has an ordered sequence of direct shots. First Flurry and Rip the Ribbon begin with their first target active. In the other levels, settle the opening goals before launching at the next target. The HUD names each active target and a ring marks the active gift or grove fir. Shots fired before a target activates and snow bounces give no sequence credit. Opening either of Rip the Ribbon’s required gifts out of order ends the attempt.
 
 Every attempt starts with Standard ammo. The briefing lists special reload sequences, and the HUD shows the loaded and next bauble when a level uses them. The marked bells must land in the outlined lane where a later reindeer can reach them. Parking goals require a direct shot on each marked toy after it lands and a shared half-second at rest inside the patch. Try a low draw to keep the toys close. On the bank challenges, the briefing gives keyboard routes for the left edge of the main fir.
 
-Most goals can be completed after the medal window closes. **Keep the Star** ends on any qualifying upper-tier contact, including the star or a hanging bauble on that tier. In **Two for the Show**, the eighth shot and its reactions can still finish the level. The launcher stays empty after that shot, and the Game menu can start a fresh attempt.
+Most goals can be completed after the medal window closes. The briefing lists the launch allowance from level 11 onwards. The last shot and its reactions can still finish a capped level. **Keep the Star** ends on any qualifying upper-tier contact, including the star or a hanging bauble on that tier. Existing Atlas medals and unlocks remain on the save file. New attempts use the revised goals and medal cutoffs.
 
 ## Campaign HUD and results
 

@@ -559,6 +559,7 @@ export function createRoundPhysics({ observe, trackGiftSlides = false } = {}) {
               ...ammoImpact,
             },
           });
+          observe?.('aimContact', { kind: 'gift', index: hitPresent.index, shot: shot.grounded ? undefined : shot });
         }
       }
       const attachedShot = attachedShots.get(body);
@@ -819,6 +820,9 @@ export function createRoundPhysics({ observe, trackGiftSlides = false } = {}) {
       }
       const projectile = shot.body;
       if (impact.target === 'tree') {
+        if (!shot.grounded && !shot.ricocheted) {
+          observe?.('aimContact', { kind: 'fir', index: impact.branchIndex, shot });
+        }
         observe?.('treeHit', impact);
         observe?.('reactionStarted', impact);
         treeImpacts.push(impact);

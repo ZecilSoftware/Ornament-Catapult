@@ -39,6 +39,8 @@ export function createCampaignMarkers(scene, setup) {
     for (const gift of santaPresents) deliveryMarkers.push(circle(gift, 0.52));
   }
   for (const index of setup.markedTrees ?? []) circle(sideTrees[index], 1);
+  const aimMarker = circle({ x: 0, z: 0 }, 0.85);
+  aimMarker.visible = false;
   if (setup.parking) rectangle(...setup.parking.patch);
   if (setup.reindeer?.marked) {
     const { x, z, halfWidth, halfDepth } = bellDropLane;
@@ -46,7 +48,14 @@ export function createCampaignMarkers(scene, setup) {
   }
 
   return {
-    update(round, toys) {
+    update(round, toys, target) {
+      const position = target?.kind === 'grove' ? sideTrees[target.index]
+        : target?.kind === 'gift' ? round.gifts[target.index].position : undefined;
+      aimMarker.visible = Boolean(position);
+      if (position) {
+        aimMarker.position.x = position.x;
+        aimMarker.position.z = position.z;
+      }
       for (const [index, marker] of deliveryMarkers.entries()) {
         const body = round.extraGifts[index];
         marker.visible = Boolean(body.world);
