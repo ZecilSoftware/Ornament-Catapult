@@ -306,6 +306,60 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       }
     });
 
+    await t.test('Loose Cargo hides the Super Bauble callout at the launch cap and can be retried', async () => {
+      await start(12);
+      const details = page.locator('#attempt-details');
+      const callout = page.locator('#ammo-callout');
+      const grabTarget = page.locator('.ornament-grab-target');
+      const retry = page.getByRole('region', { name: 'Level goals' })
+        .getByRole('button', { name: 'Retry Level', exact: true });
+      const originalSize = page.viewportSize();
+      try {
+        const launchLimit = campaignLevels.find(({ id }) => id === 12).setup.launchLimit;
+        for (let shot = 1; shot < launchLimit; shot += 1) await shoot(100, 90, -65, 1);
+        assert.match(await details.textContent(), /Loaded Super.*1 launches left/);
+        assert.equal(await callout.isVisible(), true);
+        assert.equal(await retry.isVisible(), false);
+
+        await shoot(100, 90, -65, 1);
+        assert.match(await details.textContent(), /No launches left/);
+        assert.equal(await callout.isVisible(), false);
+        assert.doesNotMatch(await page.locator('#round-status').textContent(), /loaded/i);
+        assert.equal(await grabTarget.isVisible(), false);
+        assert.equal(await page.evaluate(() => window.routeProbe.fire(1, 90, -65)), false);
+        const spent = await read();
+        assert.equal(spent.launches, launchLimit);
+        assert.equal(spent.result, undefined);
+        assert.equal(spent.state, 'missed');
+        assert.equal(await page.locator('#chaos-score-value').textContent(), '−010000');
+        await advance(1);
+        assert.ok((await read()).ticks > spent.ticks);
+        assert.equal(await page.locator('#chaos-score-value').textContent(), '−010000');
+
+        for (const size of [{ width: 320, height: 640 }, { width: 280, height: 200 }]) {
+          await page.setViewportSize(size);
+          await retry.scrollIntoViewIfNeeded();
+          await retry.click({ trial: true });
+          const button = await retry.boundingBox();
+          const status = await details.boundingBox();
+          assert.ok(button.y >= status.y + status.height, 'Retry is below the launch status');
+          assert.ok(button.x >= 0 && button.x + button.width <= size.width, 'Retry fits the screen width');
+          assert.ok(button.y >= 0 && button.y + button.height <= size.height, 'Retry can be scrolled fully into view');
+        }
+        await retry.click();
+        assert.equal((await read()).launches, 0);
+        assert.equal((await read()).ticks, 0);
+        assert.match(await details.textContent(), /Loaded Standard.*10 launches left/);
+        assert.equal(await retry.isVisible(), false);
+        assert.equal(await grabTarget.isVisible(), true);
+        await shoot(100, 90, -65, 1);
+        assert.equal(await callout.isVisible(), true);
+      } finally {
+        await page.setViewportSize(originalSize);
+        await leave();
+      }
+    });
+
     await t.test('missing the escape makes a later hat return current again', async () => {
       await start(28);
       try {

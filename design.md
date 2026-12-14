@@ -251,7 +251,7 @@ Each level has an ordered sequence of direct shots. First Flurry and Rip the Rib
 
 Every attempt starts with Standard ammo. The briefing lists special reload sequences, and the HUD shows the loaded and next bauble when a level uses them. The marked bells must land in the outlined lane where a later reindeer can reach them. Parking goals require a direct shot on each marked toy after it lands and a shared half-second at rest inside the patch. Try a low draw to keep the toys close. On the bank challenges, the briefing gives keyboard routes for the left edge of the main fir.
 
-Most goals can be completed after the medal window closes. The briefing lists the launch allowance from level 11 onwards. The last shot and its reactions can still finish a capped level. **Keep the Star** ends on any qualifying upper-tier contact, including the star or a hanging bauble on that tier. Existing Atlas medals and unlocks remain on the save file. New attempts use the revised goals and medal cutoffs.
+Most goals can be completed after the medal window closes. The briefing lists the launch allowance from level 11 onwards. After the last allowed launch, the HUD shows **No launches left** and offers **Retry Level** below the checklist. While the launcher is empty, the last shot and its reactions can still finish the level. Retry starts a fresh attempt with Standard ammo and the full allowance. **Keep the Star** ends on any qualifying upper-tier contact, including the star or a hanging bauble on that tier. Existing Atlas medals and unlocks remain on the save file. New attempts use the revised goals and medal cutoffs.
 
 ## Campaign HUD and results
 
