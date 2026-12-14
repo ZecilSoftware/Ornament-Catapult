@@ -3,6 +3,7 @@ import { createMusicPlayback } from './music-playback.js';
 const impactInterval = 0.09;
 const secondaryInterval = 0.14;
 const minimumBounceSpeed = 0.75;
+const foregroundHold = 0.022;
 
 export function createSoundEffects({ music = false, titleMusic } = {}) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
@@ -47,12 +48,13 @@ export function createSoundEffects({ music = false, titleMusic } = {}) {
     }
   }
 
-  function play(source, duration, volume, delay = 0) {
+  function play(source, duration, volume, delay = 0, hold = 0) {
     const gain = context.createGain();
     const start = context.currentTime + delay;
     const end = start + duration;
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(volume, start + 0.004);
+    if (hold) gain.gain.setValueAtTime(volume, start + 0.004 + hold);
     gain.gain.exponentialRampToValueAtTime(0.001, end);
     source.connect(gain);
     gain.connect(context.destination);
@@ -72,16 +74,16 @@ export function createSoundEffects({ music = false, titleMusic } = {}) {
     source.stop(end);
   }
 
-  function tone(type, start, end, duration, volume, delay = 0) {
+  function tone(type, start, end, duration, volume, delay = 0, hold = 0) {
     const oscillator = context.createOscillator();
     const time = context.currentTime + delay;
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(start, time);
     oscillator.frequency.exponentialRampToValueAtTime(end, time + duration);
-    play(oscillator, duration, volume, delay);
+    play(oscillator, duration, volume, delay, hold);
   }
 
-  function playCrunch(volume, rate = 1) {
+  function playCrunch(volume, rate = 1, hold = 0) {
     const duration = 0.075;
     if (!snapBuffer) {
       snapBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
@@ -95,12 +97,12 @@ export function createSoundEffects({ music = false, titleMusic } = {}) {
     const source = context.createBufferSource();
     source.buffer = snapBuffer;
     source.playbackRate.value = rate;
-    play(source, duration / rate, volume);
+    play(source, duration / rate, volume, 0, hold);
   }
 
   function playSnap() {
-    playCrunch(0.42);
-    tone('triangle', 260, 72, 0.07, 0.12);
+    playCrunch(0.42, 1, foregroundHold);
+    tone('triangle', 360, 92, 0.08, 0.28, 0, foregroundHold);
   }
 
   function launch() {
@@ -137,8 +139,8 @@ export function createSoundEffects({ music = false, titleMusic } = {}) {
     if (primary) {
       nextImpact = now + impactInterval;
       const tree = target === 'tree';
-      tone('triangle', tree ? 175 : 255, tree ? 54 : 94, 0.14, 0.09 + strength * 0.15);
-      tone('sine', tree ? 880 : 660, tree ? 730 : 490, 0.11, 0.02 + strength * 0.04);
+      tone('triangle', tree ? 175 : 255, tree ? 54 : 94, 0.14, 0.16 + strength * 0.20, 0, foregroundHold);
+      tone('sine', tree ? 880 : 660, tree ? 730 : 490, 0.11, 0.05 + strength * 0.08, 0, foregroundHold);
     } else if (target === 'ground') {
       tone('triangle', 170, 64, 0.075, 0.025 + strength * 0.075);
     } else {

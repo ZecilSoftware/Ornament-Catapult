@@ -134,7 +134,7 @@ Reduced motion and FX off also remove the extra softening and contact shading. O
 
 ## ZEC-344 gameplay sound
 
-A charged release plays a short slingshot snap. A tree hit produces a deeper thump, a gift burst pops, and a snow landing or loose decoration contact adds a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
+A charged release plays a short slingshot snap. A tree hit produces a deeper thump, and a gift burst pops. The snap and direct-hit cues have a stronger attack so they carry over the music. Snow landings and loose decoration contacts add a quieter bounce or chime. Brief cooldowns keep rapid contacts from crowding the mix. Cancelled holds and short taps stay silent.
 
 The game starts quietly and enables audio on the first mouse, touch, or keyboard interaction. The **Sound** toggle in the **Game menu** mutes the cues immediately. **Reset** cuts off any cues from the old round and keeps the current Sound setting. Sound is independent of FX. Aiming, launch, scoring, and replay work with sound muted or unavailable.
 
@@ -142,7 +142,7 @@ The game starts quietly and enables audio on the first mouse, touch, or keyboard
 
 Mickeyscat’s Jazz Christmas Theme starts on the title screen after a browser-recognized gesture and continues through the menus and Free Play. Each time a campaign level opens from the Atlas, the game draws uniformly from the other recordings, excluding the previous level’s pick when more than one track is available. Retry Level keeps playing the same recording. Returning to the menus brings back the title theme. Tracks loop during play, and switching recordings uses a short crossfade. If a recording fails to load, the original synthesized bell melody plays in its place.
 
-**Music** beside **Play** and in the **Game menu** controls the soundtrack. It starts enabled and carries its setting through Play and Reset. Music plays at full volume on the title screen, save-file selector, and Atlas. It plays at 60% during Free Play and campaign levels. Turning Music back on starts the loop from the beginning. Gameplay effects play at 100% of their individual cue levels when **Sound** is enabled. The **Sound** toggle in the Game menu controls them independently.
+**Music** beside **Play** and in the **Game menu** controls the soundtrack. It starts enabled and carries its setting through Play and Reset. Music plays at full volume on the title screen, save-file selector, and Atlas. It plays at 40% during Free Play and campaign levels. Louder campaign recordings are level-matched before mixing so they leave room for the gameplay cues. Turning Music back on starts the loop from the beginning. Gameplay effects play at 100% of their individual cue levels when **Sound** is enabled. The **Sound** toggle in the Game menu controls them independently.
 
 Music pauses when the window loses focus or the tab is hidden. It resumes from the same point once the tab is visible and focused again, provided Music is still on.
 

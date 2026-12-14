@@ -369,7 +369,7 @@ test('music falls back to the synthesized loop and preserves the music controls'
     await play.click();
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
     await page.getByRole('button', { name: 'Free Play', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.6) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.4) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
     assert.deepEqual(await snapshot(), playing);
@@ -402,7 +402,7 @@ test('music falls back to the synthesized loop and preserves the music controls'
     assert.equal(visible.starts.length, 3);
     assert.ok(visible.starts[2] > 0 && visible.starts[2] < playing.duration);
     assert.equal(visible.stops, 2);
-    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.6) < 0.001);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.4) < 0.001);
 
     await music.click();
     assert.equal(await music.getAttribute('aria-pressed'), 'false');
@@ -421,7 +421,7 @@ test('music falls back to the synthesized loop and preserves the music controls'
     await page.waitForFunction(() => Math.abs(window.musicGain.value - 1) < 0.001);
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
     await page.getByRole('button', { name: 'Play level', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.6) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.4) < 0.001);
   });
 });
 
@@ -616,6 +616,118 @@ test('first mouse and touch releases play the snap, hits play on contact, and re
       assert.deepEqual(await calls(), afterReset);
     }
   }, [renderProbe]);
+});
+
+test('a real shot cuts through the recorded soundtrack', async (t) => {
+  await withBrowserPage(async (page, url) => {
+    await page.route('**/audio/music/*.mp3', (route) => route.continue({
+      url: new URL('/audio/music/hitslab-christmas-christmas-music-634313.mp3', url).href,
+    }));
+    await page.addInitScript(() => {
+      const AudioContext = window.AudioContext;
+      const mix = { blocks: [], cues: [], trackDuration: 0 };
+      window.gameMix = mix;
+      const meterModule = URL.createObjectURL(new Blob([`
+        class StemMeter extends AudioWorkletProcessor {
+          musicEnergy = 0;
+          effectsEnergy = 0;
+          count = 0;
+          process([channels]) {
+            if (channels.length < 2) return true;
+            const energy = (samples) => samples.reduce((sum, sample) => sum + sample ** 2, 0);
+            this.musicEnergy += energy(channels[0]);
+            this.effectsEnergy += energy(channels[1]);
+            this.count += channels[0].length;
+            if (this.count >= 1024) {
+              this.port.postMessage({
+                time: (currentFrame + channels[0].length) / sampleRate,
+                music: Math.sqrt(this.musicEnergy / this.count),
+                effects: Math.sqrt(this.effectsEnergy / this.count),
+              });
+              this.musicEnergy = this.effectsEnergy = this.count = 0;
+            }
+            return true;
+          }
+        }
+        registerProcessor('stem-meter', StemMeter);
+      `], { type: 'text/javascript' }));
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          this.stems = this.createChannelMerger(2);
+          // Sample the real output signals on separate channels without changing the audible mix.
+          this.audioWorklet.addModule(meterModule).then(() => {
+            const meter = new AudioWorkletNode(this, 'stem-meter');
+            meter.port.onmessage = ({ data }) => mix.blocks.push(data);
+            this.stems.connect(meter).connect(this.destination);
+          });
+        }
+        createGain() {
+          const gain = super.createGain();
+          const connect = gain.connect.bind(gain);
+          const ramp = gain.gain.linearRampToValueAtTime.bind(gain.gain);
+          let cue = false;
+          gain.gain.linearRampToValueAtTime = (...args) => {
+            cue = true;
+            return ramp(...args);
+          };
+          gain.connect = (node) => {
+            if (node === this.destination) connect(this.stems, 0, cue ? 1 : 0);
+            return connect(node);
+          };
+          return gain;
+        }
+        trackStart(source) {
+          const start = source.start.bind(source);
+          source.start = (when, offset) => {
+            if (source.loop) {
+              mix.trackDuration = source.buffer.duration;
+              start(when, 85);
+            } else {
+              mix.cues.push(when);
+              start(when, offset);
+            }
+          };
+          return source;
+        }
+        createBufferSource() { return this.trackStart(super.createBufferSource()); }
+        createOscillator() { return this.trackStart(super.createOscillator()); }
+      };
+    });
+
+    await page.setViewportSize({ width: 640, height: 480 });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Music', exact: true }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Slot 1, New game' }).click();
+    await page.getByLabel('Player name').fill('Tester');
+    await page.getByRole('button', { name: 'Start game' }).click();
+    await page.getByRole('button', { name: 'Play level', exact: true }).click();
+    await page.getByRole('button', { name: 'Game menu' }).click();
+    await page.getByRole('button', { name: 'Music', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.gameMix.blocks.at(-1)?.music > 0.03);
+    assert.ok(await page.evaluate(() => window.gameMix.trackDuration > 18), 'recorded track decoded');
+    await page.getByRole('region', { name: 'Playfield' }).press('Enter');
+    await page.waitForFunction(() => {
+      const { blocks, cues } = window.gameMix;
+      return cues.length >= 4 && blocks.at(-1)?.time > cues[2] + 0.2;
+    });
+    const musicPeak = await page.evaluate(() =>
+      window.gameMix.blocks.reduce((peak, block) => Math.max(peak, block.music), 0));
+    assert.ok(musicPeak < 0.145, `hot recording was trimmed (peak RMS ${musicPeak.toFixed(3)})`);
+    const blocksByCue = await page.evaluate(() => {
+      const { blocks, cues } = window.gameMix;
+      return [cues[0], cues[2]].map((time) =>
+        blocks.filter((block) => block.time >= time && block.time < time + 0.1));
+    });
+    for (const [name, blocks] of [['launch', blocksByCue[0]], ['impact', blocksByCue[1]]]) {
+      const strongest = blocks.reduce((peak, block) => block.effects > peak.effects ? block : peak);
+      t.diagnostic(`${name}: effects RMS ${strongest.effects.toFixed(3)}, music RMS ${strongest.music.toFixed(3)}`);
+      assert.ok(strongest.music > 0.01, `recorded music plays during the ${name}`);
+      assert.ok(strongest.effects > Math.max(0.12, strongest.music * 1.2), `${name} is distinct over the music`);
+    }
+  });
 });
 
 test('the game still launches when Web Audio is unavailable', async () => {

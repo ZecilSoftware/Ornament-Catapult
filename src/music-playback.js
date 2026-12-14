@@ -1,9 +1,27 @@
 import { renderBackgroundMusic } from './background-music.js';
 
 const crossfadeSeconds = 0.3;
+const campaignRmsCeiling = 0.30;
+
+function campaignTrackGain(buffer) {
+  const windowSamples = Math.round(buffer.sampleRate * 0.025);
+  let peak = 0;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    const samples = buffer.getChannelData(channel);
+    for (let start = 0; start < samples.length; start += windowSamples) {
+      const end = Math.min(start + windowSamples, samples.length);
+      let energy = 0;
+      // Sample every eighth frame to limit the cost of metering long recordings.
+      for (let i = start; i < end; i += 8) energy += samples[i] ** 2;
+      peak = Math.max(peak, Math.sqrt(energy / Math.ceil((end - start) / 8)));
+    }
+  }
+  return Math.min(1, campaignRmsCeiling / peak);
+}
 
 export function createMusicPlayback(titleTrack) {
   const voices = new Set();
+  const trackGains = new WeakMap();
   let context;
   let output;
   let volume = 1;
@@ -34,6 +52,7 @@ export function createMusicPlayback(titleTrack) {
       if (controller.signal.aborted) return;
       recording = buffer;
       if (requestedTrack === titleTrack) titleBuffer = buffer;
+      else trackGains.set(buffer, campaignTrackGain(buffer));
     } catch {
       if (controller.signal.aborted) return;
       recording = null;
@@ -57,6 +76,7 @@ export function createMusicPlayback(titleTrack) {
 
     try {
       const buffer = recording ?? (fallback ??= renderBackgroundMusic(context));
+      const trackGain = trackGains.get(buffer) ?? 1;
       const now = context.currentTime;
       if (!output) {
         output = context.createGain();
@@ -65,7 +85,7 @@ export function createMusicPlayback(titleTrack) {
       }
 
       const gain = context.createGain();
-      gain.gain.value = current ? 0 : 1;
+      gain.gain.value = current ? 0 : trackGain;
       gain.connect(output);
       const source = context.createBufferSource();
       source.buffer = buffer;
@@ -79,7 +99,7 @@ export function createMusicPlayback(titleTrack) {
       if (current) {
         const end = now + crossfadeSeconds;
         gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(1, end);
+        gain.gain.linearRampToValueAtTime(trackGain, end);
         const outgoing = current.gain.gain;
         const level = outgoing.value;
         outgoing.cancelScheduledValues(now);
