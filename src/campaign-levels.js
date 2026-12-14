@@ -60,7 +60,7 @@ export const campaignLevels = [
     aimRoute: [leftGrove] },
   { id: 12, name: "Loose Cargo", x: 51, y: 38,
     limits: { gold: 19, silver: 33, bronze: 53 },
-    objectives: [{ event: 'giftSlide', target: 1, label: "Make a loose ornament strike an intact starting gift and move that gift at least 0.20 units horizontally from that contact." }],
+    objectives: [{ event: 'giftSlide', target: 1, label: "Make a loose ornament strike an intact starting gift. The gift must move horizontally from that contact." }],
     setup: { launchLimit: 10, ammo: ['super'] },
     aimRoute: [rightGrove] },
   { id: 13, name: "Snow Parking", x: 42, y: 34,
