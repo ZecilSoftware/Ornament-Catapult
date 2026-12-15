@@ -4776,6 +4776,7 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
     const label = page.locator('#attempt-clock-label');
     const clock = page.locator('#attempt-clock');
     const hint = page.locator('#attempt-ready');
+    const grab = page.locator('.ornament-grab-target');
     const touch = await touchInput(page);
     const grabPoint = async () => {
       await page.waitForFunction(() => {
@@ -4783,7 +4784,7 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
         const box = grab.getBoundingClientRect();
         return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === grab;
       }, undefined, { polling: 20 });
-      const { x, y, width, height } = await page.locator('.ornament-grab-target').boundingBox();
+      const { x, y, width, height } = await grab.boundingBox();
       return { x: x + width / 2, y: y + height / 2 };
     };
     const verifyReady = async () => {
@@ -4814,8 +4815,7 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
     await menu.press('ArrowDown');
     await verifyReady();
 
-    let point = await grabPoint();
-    await page.mouse.move(point.x, point.y);
+    await grab.hover();
     await page.mouse.down();
     await verifyStarted();
     await page.keyboard.press('Escape');
@@ -4827,8 +4827,14 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
     await button('Abandon Level').click();
     await button('Retry Level').click();
     await verifyReady();
+    const grabTop = await grab.evaluate((target) => target.style.top);
     await page.setViewportSize({ width: 390, height: 844 });
-    point = await grabPoint();
+    // Wait for the resize handler to reposition the target before measuring it.
+    await page.waitForFunction((previousTop) => {
+      const grab = document.querySelector('.ornament-grab-target');
+      return grab.style.top !== previousTop;
+    }, grabTop, { polling: 20 });
+    const point = await grabPoint();
     await touch('touchStart', [point]);
     await verifyStarted();
     await touch('touchCancel');

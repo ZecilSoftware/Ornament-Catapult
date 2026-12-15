@@ -113,19 +113,10 @@ test('each medalled clear unlocks its successor, and the finale records campaign
 test('a forbidden hit on the completion tick ends the attempt without a medal', () => {
   const level = campaignLevels[24];
   const attempt = createAttempt(level);
-  const clear = attempt.advance({ startingBauble: 7 }, 45_000, { aimRoute: 2 }, 'The upper tier was hit.', true);
+  const clear = attempt.advance({ startingBauble: 7 }, 45_000, { aimRoute: 2 }, 'The upper tier was hit.');
   assert.equal(clear.goals[0].count, 7);
   assert.equal(clear.result.failure, 'The upper tier was hit.');
   assert.equal(clear.result.medal, undefined);
   const progress = Object.fromEntries(campaignLevels.slice(0, 24).map(({ id }) => [id, { medal: 'bronze' }]));
   assert.equal(recordResult(progress, 25, clear.result), progress);
-});
-
-test('a complete final launch wins before launch exhaustion is applied', () => {
-  const level = campaignLevels[14];
-  const clear = createAttempt(level).advance({}, 10_000, { bellRecovery: 1, aimRoute: 2 }, undefined, true);
-  assert.equal(clear.result.medal, 'gold');
-  const failed = createAttempt(level).advance({}, 5_000, { bellRecovery: 1, aimRoute: 1 }, undefined, true);
-  assert.match(failed.result.failure, /used all your launches/);
-  assert.equal(failed.result.medal, undefined);
 });
