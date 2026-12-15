@@ -184,7 +184,7 @@ function bindGameControls() {
     dismissMenu();
     if (resultDialog.open) resultDialog.close();
     runtime?.reset();
-    viewport.focus();
+    focusPlayfield();
   }
   document.querySelector('#attempt-retry').addEventListener('click', retryLevel, options);
   document.querySelector('#attempt-restart').addEventListener('click', retryLevel, options);
@@ -193,6 +193,11 @@ function bindGameControls() {
     returnToMap();
   }, options);
   document.querySelector('#error-files').addEventListener('click', showFiles, options);
+}
+
+function focusPlayfield() {
+  viewport.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, left: 0 });
 }
 
 function showTitle() {
@@ -329,7 +334,7 @@ function startGame(index, file, event, level) {
     effectsButton.hidden = !runtime.supportsEnhancedEffects;
     effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));
     menuButton.disabled = false;
-    viewport.focus();
+    focusPlayfield();
     return;
   }
 

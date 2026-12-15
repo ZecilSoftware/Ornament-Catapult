@@ -345,7 +345,7 @@
   }
 
   #playfield-layout:has(#campaign-hud:not([hidden])):has(#attempt-goals li:nth-child(5)) { --goals-space: 12rem; }
-  #playfield-layout:has(#campaign-hud:not([hidden])):has(#attempt-goals li:nth-child(8)) { --goals-space: 15rem; }
+  #playfield-layout:has(#campaign-hud:not([hidden])):has(#attempt-goals li:nth-child(7)) { --goals-space: 15rem; }
 
   #campaign-hud:not([hidden]) {
     display: contents;
@@ -499,6 +499,15 @@
   #playfield-layout:has(#campaign-hud:not([hidden])) #exit-to-main-menu {
     width: 5rem;
   }
+}
+
+#campaign-hud .goal-checklist:has(> li:nth-child(7):last-child) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#campaign-hud .goal-checklist:has(> li:nth-child(7):last-child) li {
+  margin-bottom: 0;
 }
 
 @media (max-width: 22rem) {

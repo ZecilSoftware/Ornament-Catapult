@@ -278,6 +278,53 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       assert.match(await row.locator('.goal-progress').textContent(), state, label);
     }
 
+    await t.test('After the Thaw keeps its two-column goals below a steady playfield', async () => {
+      const originalSize = page.viewportSize();
+      const playfield = page.locator('#viewport');
+      const geometry = () => live.evaluate((list) => {
+        const field = document.querySelector('#viewport').getBoundingClientRect();
+        const panel = list.closest('section').getBoundingClientRect();
+        const rows = [...list.children].map((row) => row.getBoundingClientRect());
+        return {
+          scroll: window.scrollY,
+          top: field.top,
+          height: field.height,
+          panelTop: panel.top,
+          panelBottom: panel.bottom,
+          columns: new Set(rows.map((row) => row.left)).size,
+          rowsFit: rows.every((row) => row.top >= panel.top && row.bottom <= panel.bottom),
+        };
+      });
+      try {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.locator('.atlas-pin[data-level="24"]').click();
+        await page.locator('#play-level').click();
+        await advance(1 / 60);
+        for (const size of [{ width: 1440, height: 900 }, { width: 667, height: 375 }, { width: 320, height: 200 }]) {
+          await page.setViewportSize(size);
+          const layout = await geometry();
+          assert.equal(layout.columns, 2);
+          assert.ok(layout.rowsFit);
+          assert.ok(layout.panelTop >= layout.top + layout.height);
+          assert.equal(layout.scroll, 0);
+          if (size.width > 320) assert.ok(layout.panelBottom <= size.height);
+        }
+        const before = await geometry();
+        await playfield.press('=');
+        await advance(1 / 60);
+        await shoot(...middle);
+        const after = await geometry();
+        assert.equal(after.top, before.top);
+        assert.equal(after.height, before.height);
+        assert.equal(after.panelTop, before.panelTop);
+        assert.equal(after.scroll, 0);
+        assert.ok(after.rowsFit);
+      } finally {
+        await page.setViewportSize(originalSize);
+        await leave();
+      }
+    });
+
     await t.test('the second marked gift shows only its status in the HUD and results', async () => {
       await start(3);
       const progress = (list) => list.locator('li').nth(1).locator('.goal-progress').textContent();
