@@ -174,11 +174,13 @@ function bindGameControls() {
   exitButton.addEventListener('click', () => activeLevel ? runtime?.abandonAttempt() : showFiles(), options);
   document.querySelector('#attempt-map').addEventListener('click', returnToMap, options);
   function retryLevel() {
+    dismissMenu();
     if (resultDialog.open) resultDialog.close();
     runtime?.reset();
     viewport.focus();
   }
   document.querySelector('#attempt-retry').addEventListener('click', retryLevel, options);
+  document.querySelector('#attempt-restart').addEventListener('click', retryLevel, options);
   resultDialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     returnToMap();

@@ -84,6 +84,7 @@ export function createCampaignUI() {
   const readyHint = document.querySelector('#attempt-ready');
   const details = document.querySelector('#attempt-details');
   const overtime = document.querySelector('#attempt-overtime');
+  const restartButton = document.querySelector('#attempt-restart');
   const dialog = document.querySelector('#attempt-result');
   const mapButton = document.querySelector('#attempt-map');
   const records = document.querySelector('#result-records');
@@ -93,6 +94,7 @@ export function createCampaignUI() {
     dialog,
     showHUD(visible) {
       hud.hidden = !visible;
+      restartButton.hidden = true;
       if (visible) goalsList.replaceChildren();
     },
     update(level, attempt) {
@@ -106,6 +108,8 @@ export function createCampaignUI() {
       if (clock.textContent !== time) clock.textContent = time;
       const status = remaining === 0 && !result?.medal ? 'Medal window closed' : '';
       if (overtime.textContent !== status) overtime.textContent = status;
+      const hideRestart = !started || remaining > 0 || Boolean(result);
+      if (restartButton.hidden !== hideRestart) restartButton.hidden = hideRestart;
       if (details.textContent !== attemptStatus) details.textContent = attemptStatus;
       updateGoals(goalsList, level, attempt);
     },
