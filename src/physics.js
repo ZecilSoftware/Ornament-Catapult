@@ -46,7 +46,7 @@ function contactPoint(body, contact) {
   return { x, y, z };
 }
 
-export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = false } = {}) {
+export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = false, trackOrnamentTreeHits = false } = {}) {
   const world = new World({ gravity: new Vec3(0, -9.81, 0), allowSleep: true });
   // The world swaps these each step. Use body IDs so removing a shot preserves other contacts.
   world.collisionMatrix = new ObjectCollisionMatrix();
@@ -62,10 +62,13 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(ground);
 
+  // Only loose ornaments in Bank Holiday gain the matching tree collision mask.
+  const treeMask = projectileGroup | (trackOrnamentTreeHits ? propGroup : 0);
+  const looseOrnamentMask = projectileGroup | propGroup | groundGroup | (trackOrnamentTreeHits ? treeGroup : 0);
   const tree = new Body({
     position: new Vec3(0, 0, treeZ),
     collisionFilterGroup: treeGroup,
-    collisionFilterMask: projectileGroup,
+    collisionFilterMask: treeMask,
   });
   tree.addShape(new Cylinder(trunk.radius, trunk.radius * 1.18, trunk.height, 12),
     new Vec3(0, trunk.height / 2, 0));
@@ -75,7 +78,7 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
     const body = new Body({
       position: new Vec3(x, groundY, z),
       collisionFilterGroup: treeGroup,
-      collisionFilterMask: projectileGroup,
+      collisionFilterMask: treeMask,
     });
     for (const layer of evergreenLayers(height)) {
       // A tiny tip radius keeps Cannon's convex faces well formed at the visible cone tip.
@@ -93,7 +96,7 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
       mass: 4 - index,
       position: new Vec3(0, bottom, treeZ),
       collisionFilterGroup: treeGroup,
-      collisionFilterMask: projectileGroup,
+      collisionFilterMask: treeMask,
     });
     body.addShape(new Cylinder(tipRadius, radius, height, 12), new Vec3(0, height / 2, 0));
     if (index === treeLayers.length - 1) {
@@ -405,6 +408,11 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
       const driver = aDrives ? bi : bj;
       const recipient = aDrives ? bj : bi;
       transferMotion(recipient, speed, source);
+      if (trackOrnamentTreeHits && speed >= minimumSecondarySpeed && source?.player &&
+          recipient.collisionFilterGroup === treeGroup && roles.get(driver)?.role === 'decoration' &&
+          !attachedShots.has(driver) && !ornamentsByBody.get(driver)?.hanger) {
+        observe?.('ornamentTreeHit');
+      }
       const role = trackGiftSlides && roles.get(recipient);
       if (role?.role === 'present' && role.index < gifts.length && driver !== ground) {
         const pending = giftSlides.get(recipient);
@@ -436,7 +444,7 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
     motionSource.set(body, source);
     const { reactionId } = source;
     if (reactionId !== undefined && !scoredTravel.has(body)) travelOrigins.set(body, body.position.clone());
-    body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
+    body.collisionFilterMask = looseOrnamentMask;
     detachments.push({ point: contactPoint(body, contact), reactionId,
       ...(observe && { replaced: attachedShot }) });
   }
@@ -796,6 +804,7 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
       }
       world.removeConstraint(hanger);
       ornament.hanger = null;
+      body.collisionFilterMask = looseOrnamentMask;
       const breakSource = directHit?.source ?? loadSource;
       motionSource.set(body, breakSource);
       if (breakSource?.player) {
@@ -912,6 +921,7 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
       if (!hanger) {
         world.removeConstraint(ornament.hanger);
         ornament.hanger = null;
+        body.collisionFilterMask = looseOrnamentMask;
       } else hangerLoadSource.set(ornament.hanger, restoreSource(hanger[0]));
       restoreProp(body, state);
     });
@@ -948,7 +958,7 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
     } else {
       shot.impact = impact;
       shot.body.collisionFilterGroup = propGroup;
-      shot.body.collisionFilterMask = projectileGroup | propGroup | groundGroup;
+      shot.body.collisionFilterMask = looseOrnamentMask;
       roles.set(shot.body, { role: 'decoration', index });
       restoreProp(shot.body, state);
     }

@@ -211,7 +211,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
         await advance(4.5);
         await shoot(...deliveryRight);
       },
-      21: async () => runShots(bankNear),
+      21: async () => runShots(middle),
       22: async () => {
         await shoot(...left);
         await frost('walking', -4.7, false);
