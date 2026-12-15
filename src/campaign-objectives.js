@@ -257,7 +257,6 @@ export function createCampaignObjectives(level) {
       const attachedTo = (index) => replacements?.has(index) ||
         [...directAttachments].some(({ impact }) => impact.targetIndex === index);
       const gallopTrees = distinct.get('groveAfterGallop');
-      const banks = distinct.get('bank');
       const [tealSlot, blueSlot] = level.setup?.parking?.gifts ?? [];
       const tealToy = parkedToys.get(tealSlot);
       const blueToy = parkedToys.get(blueSlot);
@@ -289,8 +288,8 @@ export function createCampaignObjectives(level) {
         rightAttached: Number(Boolean(attachedTo(1))),
         leftReplacement: Number(Boolean(replacements?.has(0))),
         rightReplacement: Number(Boolean(replacements?.has(1))),
-        nearBank: Number(Boolean(banks?.has(0))),
-        farBank: Number(Boolean(banks?.has(3))),
+        firstBank: Number(counts.bank >= 1),
+        secondBank: Number(counts.bank >= 2),
         markedToysLanded: parkedToys.size,
         markedToysKnocked: [...parkedToys.values()].filter((toy) => knockedToys.has(toy)).length,
         tealToyLanded: Number(parkedToys.has(tealSlot)),

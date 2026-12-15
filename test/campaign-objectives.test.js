@@ -139,6 +139,33 @@ test('parallel checklist goals tick independently of their combined opening obje
   assert.deepEqual(rows().map(({ complete }) => complete), [true, true, false, false]);
 });
 
+test('Two for the Show unlocks its direct route after banks into two distinct left firs', () => {
+  const level = campaignLevels[28];
+  const tracker = track(level.id);
+  function readProgress() {
+    const goals = [{ count: sample(tracker).bank ?? 0, target: 2 }, { count: 0, target: 2 }];
+    tracker.syncAimRoute(goals);
+    return campaignChecklist(level, {
+      goals,
+      milestones: tracker.checklistMilestones(0),
+      aimTarget: tracker.aimTarget,
+    }).map(({ complete, current }) => complete ? 'complete' : current ? 'current' : 'locked');
+  }
+  const attach = (targetIndex, ricochet) =>
+    tracker.observe('sideAttach', { impact: { targetIndex, ricochet } });
+
+  attach(1, true);
+  attach(4, false);
+  assert.deepEqual(readProgress(), ['current', 'locked', 'locked', 'locked']);
+
+  attach(4, true);
+  attach(4, true);
+  assert.deepEqual(readProgress(), ['complete', 'current', 'locked', 'locked']);
+
+  attach(0, true);
+  assert.deepEqual(readProgress(), ['complete', 'complete', 'current', 'locked']);
+});
+
 test('Second Chance waits for the new hat return after missing the first escape', () => {
   const level = campaignLevels[27];
   const tracker = track(level.id);

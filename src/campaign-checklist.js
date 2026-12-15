@@ -60,6 +60,10 @@ const openingSteps = {
     ['Freeze that Frosty during his escape.', 'escapeFrozen'],
     ['Let Frosty thaw again.'],
   ],
+  bank: [
+    ['Bank into any left grove fir.', 'firstBank'],
+    ['Bank into a different left grove fir.', 'secondBank'],
+  ],
 };
 const levelOpeningSteps = {
   13: {
@@ -119,12 +123,6 @@ const parallelOpeningSteps = {
     ] },
     { steps: [
       ['Third, after knocking both toys, keep them in the patch together for half a second.', undefined, 1, 'bothToysKnocked'],
-    ] },
-  ],
-  29: [
-    { steps: [
-      ['Bank into the nearest left grove fir.', 'nearBank'],
-      ['Bank into the farther left grove fir.', 'farBank'],
     ] },
   ],
 };
