@@ -56,7 +56,8 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
   try {
     browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
     const url = server.resolvedUrls.local[0];
-    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, reducedMotion: 'reduce' });
+    // Leave room for the stacked checklist while preserving the camera framing used by the actor routes.
+    const page = await browser.newPage({ viewport: { width: 844, height: 646 }, reducedMotion: 'reduce' });
     await page.addInitScript(() => {
       let frame;
       let now = 0;
@@ -278,7 +279,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       assert.match(await row.locator('.goal-progress').textContent(), state, label);
     }
 
-    await t.test('six- and seven-goal checklists use two columns without moving the playfield', async () => {
+    await t.test('long checklists use two columns without moving the playfield', async () => {
       const originalSize = page.viewportSize();
       const playfield = page.locator('#viewport');
       const geometry = () => live.evaluate((list) => {
@@ -296,7 +297,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
         };
       });
       try {
-        for (const id of [24, 26, 28]) {
+        for (const id of [24, 26, 27, 28, 30]) {
           await page.setViewportSize({ width: 1440, height: 900 });
           await page.locator(`.atlas-pin[data-level="${id}"]`).click();
           await page.locator('#play-level').click();

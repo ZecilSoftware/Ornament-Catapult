@@ -4951,6 +4951,8 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
       if ([1, 8, 30].includes(level.id)) {
         sizes.push([280, 200], [768, 600], [800, 500], [320, 640]);
       }
+      if ([26, 30].includes(level.id)) sizes.push([880, 550]);
+      if (level.id === 30) sizes.push([896, 600]);
 
       for (const [width, height] of sizes) {
         const label = `${width} × ${height}, level ${level.id}`;
@@ -4979,6 +4981,8 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
           const rows = [...goals.querySelectorAll('h2, li, #attempt-details:not(:empty)')];
           return {
             panelFits: contains(layout, panel) && rows.every((row) => contains(panel, row.getBoundingClientRect())),
+            goalColumns: new Set([...goals.querySelectorAll('li')].map((row) => row.getBoundingClientRect().left)).size,
+            panelBelowPlayfield: panel.top >= field.bottom,
             panelScrolls: goals.scrollHeight > goals.clientHeight || goals.scrollWidth > goals.clientWidth,
             windowFits: layout.left >= 0 && layout.right <= innerWidth &&
               (innerHeight <= 200 || layout.bottom <= innerHeight), // The shortest windows allow page scroll.
@@ -4996,18 +5000,26 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
           panelFits: true, panelScrolls: false, windowFits: true, controlsClear: true, grabbable: true,
           tuneReachable: true,
         };
+        async function assertGeometry(state) {
+          const { goalColumns, panelBelowPlayfield, ...geometry } = await readGeometry();
+          assert.deepEqual(geometry, expected, `${label}, ${state}`);
+          if (rowCount >= 5) {
+            assert.equal(goalColumns, 2, `${label}, ${state}`);
+            assert.ok(panelBelowPlayfield, `${label}, ${state}`);
+          }
+        }
         await menu.click();
-        assert.deepEqual(await readGeometry(), expected, `${label}, menu open`);
+        await assertGeometry('menu open');
         if ((level.id === 8 && width === 667 && height === 375) || (level.id === 30 && width === 320 && height === 640)) {
           for (const id of ['install-app', 'install-hint']) {
             const entry = page.locator(`#${id}`);
             await entry.evaluate((element) => { element.hidden = false; });
-            assert.deepEqual(await readGeometry(), expected, `${label}, menu open with ${id}`);
+            await assertGeometry(`menu open with ${id}`);
             await entry.evaluate((element) => { element.hidden = true; });
           }
         }
         await menu.click();
-        assert.deepEqual(await readGeometry(), expected, `${label}, menu closed`);
+        await assertGeometry('menu closed');
       }
 
       if (level.id === 30) {
