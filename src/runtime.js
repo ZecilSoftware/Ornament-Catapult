@@ -499,6 +499,7 @@ export function createRuntime({
       observe,
       canOpenGift: objectives?.canOpenGift,
       trackGiftSlides: level?.objectives.some(({ event }) => event === 'giftSlide'),
+      trackOrnamentTreeHits: level?.objectives.some(({ event }) => event === 'ornamentTreeHit'),
     });
     visit = createSantaVisit(round, Math.random, sound.santa, saved?.santa, observe);
     crossing = createReindeerCrossing({

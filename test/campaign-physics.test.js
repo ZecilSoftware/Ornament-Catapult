@@ -47,6 +47,31 @@ test('the Loose Cargo route moves an intact gift through a loose ornament contac
   assert.equal(tracker.sample(0, {}).giftSlide, 1);
 });
 
+test('Bank Holiday credits loose ornaments hitting the main fir or a grove fir', () => {
+  const level = campaignLevels[20];
+  for (const [draw, yaw, pitch, openingImpact] of [
+    [1, 0, 0, 'tree'],
+    [0.45, -7, -2, 'side-tree'],
+  ]) {
+    const tracker = createCampaignObjectives(level);
+    const round = createRoundPhysics({ observe: tracker.observe, trackOrnamentTreeHits: true });
+    const first = fire(round, draw, yaw, pitch);
+    while (!first.impact && round.tick < 90) round.step(fixedStep);
+    assert.equal(first.impact?.target, openingImpact);
+    assert.equal(tracker.sample(0, {}).ornamentTreeHit, undefined, 'The launched shot itself gives no credit');
+
+    while (round.tick < 180) round.step(fixedStep);
+    if (openingImpact === 'side-tree') {
+      assert.equal(first.impact.ricochet, true, 'The old ricochet still reaches the grove fir');
+      assert.equal(tracker.sample(0, {}).ornamentTreeHit, undefined, 'A ricochet alone gives no credit');
+      fire(round, draw, yaw, pitch);
+      for (let tick = 0; tick < 120; tick++) round.step(fixedStep);
+      assert.equal(first.attachment, null, 'The second shot freed the stuck ornament');
+    }
+    assert.equal(tracker.sample(0, {}).ornamentTreeHit, 1, openingImpact);
+  }
+});
+
 test('a shot launched for the plum gift cannot open the red gift after the step advances', () => {
   const level = campaignLevels[2];
   const tracker = createCampaignObjectives(level);

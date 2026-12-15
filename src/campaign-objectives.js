@@ -98,6 +98,9 @@ export function createCampaignObjectives(level) {
           deliveryReactions.set(event.reactionId, { visits: new Set(opened.values()) });
         }
         break;
+      case 'ornamentTreeHit':
+        counts.ornamentTreeHit = 1;
+        break;
       case 'combo': {
         counts.combo = 1;
         const reaction = deliveryReactions.get(event.reactionId);
