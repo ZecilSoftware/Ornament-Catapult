@@ -365,11 +365,13 @@ test('music falls back to the synthesized loop and preserves the music controls'
     const playing = await snapshot();
     assert.equal(playing.hasSamples, true);
     assert.ok(playing.duration > 17 && playing.duration < 18);
-    assert.equal(await page.evaluate(() => window.musicGain.value), 1);
+    assert.equal(await page.evaluate(() => window.musicGain.value), 0.5);
     await play.click();
+    assert.equal(await page.evaluate(() => window.musicGain.value), 0.5);
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    assert.equal(await page.evaluate(() => window.musicGain.value), 0.5);
     await page.getByRole('button', { name: 'Free Play', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.2) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.25) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
     assert.deepEqual(await snapshot(), playing);
@@ -402,7 +404,7 @@ test('music falls back to the synthesized loop and preserves the music controls'
     assert.equal(visible.starts.length, 3);
     assert.ok(visible.starts[2] > 0 && visible.starts[2] < playing.duration);
     assert.equal(visible.stops, 2);
-    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.2) < 0.001);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.25) < 0.001);
 
     await music.click();
     assert.equal(await music.getAttribute('aria-pressed'), 'false');
@@ -418,10 +420,14 @@ test('music falls back to the synthesized loop and preserves the music controls'
     assert.equal(await sound.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await snapshot(), { ...visible, starts: [...visible.starts, 0], stops: 3 });
     await page.getByRole('button', { name: 'Exit to main menu', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 1) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
     await page.getByRole('button', { name: 'Play level', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.2) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.25) < 0.001);
+    await menu.click();
+    await page.getByRole('button', { name: 'Abandon Level', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to Map', exact: true }).click();
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
   });
 });
 
@@ -706,7 +712,7 @@ test('a real shot cuts through the recorded soundtrack', async (t) => {
     await page.getByRole('button', { name: 'Game menu' }).click();
     await page.getByRole('button', { name: 'Music', exact: true }).click();
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => window.gameMix.blocks.at(-1)?.music > 0.015);
+    await page.waitForFunction(() => window.gameMix.blocks.at(-1)?.music > 0.019);
     assert.ok(await page.evaluate(() => window.gameMix.trackDuration > 18), 'recorded track decoded');
     await page.getByRole('region', { name: 'Playfield' }).press('Enter');
     await page.waitForFunction(() => {
@@ -715,7 +721,7 @@ test('a real shot cuts through the recorded soundtrack', async (t) => {
     });
     const musicPeak = await page.evaluate(() =>
       window.gameMix.blocks.reduce((peak, block) => Math.max(peak, block.music), 0));
-    assert.ok(musicPeak < 0.0725, `hot recording was trimmed (peak RMS ${musicPeak.toFixed(3)})`);
+    assert.ok(musicPeak < 0.091, `hot recording was trimmed (peak RMS ${musicPeak.toFixed(3)})`);
     const blocksByCue = await page.evaluate(() => {
       const { blocks, cues } = window.gameMix;
       return [cues[0], cues[2]].map((time) =>
