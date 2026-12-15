@@ -139,31 +139,39 @@ test('parallel checklist goals tick independently of their combined opening obje
   assert.deepEqual(rows().map(({ complete }) => complete), [true, true, false, false]);
 });
 
-test('Two for the Show unlocks its direct route after banks into two distinct left firs', () => {
+test('Two for the Show requires one bank per grove in either order', () => {
   const level = campaignLevels[28];
-  const tracker = track(level.id);
-  function readProgress() {
-    const goals = [{ count: sample(tracker).bank ?? 0, target: 2 }, { count: 0, target: 2 }];
-    tracker.syncAimRoute(goals);
-    return campaignChecklist(level, {
-      goals,
-      milestones: tracker.checklistMilestones(0),
-      aimTarget: tracker.aimTarget,
-    }).map(({ complete, current }) => complete ? 'complete' : current ? 'current' : 'locked');
+  for (const [first, repeat, second, firstCompleted] of [
+    [4, 0, 16, [true, false]],
+    [16, 1, 4, [false, true]],
+  ]) {
+    const tracker = track(level.id);
+    function readProgress() {
+      const counts = sample(tracker);
+      const goals = level.objectives.map(({ event, target }) => ({ count: counts[event] ?? 0, target }));
+      tracker.syncAimRoute(goals);
+      return campaignChecklist(level, { goals, aimTarget: tracker.aimTarget });
+    }
+    const attach = (targetIndex, ricochet) =>
+      tracker.observe('sideAttach', { impact: { targetIndex, ricochet } });
+
+    attach(first, false);
+    attach(second, false);
+    assert.deepEqual(readProgress().map(({ complete }) => complete), [false, false, false, false]);
+
+    attach(first, true);
+    attach(repeat, true);
+    const partial = readProgress();
+    assert.deepEqual(partial.map(({ complete }) => complete), [...firstCompleted, false, false]);
+    assert.ok(partial.slice(0, 2).every(({ ordered, waiting }) => !ordered && !waiting));
+    assert.equal(tracker.aimTarget, undefined);
+
+    attach(second, true);
+    const unlocked = readProgress();
+    assert.deepEqual(unlocked.map(({ complete }) => complete), [true, true, false, false]);
+    assert.equal(unlocked[2].current, true);
+    assert.equal(unlocked[3].current, false);
   }
-  const attach = (targetIndex, ricochet) =>
-    tracker.observe('sideAttach', { impact: { targetIndex, ricochet } });
-
-  attach(1, true);
-  attach(4, false);
-  assert.deepEqual(readProgress(), ['current', 'locked', 'locked', 'locked']);
-
-  attach(4, true);
-  attach(4, true);
-  assert.deepEqual(readProgress(), ['complete', 'current', 'locked', 'locked']);
-
-  attach(0, true);
-  assert.deepEqual(readProgress(), ['complete', 'complete', 'current', 'locked']);
 });
 
 test('Second Chance waits for the new hat return after missing the first escape', () => {

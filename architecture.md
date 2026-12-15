@@ -20,7 +20,7 @@
 
 **Bank Holiday.** Only levels with the `ornamentTreeHit` objective enable tree collisions for loose ornaments. A hanger break or the release of a stuck shot enables the collision mask on that ornament. Collision tracking reuses player motion provenance and the meaningful secondary impact threshold. The objective credits a loose ornament driving contact into any trunk or tier collider, including the grove firs, and opens the existing fresh-shot route.
 
-**Two for the Show.** Level 29 derives its eligible bank targets from the negative-X firs in the grove layout. The objective tracker counts distinct layout indices from projectile ricochet attachments. The checklist reads the first and second distinct hits as ordered milestones, and the second opens the fresh-shot route.
+**Two for the Show.** The objective tracker uses the struck grove fir's layout X coordinate to credit projectile ricochet attachments. Negative X completes the left objective, and positive X completes the right objective. The checklist displays the two objectives independently. The existing aim-route gate opens once a committed tick satisfies both.
 
 ## Repository baseline
 
