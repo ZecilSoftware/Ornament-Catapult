@@ -216,9 +216,12 @@ export function bindAim({ canvas, camera, isReady, setAimPosition, setAimSight, 
       const center = origin.clone().project(camera);
       const top = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
         .multiplyScalar(grabRadius).add(origin).project(camera);
-      grabTarget.style.left = `${(1 + center.x) * width / 2}px`;
+      const grabCenterX = (1 + center.x) * width / 2;
+      const grabSize = Math.max(32, (top.y - center.y) * height);
+      grabTarget.style.left = `${grabCenterX}px`;
       grabTarget.style.top = `${(1 - center.y) * height / 2}px`;
-      grabTarget.style.setProperty('--grab-size', `${(top.y - center.y) * height}px`);
+      grabTarget.style.width = `${grabSize}px`;
+      return grabCenterX - grabSize / 2;
     },
     setReady(ready) {
       grabTarget.hidden = !ready;
