@@ -278,7 +278,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       assert.match(await row.locator('.goal-progress').textContent(), state, label);
     }
 
-    await t.test('After the Thaw keeps its two-column goals below a steady playfield', async () => {
+    await t.test('six- and seven-goal checklists use two columns without moving the playfield', async () => {
       const originalSize = page.viewportSize();
       const playfield = page.locator('#viewport');
       const geometry = () => live.evaluate((list) => {
@@ -296,32 +296,38 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
         };
       });
       try {
-        await page.setViewportSize({ width: 1440, height: 900 });
-        await page.locator('.atlas-pin[data-level="24"]').click();
-        await page.locator('#play-level').click();
-        await advance(1 / 60);
-        for (const size of [{ width: 1440, height: 900 }, { width: 667, height: 375 }, { width: 320, height: 200 }]) {
-          await page.setViewportSize(size);
-          const layout = await geometry();
-          assert.equal(layout.columns, 2);
-          assert.ok(layout.rowsFit);
-          assert.ok(layout.panelTop >= layout.top + layout.height);
-          assert.equal(layout.scroll, 0);
-          if (size.width > 320) assert.ok(layout.panelBottom <= size.height);
+        for (const id of [24, 26, 28]) {
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.locator(`.atlas-pin[data-level="${id}"]`).click();
+          await page.locator('#play-level').click();
+          await advance(1 / 60);
+          try {
+            for (const size of [{ width: 1440, height: 900 }, { width: 667, height: 375 }, { width: 320, height: 200 }]) {
+              await page.setViewportSize(size);
+              const layout = await geometry();
+              const context = `level ${id} at ${size.width} × ${size.height}`;
+              assert.equal(layout.columns, 2, context);
+              assert.ok(layout.rowsFit, context);
+              assert.ok(layout.panelTop >= layout.top + layout.height, context);
+              assert.equal(layout.scroll, 0, context);
+              if (size.height > 200) assert.ok(layout.panelBottom <= size.height, context);
+            }
+            const before = await geometry();
+            await playfield.press('=');
+            await advance(1 / 60);
+            await shoot(...middle);
+            const after = await geometry();
+            assert.equal(after.top, before.top);
+            assert.equal(after.height, before.height);
+            assert.equal(after.panelTop, before.panelTop);
+            assert.equal(after.scroll, 0);
+            assert.ok(after.rowsFit);
+          } finally {
+            await leave();
+          }
         }
-        const before = await geometry();
-        await playfield.press('=');
-        await advance(1 / 60);
-        await shoot(...middle);
-        const after = await geometry();
-        assert.equal(after.top, before.top);
-        assert.equal(after.height, before.height);
-        assert.equal(after.panelTop, before.panelTop);
-        assert.equal(after.scroll, 0);
-        assert.ok(after.rowsFit);
       } finally {
         await page.setViewportSize(originalSize);
-        await leave();
       }
     });
 
