@@ -563,16 +563,22 @@
   }
 }
 
-@media (25rem < height <= 34rem), (width > 32rem) and (max-height: 25rem), (50rem <= width <= 56rem) and (aspect-ratio >= 3/2) {
-  #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel:not([hidden]) {
-    display: flex;
-    flex-wrap: wrap;
-    width: max-content;
-    max-width: calc(100vw - 3rem);
+@media (width > 32rem) {
+  #playfield-layout:has(#campaign-hud:not([hidden])) > #viewport {
+    container: campaign-playfield / size;
   }
 
-  #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel > button {
-    padding-inline: 0.55rem;
+  @container campaign-playfield (max-height: 25rem) {
+    #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel:not([hidden]) {
+      display: flex;
+      flex-wrap: wrap;
+      width: max-content;
+      max-width: calc(100vw - 3rem);
+    }
+
+    #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel > button {
+      padding-inline: 0.55rem;
+    }
   }
 }
 

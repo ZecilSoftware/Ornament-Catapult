@@ -4951,7 +4951,7 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
       if ([1, 8, 30].includes(level.id)) {
         sizes.push([280, 200], [768, 600], [800, 500], [320, 640]);
       }
-      if ([26, 30].includes(level.id)) sizes.push([880, 550]);
+      if ([26, 30].includes(level.id)) sizes.push([880, 550], [900, 550]);
       if (level.id === 30) sizes.push([896, 600]);
 
       for (const [width, height] of sizes) {
@@ -5010,7 +5010,9 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
         }
         await menu.click();
         await assertGeometry('menu open');
-        if ((level.id === 8 && width === 667 && height === 375) || (level.id === 30 && width === 320 && height === 640)) {
+        if ((level.id === 8 && width === 667 && height === 375) ||
+            (level.id === 26 && height === 550) ||
+            (level.id === 30 && width === 320 && height === 640)) {
           for (const id of ['install-app', 'install-hint']) {
             const entry = page.locator(`#${id}`);
             await entry.evaluate((element) => { element.hidden = false; });
