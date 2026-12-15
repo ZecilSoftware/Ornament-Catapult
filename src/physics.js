@@ -1110,12 +1110,12 @@ export function createRoundPhysics({ observe, canOpenGift, trackGiftSlides = fal
       return [...toys, ...extraGifts].some((body) => body.world && body.sleepState !== Body.SLEEPING);
     },
     addLandedToy,
-    toyParked(body, { patch: [x, z, halfWidth, halfDepth], rug }) {
+    toyParked(body, { patch: [x, z, halfWidth, halfDepth], allowMarkerOverlap }) {
       if (body.velocity.lengthSquared() > 0.04 || body.angularVelocity.lengthSquared() > 0.16) return false;
       if (body.aabbNeedsUpdate) body.updateAABB();
       const { lowerBound: min, upperBound: max } = body.aabb;
       if (min.y > groundY + 0.035) return false;
-      if (rug) {
+      if (allowMarkerOverlap) {
         const dx = Math.max(0, Math.abs(body.position.x - x) - halfWidth);
         const dz = Math.max(0, Math.abs(body.position.z - z) - halfDepth);
         return dx * dx + dz * dz <= parkingMarkerRadius ** 2 + 1e-9;

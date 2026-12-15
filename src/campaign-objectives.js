@@ -232,12 +232,13 @@ export function createCampaignObjectives(level) {
     const details = [];
     const parking = level.setup?.parking;
     if (parking) {
+      const singleToy = parking.gifts.length === 1;
       if (parkingTicks > 0 && parkingTicks < 30) {
-        details.push(parking.rug ? 'Keep the toy circle touching the rug' : 'Hold the toys in the patch');
+        details.push(parking.allowMarkerOverlap ? 'Keep the toy circle touching the rug' : 'Hold both toys fully inside the rug');
       } else if (parkedToys.size < parking.gifts.length) {
-        details.push(parking.rug ? 'Open the marked gift and wait for its toy' : 'Open the marked gifts and wait for their toys');
+        details.push(singleToy ? 'Open the marked gift and wait for its toy' : 'Open the marked gifts and wait for their toys');
       } else if (parkingReady < parking.gifts.length) {
-        details.push(parking.rug ? 'Push the marked toy toward the rug' : 'Push the marked toys into the patch');
+        details.push(singleToy ? 'Push the marked toy toward the rug' : 'Push the marked toys onto the rug');
       }
     }
     if (frozen.size) details.push(`${frozen.size} frozen · waiting for hat return`);
