@@ -56,8 +56,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
   try {
     browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
     const url = server.resolvedUrls.local[0];
-    // Leave room for the stacked checklist while preserving the camera framing used by the actor routes.
-    const page = await browser.newPage({ viewport: { width: 844, height: 646 }, reducedMotion: 'reduce' });
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, reducedMotion: 'reduce' });
     await page.addInitScript(() => {
       let frame;
       let now = 0;
@@ -293,7 +292,6 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
           panelTop: panel.top,
           panelBottom: panel.bottom,
           columns: new Set(rows.map((row) => row.left)).size,
-          rowsFit: rows.every((row) => row.top >= panel.top && row.bottom <= panel.bottom),
         };
       });
       try {
@@ -308,8 +306,7 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
               const layout = await geometry();
               const context = `level ${id} at ${size.width} × ${size.height}`;
               assert.equal(layout.columns, 2, context);
-              assert.ok(layout.rowsFit, context);
-              assert.ok(layout.panelTop >= layout.top + layout.height, context);
+              assert.ok(layout.panelTop >= layout.top && layout.panelBottom <= layout.top + layout.height, context);
               assert.equal(layout.scroll, 0, context);
               if (size.height > 200) assert.ok(layout.panelBottom <= size.height, context);
             }
@@ -320,9 +317,8 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
             const after = await geometry();
             assert.equal(after.top, before.top);
             assert.equal(after.height, before.height);
-            assert.equal(after.panelTop, before.panelTop);
+            assert.equal(after.panelBottom, before.panelBottom);
             assert.equal(after.scroll, 0);
-            assert.ok(after.rowsFit);
           } finally {
             await leave();
           }

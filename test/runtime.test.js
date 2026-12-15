@@ -4921,7 +4921,7 @@ test('the campaign clock waits for slingshot input and rearms after Retry Level'
   });
 });
 
-test('every campaign goal fits without a scrolling panel at compact and desktop sizes', async () => {
+test('campaign goals overlay the lower left without covering the controls', async () => {
   await withBrowserPage(async (page, url) => {
     await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
     const campaign = Object.fromEntries(campaignLevels.slice(0, -1).map(({ id }) => [
@@ -4978,12 +4978,13 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
           const tuneBounds = tune.getBoundingClientRect();
           const layout = rect('#playfield-layout');
           const field = rect('#viewport');
-          const rows = [...goals.querySelectorAll('h2, li, #attempt-details:not(:empty)')];
+          const hud = rect('#campaign-hud');
+          const rows = [...goals.querySelectorAll('li')].map((row) => row.getBoundingClientRect());
           return {
-            panelFits: contains(layout, panel) && rows.every((row) => contains(panel, row.getBoundingClientRect())),
-            goalColumns: new Set([...goals.querySelectorAll('li')].map((row) => row.getBoundingClientRect().left)).size,
-            panelBelowPlayfield: panel.top >= field.bottom,
-            panelScrolls: goals.scrollHeight > goals.clientHeight || goals.scrollWidth > goals.clientWidth,
+            panelOverlaysLowerLeft: contains(field, panel) && panel.left === hud.left && panel.bottom === hud.bottom,
+            goalColumns: new Set(rows.map((row) => row.left)).size,
+            rowsReachable: goals.scrollWidth <= goals.clientWidth && rows.every((row) =>
+              row.bottom + goals.scrollTop <= panel.top + goals.scrollHeight),
             windowFits: layout.left >= 0 && layout.right <= innerWidth &&
               (innerHeight <= 200 || layout.bottom <= innerHeight), // The shortest windows allow page scroll.
             controlsClear: controls.every((box) => !overlaps(panel, box) && contains(field, box)),
@@ -4997,16 +4998,13 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
           };
         });
         const expected = {
-          panelFits: true, panelScrolls: false, windowFits: true, controlsClear: true, grabbable: true,
+          panelOverlaysLowerLeft: true, rowsReachable: true, windowFits: true, controlsClear: true, grabbable: true,
           tuneReachable: true,
         };
         async function assertGeometry(state) {
-          const { goalColumns, panelBelowPlayfield, ...geometry } = await readGeometry();
+          const { goalColumns, ...geometry } = await readGeometry();
           assert.deepEqual(geometry, expected, `${label}, ${state}`);
-          if (rowCount >= 5) {
-            assert.equal(goalColumns, 2, `${label}, ${state}`);
-            assert.ok(panelBelowPlayfield, `${label}, ${state}`);
-          }
+          assert.equal(goalColumns, 2, `${label}, ${state}`);
         }
         await menu.click();
         await assertGeometry('menu open');
@@ -5025,6 +5023,13 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
       }
 
       if (level.id === 30) {
+        await page.setViewportSize({ width: 320, height: 200 });
+        await goals.press('End');
+        await page.waitForFunction(() => {
+          const panel = document.querySelector('.attempt-goals');
+          const lastGoal = panel.querySelector('li:last-child').getBoundingClientRect();
+          return panel.scrollTop > 0 && lastGoal.bottom <= panel.getBoundingClientRect().bottom;
+        }, undefined, { polling: 50 });
         const grab = await page.locator('.ornament-grab-target').boundingBox();
         await page.mouse.move(grab.x + grab.width / 2, grab.y + grab.height / 2);
         await page.mouse.down();
@@ -5034,6 +5039,7 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
         await button('Abandon Level').click();
         await button('Retry Level').click();
         assert.equal(await goals.getByRole('checkbox', { checked: false }).count(), rowCount);
+        assert.equal(await goals.evaluate((panel) => panel.scrollTop), 0);
       }
 
       await menu.click();
