@@ -365,11 +365,11 @@ test('music falls back to the synthesized loop and preserves the music controls'
     const playing = await snapshot();
     assert.equal(playing.hasSamples, true);
     assert.ok(playing.duration > 17 && playing.duration < 18);
-    assert.equal(await page.evaluate(() => window.musicGain.value), 0.5);
+    assert.equal(await page.evaluate(() => window.musicGain.value), 0.4);
     await play.click();
-    assert.equal(await page.evaluate(() => window.musicGain.value), 0.5);
+    assert.equal(await page.evaluate(() => window.musicGain.value), 0.4);
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
-    assert.equal(await page.evaluate(() => window.musicGain.value), 0.5);
+    assert.equal(await page.evaluate(() => window.musicGain.value), 0.4);
     await page.getByRole('button', { name: 'Free Play', exact: true }).click();
     await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.25) < 0.001);
     await menu.click();
@@ -420,14 +420,14 @@ test('music falls back to the synthesized loop and preserves the music controls'
     assert.equal(await sound.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await snapshot(), { ...visible, starts: [...visible.starts, 0], stops: 3 });
     await page.getByRole('button', { name: 'Exit to main menu', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.4) < 0.001);
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
     await page.getByRole('button', { name: 'Play level', exact: true }).click();
     await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.25) < 0.001);
     await menu.click();
     await page.getByRole('button', { name: 'Abandon Level', exact: true }).click();
     await page.getByRole('button', { name: 'Back to Map', exact: true }).click();
-    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.5) < 0.001);
+    await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.4) < 0.001);
   });
 });
 
