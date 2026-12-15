@@ -1,4 +1,5 @@
 import { campaignChecklist } from './campaign-checklist.js';
+import { sideTrees } from './layout.js';
 
 const leftGrove = { kind: 'grove', index: 0, label: 'the left grove fir' };
 const rightGrove = { kind: 'grove', index: 1, label: 'the right grove fir' };
@@ -146,7 +147,10 @@ export const campaignLevels = [
   { id: 29, name: "Two for the Show", x: 87, y: 19,
     limits: { gold: 35, silver: 56, bronze: 82 },
     objectives: [{ event: 'bank', target: 2 }],
-    setup: { bankTrees: [0, 3], hint: 'Try 45% draw with seven left and two down taps, then 60% with six left and one up tap.' },
+    setup: {
+      bankTrees: sideTrees.flatMap(({ x }, index) => x < 0 ? [index] : []),
+      hint: 'Bank off the main fir. Try 45% draw with seven left and two down taps, then 60% with six left and one up tap.',
+    },
     aimRoute: [rightGrove, upperTier] },
   { id: 30, name: "Holiday Demolition Derby", x: 81, y: 10,
     limits: { gold: 72, silver: 100, bronze: 140 },

@@ -18,7 +18,9 @@
 
 **Progress and controls.** Mouse, touch, and adjustable keyboard controls use the same launch path. The briefing and HUD expose the relevant ammo, markers, and waiting states. A Bronze-or-better clear makes the next level visible and saves the best medal, fastest medalled time, and highest medalled score in the selected slot. Recording a medal for level 30 completes the Atlas. Late, failed, and abandoned results can be retried.
 
-**Bank Holiday.** Only levels with the `ornamentTreeHit` objective enable tree collisions for loose ornaments. A hanger break or the release of a stuck shot enables the collision mask on that ornament. Collision tracking reuses player motion provenance and the meaningful secondary impact threshold. The objective credits a loose ornament driving contact into any trunk or tier collider, including the grove firs, and opens the existing fresh-shot route. Two for the Show uses the separate projectile ricochet event.
+**Bank Holiday.** Only levels with the `ornamentTreeHit` objective enable tree collisions for loose ornaments. A hanger break or the release of a stuck shot enables the collision mask on that ornament. Collision tracking reuses player motion provenance and the meaningful secondary impact threshold. The objective credits a loose ornament driving contact into any trunk or tier collider, including the grove firs, and opens the existing fresh-shot route.
+
+**Two for the Show.** Level 29 derives its eligible bank targets from the negative-X firs in the grove layout. The objective tracker counts distinct layout indices from projectile ricochet attachments. The checklist reads the first and second distinct hits as ordered milestones, and the second opens the fresh-shot route.
 
 ## Repository baseline
 

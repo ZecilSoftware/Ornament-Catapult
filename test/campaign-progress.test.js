@@ -19,7 +19,7 @@ test('campaign data has 30 distinct locations and strictly increasing medal limi
 });
 
 test('all briefings use the live checklist labels and number their aimed shots', () => {
-  const parallel = new Set([8, 18, 19, 24, 26, 29, 30]);
+  const parallel = new Set([8, 18, 19, 24, 26, 30]);
   const ordinals = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
   for (const level of campaignLevels) {
     const live = campaignChecklist(level, createAttempt(level).snapshot());
@@ -38,8 +38,8 @@ test('all briefings use the live checklist labels and number their aimed shots',
     "Drop a reindeer's bells in the marked lane.",
   ]);
   assert.deepEqual(campaignLevels[28].goals.slice(0, 2), [
-    'Bank into the nearest left grove fir.',
-    'Bank into the farther left grove fir.',
+    'First, bank into any left grove fir.',
+    'Second, bank into a different left grove fir.',
   ]);
 });
 

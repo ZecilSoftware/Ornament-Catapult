@@ -26,17 +26,21 @@ function fire(round, draw, yaw, pitch, superBauble = false) {
   }, superBauble);
 }
 
-test('the documented keyboard routes bank into two different trees in the same round', () => {
-  const tracker = createCampaignObjectives(campaignLevels[28]);
-  const round = createRoundPhysics({ observe: tracker.observe });
-  const shots = [[0.45, -7, -2], [0.6, -6, 1]].map((route) => {
-    const shot = fire(round, ...route);
-    for (let tick = 0; tick < 210; tick++) round.step(fixedStep);
-    assert.equal(shot.impact?.ricochet, true);
-    return shot.impact.targetIndex;
-  });
-  assert.deepEqual(shots, [0, 3]);
-  assert.equal(tracker.sample(0, {}).bank, 2);
+test('both the documented keyboard routes and an alternate pair clear the Level 29 banks', () => {
+  for (const routes of [
+    [[0.45, -7, -2, 0], [0.6, -6, 1, 3]],
+    [[0.45, -7.75, -0.5, 4], [0.45, -7, -2, 0]],
+  ]) {
+    const tracker = createCampaignObjectives(campaignLevels[28]);
+    const round = createRoundPhysics({ observe: tracker.observe });
+    for (const [draw, yaw, pitch, index] of routes) {
+      const shot = fire(round, draw, yaw, pitch);
+      for (let tick = 0; tick < 210; tick++) round.step(fixedStep);
+      assert.equal(shot.impact?.ricochet, true);
+      assert.equal(shot.impact.targetIndex, index);
+    }
+    assert.equal(tracker.sample(0, {}).bank, 2);
+  }
 });
 
 test('the Loose Cargo route moves an intact gift through a loose ornament contact', () => {
