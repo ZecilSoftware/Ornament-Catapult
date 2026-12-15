@@ -113,6 +113,7 @@ export function createRuntime({
   let attemptStarted = false;
   let attemptAccumulator = 0;
 
+  const campaignLayout = level ? viewport.parentElement : null;
   const aim = bindAim({
     canvas,
     camera,
@@ -158,7 +159,8 @@ export function createRuntime({
     }
     renderer.setSize(width, height, false);
     bloom?.resize(width, height);
-    aim.resize(width, height);
+    const grabLeft = aim.resize(width, height);
+    campaignLayout?.style.setProperty('--ornament-grab-left', `${viewport.clientLeft + grabLeft}px`);
   }
 
   function renderQuality(tier) {
@@ -855,6 +857,7 @@ export function createRuntime({
       observer.disconnect();
       visibility.abort();
       aim.dispose();
+      campaignLayout?.style.removeProperty('--ornament-grab-left');
       aimSight.dispose();
       markers?.dispose();
       if (disposeSound) sound.dispose();
