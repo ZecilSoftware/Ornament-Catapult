@@ -144,7 +144,21 @@ test('Snow Parking accepts edge and corner contact and unlocks the grove shot af
   assert.equal(steps[3].current, true);
 });
 
-test('the two Aisle Cleanup toys can share the patch using ordinary launch power', () => {
+test('Aisle Cleanup requires the full toy footprint inside its rug', () => {
+  const { parking } = campaignLevels[25].setup;
+  const [x, z, halfWidth] = parking.patch;
+  const round = createRoundPhysics();
+  const toy = round.addLandedToy(parking.gifts[0], { x, y: 0.25, z },
+    { x: 0, y: 0, z: 0, w: 1 }, { x: 0.25, y: 0.25, z: 0.25 }, true);
+
+  assert.equal(parking.rug, true);
+  assert.equal(round.toyParked(toy, parking), true);
+  toy.position.x = x + halfWidth - 0.1;
+  toy.aabbNeedsUpdate = true;
+  assert.equal(round.toyParked(toy, parking), false);
+});
+
+test('the two Aisle Cleanup toys can share the rug using ordinary launch power', () => {
   const level = campaignLevels[25];
   const { parking, toys } = level.setup;
   const tracker = createCampaignObjectives(level);

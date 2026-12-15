@@ -118,7 +118,7 @@ const parallelOpeningSteps = {
       ["Directly knock the blue gift's landed toy.", 'blueToyKnocked'],
     ] },
     { steps: [
-      ['Third, after knocking both toys, keep them in the patch together for half a second.', undefined, 1, 'bothToysKnocked'],
+      ['Third, after knocking both toys, keep them fully inside the Christmas rug together for half a second.', undefined, 1, 'bothToysKnocked'],
     ] },
   ],
   29: [
