@@ -1,3 +1,5 @@
+import { sideTrees } from './layout.js';
+
 // A milestone carries attempt-local identities from the system that owns the action.
 // Keep ordered and concurrent goals here so scoring, actors, and physics also serve Free Play.
 export function createCampaignObjectives(level) {
@@ -112,8 +114,9 @@ export function createCampaignObjectives(level) {
       }
       case 'sideAttach':
         if (event.impact.ricochet) {
-          const index = event.impact.targetIndex;
-          if (!level.setup?.bankTrees || level.setup.bankTrees.includes(index)) add('bank', index);
+          const x = sideTrees[event.impact.targetIndex]?.x;
+          if (x < 0) counts.leftBank = 1;
+          if (x > 0) counts.rightBank = 1;
         } else if (!event.grounded) {
           const index = event.impact.targetIndex;
           directAttachments.add(event);
@@ -289,8 +292,6 @@ export function createCampaignObjectives(level) {
         rightAttached: Number(Boolean(attachedTo(1))),
         leftReplacement: Number(Boolean(replacements?.has(0))),
         rightReplacement: Number(Boolean(replacements?.has(1))),
-        firstBank: Number(counts.bank >= 1),
-        secondBank: Number(counts.bank >= 2),
         markedToysLanded: parkedToys.size,
         markedToysKnocked: [...parkedToys.values()].filter((toy) => knockedToys.has(toy)).length,
         tealToyLanded: Number(parkedToys.has(tealSlot)),

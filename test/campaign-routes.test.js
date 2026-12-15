@@ -106,8 +106,8 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
     const gift15 = [30, -4, -5, 4];
     const deliveryLeft = [30, -1, -6, 2];
     const deliveryRight = [30, 12, -5, 2];
-    const bankNear = [45, -7, -2, 3.5];
-    const bankFar = [60, -6, 1, 1];
+    const bankLeft = [45, -7, -2, 1];
+    const bankRight = [45, 7, -2, 1];
     async function until(predicate, seconds) {
       for (let time = 0; time <= seconds; time += 1 / 12) {
         const snapshot = await read();
@@ -247,7 +247,16 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
         await shoot(...angles(x, 1.16, z), 0.5);
         await advance(18);
       },
-      29: async () => runShots(bankNear, bankFar),
+      29: async () => {
+        const [leftGoal, rightGoal, directGoal] = campaignLevels[28].goals;
+        await shoot(...bankRight);
+        await assertLiveRow(leftGoal, false, /^$/);
+        await assertLiveRow(rightGoal, true, /^$/);
+        await assertLiveRow(directGoal, false, /^Locked$/);
+        await shoot(...bankLeft);
+        await assertLiveRow(leftGoal, true, /^$/);
+        await assertLiveRow(directGoal, false, /^Current$/);
+      },
       30: async () => {
         await startFinaleFreezeChain();
         await runShots(deliveryLeft, deliveryRight);

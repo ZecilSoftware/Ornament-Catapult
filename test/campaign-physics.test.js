@@ -4,7 +4,7 @@ import { campaignChecklist } from '../src/campaign-checklist.js';
 import { campaignLevels } from '../src/campaign-levels.js';
 import { createCampaignObjectives } from '../src/campaign-objectives.js';
 import { createAttempt } from '../src/campaign-progress.js';
-import { launchForward, launchOrigin, maxPull, parkingMarkerRadius } from '../src/layout.js';
+import { launchForward, launchOrigin, maxPull, parkingMarkerRadius, sideTrees } from '../src/layout.js';
 import { createRoundPhysics, fixedStep } from '../src/physics.js';
 import { createScene } from '../src/scene.js';
 
@@ -26,20 +26,21 @@ function fire(round, draw, yaw, pitch, superBauble = false) {
   }, superBauble);
 }
 
-test('both the documented keyboard routes and an alternate pair clear the Level 29 banks', () => {
-  for (const routes of [
-    [[0.45, -7, -2, 0], [0.6, -6, 1, 3]],
-    [[0.45, -7.75, -0.5, 4], [0.45, -7, -2, 0]],
-  ]) {
+test('the documented keyboard routes complete both Level 29 banks in either order', () => {
+  const left = [0.45, -7, -2];
+  const right = [0.45, 7, -2];
+  for (const routes of [[left, right], [right, left]]) {
     const tracker = createCampaignObjectives(campaignLevels[28]);
     const round = createRoundPhysics({ observe: tracker.observe });
-    for (const [draw, yaw, pitch, index] of routes) {
+    for (const [draw, yaw, pitch] of routes) {
       const shot = fire(round, draw, yaw, pitch);
       for (let tick = 0; tick < 210; tick++) round.step(fixedStep);
       assert.equal(shot.impact?.ricochet, true);
-      assert.equal(shot.impact.targetIndex, index);
+      assert.equal(Math.sign(sideTrees[shot.impact.targetIndex].x), Math.sign(yaw));
     }
-    assert.equal(tracker.sample(0, {}).bank, 2);
+    const { leftBank, rightBank } = tracker.sample(0, {});
+    assert.equal(leftBank, 1);
+    assert.equal(rightBank, 1);
   }
 });
 

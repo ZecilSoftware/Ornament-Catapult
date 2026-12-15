@@ -60,10 +60,6 @@ const openingSteps = {
     ['Freeze that Frosty during his escape.', 'escapeFrozen'],
     ['Let Frosty thaw again.'],
   ],
-  bank: [
-    ['Bank into any left grove fir.', 'firstBank'],
-    ['Bank into a different left grove fir.', 'secondBank'],
-  ],
 };
 const levelOpeningSteps = {
   13: {
