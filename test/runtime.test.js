@@ -365,11 +365,11 @@ test('music falls back to the synthesized loop and preserves the music controls'
     const playing = await snapshot();
     assert.equal(playing.hasSamples, true);
     assert.ok(playing.duration > 17 && playing.duration < 18);
-    assert.equal(await page.evaluate(() => window.musicGain.value), 0.4);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.4) < 0.001);
     await play.click();
-    assert.equal(await page.evaluate(() => window.musicGain.value), 0.4);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.4) < 0.001);
     await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
-    assert.equal(await page.evaluate(() => window.musicGain.value), 0.4);
+    assert.ok(Math.abs(await page.evaluate(() => window.musicGain.value) - 0.4) < 0.001);
     await page.getByRole('button', { name: 'Free Play', exact: true }).click();
     await page.waitForFunction(() => Math.abs(window.musicGain.value - 0.25) < 0.001);
     await menu.click();
