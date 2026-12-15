@@ -297,6 +297,45 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       }
     });
 
+    await t.test('Restart level appears above the expired countdown and resets the active attempt', async () => {
+      await start(1, false);
+      const restart = page.getByRole('button', { name: 'Restart level', exact: true });
+      const clock = page.locator('#attempt-clock');
+      const originalSize = page.viewportSize();
+      try {
+        assert.equal(await restart.isVisible(), false);
+        await page.locator('#viewport').press('=');
+        await advance(1 / 60);
+        await shoot(...middle);
+        const { ticks } = await read();
+        await advance(29 - ticks / 60);
+        assert.equal(await clock.textContent(), '0:01');
+        assert.equal(await restart.isVisible(), false);
+        await advance(1);
+        assert.equal(await clock.textContent(), '0:00');
+        assert.ok(await restart.isVisible());
+
+        for (const size of [{ width: 1280, height: 900 }, { width: 320, height: 200 }]) {
+          await page.setViewportSize(size);
+          const button = await restart.boundingBox();
+          const timer = await page.locator('.attempt-timer').boundingBox();
+          assert.ok(button.y >= 0 && button.y + button.height <= timer.y);
+        }
+
+        await restart.click();
+        const reset = await read();
+        assert.equal(reset.ticks, 0);
+        assert.equal(reset.launches, 0);
+        assert.equal(await clock.textContent(), '0:30');
+        assert.equal(await page.locator('#attempt-clock-label').textContent(), 'Ready');
+        assert.equal(await restart.isVisible(), false);
+        assert.equal(await page.locator('#viewport').evaluate((element) => element === document.activeElement), true);
+      } finally {
+        await page.setViewportSize(originalSize);
+        await leave();
+      }
+    });
+
     await t.test('the walking reindeer schedule waits for the first aim input', async () => {
       await start(6, false);
       try {

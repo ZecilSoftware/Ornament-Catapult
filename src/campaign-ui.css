@@ -115,6 +115,19 @@
 .goal-checklist li[aria-current="step"] .goal-progress { color: #f5cf83; }
 .result-pages .goal-progress { color: #634831; }
 
+.attempt-timer-controls {
+  display: grid;
+  gap: 0.45rem;
+  pointer-events: none;
+}
+
+#attempt-restart {
+  padding-inline: 0.55rem;
+  border-color: #c19c60;
+  color: #fff3cd;
+  font-size: clamp(0.8rem, 1.35vw, 1rem);
+}
+
 .attempt-timer {
   display: grid;
   min-width: clamp(6.8rem, 13vw, 10.5rem);
@@ -347,12 +360,11 @@
     line-height: 1.2;
   }
 
-  #campaign-hud .attempt-timer {
+  #campaign-hud .attempt-timer-controls {
     grid-area: 1 / 1;
     place-self: end;
     z-index: 1;
     margin: 0 0.5rem 0.5rem 0;
-    pointer-events: none;
   }
 
   #campaign-hud .goal-checklist {
@@ -387,12 +399,11 @@
       column-count: 3;
     }
 
-    .attempt-timer {
+    .attempt-timer-controls {
       grid-area: 1 / 1;
       place-self: end;
       z-index: 1;
       margin: 0 0.5rem 0.5rem 0;
-      pointer-events: none;
     }
   }
 }
@@ -498,6 +509,7 @@
 
   .attempt-timer {
     box-sizing: border-box;
+    justify-self: end;
     width: 5.25rem;
     min-width: 0;
     padding-inline: 0.25rem;
