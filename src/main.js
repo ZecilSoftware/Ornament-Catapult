@@ -31,7 +31,8 @@ const resultDialog = campaignUI.dialog;
 const effectsButton = document.querySelector('#effects');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
-const gameplayMusicVolume = 0.2;
+const menuMusicVolume = 0.5;
+const gameplayMusicVolume = 0.25;
 const titleMusicPath = 'audio/music/mickeyscat-jazz-christmas-theme-background-music-no-copyright-644339.mp3';
 const titleMusic = musicFiles.includes(titleMusicPath) ? musicUrl(titleMusicPath) : undefined;
 const levelMusic = musicFiles.filter((file) => file !== titleMusicPath).map(musicUrl);
@@ -215,7 +216,7 @@ function leavePlayfield() {
   viewport.hidden = true;
   error.hidden = true;
   titleScreen.hidden = true;
-  sound.setMusicVolume(1);
+  sound.setMusicVolume(menuMusicVolume);
   sound.setMusicTrack(titleMusic);
 }
 
@@ -317,7 +318,7 @@ function startGame(index, file, event, level) {
     return;
   }
 
-  sound.setMusicVolume(1);
+  sound.setMusicVolume(menuMusicVolume);
   campaignUI.showHUD(false);
   ammoNotice.hidden = true;
   status.textContent = '';
@@ -325,6 +326,7 @@ function startGame(index, file, event, level) {
   error.querySelector('[role="alert"]').focus();
 }
 
+sound.setMusicVolume(menuMusicVolume);
 bindAudioControls();
 bindGameControls();
 window.addEventListener('pagehide', () => runtime?.saveCheckpoint(), options);
