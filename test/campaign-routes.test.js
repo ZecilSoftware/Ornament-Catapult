@@ -56,7 +56,8 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
   try {
     browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
     const url = server.resolvedUrls.local[0];
-    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, reducedMotion: 'reduce' });
+    // Leave room for the stacked checklist while preserving the camera framing used by the actor routes.
+    const page = await browser.newPage({ viewport: { width: 844, height: 646 }, reducedMotion: 'reduce' });
     await page.addInitScript(() => {
       let frame;
       let now = 0;
@@ -277,6 +278,59 @@ test('all 30 campaign levels reject blind shots and have an aimed medal route', 
       assert.equal(await row.getByRole('checkbox').getAttribute('aria-checked'), String(checked), label);
       assert.match(await row.locator('.goal-progress').textContent(), state, label);
     }
+
+    await t.test('long checklists use two columns without moving the playfield', async () => {
+      const originalSize = page.viewportSize();
+      const playfield = page.locator('#viewport');
+      const geometry = () => live.evaluate((list) => {
+        const field = document.querySelector('#viewport').getBoundingClientRect();
+        const panel = list.closest('section').getBoundingClientRect();
+        const rows = [...list.children].map((row) => row.getBoundingClientRect());
+        return {
+          scroll: window.scrollY,
+          top: field.top,
+          height: field.height,
+          panelTop: panel.top,
+          panelBottom: panel.bottom,
+          columns: new Set(rows.map((row) => row.left)).size,
+          rowsFit: rows.every((row) => row.top >= panel.top && row.bottom <= panel.bottom),
+        };
+      });
+      try {
+        for (const id of [24, 26, 27, 28, 30]) {
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.locator(`.atlas-pin[data-level="${id}"]`).click();
+          await page.locator('#play-level').click();
+          await advance(1 / 60);
+          try {
+            for (const size of [{ width: 1440, height: 900 }, { width: 667, height: 375 }, { width: 320, height: 200 }]) {
+              await page.setViewportSize(size);
+              const layout = await geometry();
+              const context = `level ${id} at ${size.width} × ${size.height}`;
+              assert.equal(layout.columns, 2, context);
+              assert.ok(layout.rowsFit, context);
+              assert.ok(layout.panelTop >= layout.top + layout.height, context);
+              assert.equal(layout.scroll, 0, context);
+              if (size.height > 200) assert.ok(layout.panelBottom <= size.height, context);
+            }
+            const before = await geometry();
+            await playfield.press('=');
+            await advance(1 / 60);
+            await shoot(...middle);
+            const after = await geometry();
+            assert.equal(after.top, before.top);
+            assert.equal(after.height, before.height);
+            assert.equal(after.panelTop, before.panelTop);
+            assert.equal(after.scroll, 0);
+            assert.ok(after.rowsFit);
+          } finally {
+            await leave();
+          }
+        }
+      } finally {
+        await page.setViewportSize(originalSize);
+      }
+    });
 
     await t.test('the second marked gift shows only its status in the HUD and results', async () => {
       await start(3);
