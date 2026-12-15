@@ -504,6 +504,7 @@
 #campaign-hud .goal-checklist:has(> li:nth-child(7):last-child) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 0.45rem;
 }
 
 #campaign-hud .goal-checklist:has(> li:nth-child(7):last-child) li {
