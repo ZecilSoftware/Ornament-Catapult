@@ -9,6 +9,7 @@ import { applyPose } from './checkpoint-pose.js';
 import { createFrostyCrossing } from './frosty-crossing.js';
 import { launchOrigin, presents, testVelocity, treeZ } from './layout.js';
 import { createRoundPhysics, fixedStep } from './physics.js';
+import { createFrameSampler, performanceTiers, readPerformanceTier, savePerformanceTier } from './performance.js';
 import { createReindeerCrossing } from './reindeer-crossing.js';
 import { validateRoundCheckpoint } from './round-checkpoint.js';
 import { createSantaVisit } from './santa-visit.js';
@@ -33,9 +34,6 @@ const arenaHalfWidth = 25;
 const arenaHalfDepth = 27;
 const arenaHeight = 25;
 const celebrationWindow = 0.35;
-const occlusionFrameBudget = 1 / 45;
-const occlusionWarmup = 0.5;
-const occlusionSlowLimit = 1;
 const celebrationDetachments = 3;
 
 export const missPenaltyPoints = 1_000;
@@ -52,6 +50,7 @@ export function createRuntime({
   viewport, onRoundState, scoreTarget, scoreNotice, ammoNotice, onScoreChange = () => {}, sound = createSoundEffects(),
   initialScore = 0, initialCheckpoint, onCheckpointChange, disposeSound = true, ammoRandom = Math.random,
   level, onAttemptChange = () => {},
+  initialEffects, onEffectsChange = () => {}, onPerformanceStatus = () => {},
 }) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { antialias: true });
@@ -59,7 +58,6 @@ export function createRuntime({
 
   const renderer = new WebGLRenderer({ canvas, context, antialias: true });
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   viewport.append(canvas);
 
   const playfield = createScene();
@@ -101,9 +99,11 @@ export function createRuntime({
   let pendingCelebration;
   let bloom;
   let ambientOcclusion = false;
-  let occlusionOverBudget = false;
-  let occlusionWarmupRemaining = 0;
-  let slowOcclusionTime = 0;
+  const frameSampler = createFrameSampler();
+  const savedTier = readPerformanceTier();
+  let performanceTier = savedTier ?? 0;
+  let calibrating = savedTier === undefined;
+  let effectsOverride = initialEffects;
   let playfieldWidth;
   let playfieldHeight;
   let previousFrame;
@@ -140,8 +140,10 @@ export function createRuntime({
   });
 
   function resize() {
+    const resized = playfieldWidth !== viewport.clientWidth || playfieldHeight !== viewport.clientHeight;
     const width = playfieldWidth = viewport.clientWidth;
     const height = playfieldHeight = viewport.clientHeight;
+    if (resized) frameSampler.reset();
     if (width === 0 || height === 0) {
       aim.clear();
       return;
@@ -159,35 +161,85 @@ export function createRuntime({
     aim.resize(width, height);
   }
 
-  function wantsAmbientOcclusion() {
-    return playfieldWidth >= 900 && desktopPointer.matches && !coarsePointer.matches &&
-      !reduceMotion.matches && !occlusionOverBudget;
+  function renderQuality(tier) {
+    const { effects, occlusion, maxPixelRatio } = performanceTiers[tier];
+    const enhanced = supportsEnhancedEffects && (effectsOverride ?? effects);
+    return {
+      enhanced,
+      occlusion: enhanced && occlusion && playfieldWidth >= 900 && desktopPointer.matches &&
+        !coarsePointer.matches && !reduceMotion.matches,
+      pixelRatio: Math.min(window.devicePixelRatio, maxPixelRatio),
+    };
   }
 
-  function configureComposer() {
-    bloom?.dispose();
-    ambientOcclusion = wantsAmbientOcclusion();
-    occlusionWarmupRemaining = occlusionWarmup;
-    slowOcclusionTime = 0;
-    bloom = createBloom(renderer, scene, camera, ambientOcclusion);
-    if (playfieldWidth && playfieldHeight) bloom.resize(playfieldWidth, playfieldHeight);
+  function applyRenderQuality() {
+    const { enhanced, occlusion, pixelRatio } = renderQuality(performanceTier);
+    const effectsChanged = enhanced !== Boolean(bloom);
+    const rebuild = effectsChanged || occlusion !== ambientOcclusion;
+    const ratioChanged = pixelRatio !== renderer.getPixelRatio();
+    if (!rebuild && !ratioChanged) return;
+
+    frameSampler.reset();
+    if (rebuild) {
+      bloom?.dispose();
+      bloom = undefined;
+      ambientOcclusion = occlusion;
+    }
+    if (ratioChanged) renderer.setPixelRatio(pixelRatio);
+    if (rebuild && enhanced) bloom = createBloom(renderer, scene, camera, occlusion);
+    if (playfieldWidth && playfieldHeight) bloom?.resize(playfieldWidth, playfieldHeight);
+    if (effectsChanged) {
+      playfield.setComposerLighting(enhanced);
+      if (!enhanced) {
+        playfield.setParticleSoftening(false);
+        pendingCelebration = undefined;
+      }
+      onEffectsChange(enhanced);
+    }
+  }
+
+  function updatePerformance(now) {
+    if (effectsOverride !== undefined || document.hidden || !playfieldWidth || !playfieldHeight) return;
+    const belowTarget = frameSampler.sample(now);
+    if (belowTarget === undefined) return;
+
+    if (belowTarget) {
+      const current = renderQuality(performanceTier);
+      const nextTier = performanceTiers.findIndex((_, tier) => {
+        if (tier <= performanceTier) return false;
+        const next = renderQuality(tier);
+        return next.enhanced !== current.enhanced || next.occlusion !== current.occlusion ||
+          next.pixelRatio !== current.pixelRatio;
+      });
+      if (nextTier !== -1) {
+        performanceTier = nextTier;
+        calibrating = true;
+        applyRenderQuality();
+        return;
+      }
+    }
+    if (calibrating) {
+      calibrating = false;
+      savePerformanceTier(performanceTier);
+      onPerformanceStatus(belowTarget ? 'Lowest graphics setting applied.' : 'Performance tuned.');
+    }
   }
 
   function setEnhancedEffects(enabled) {
     if (disposed) return false;
-    if (enabled && supportsEnhancedEffects) {
-      if (bloom) return true;
-      occlusionOverBudget = false;
-      configureComposer();
-      playfield.setComposerLighting(true);
-    } else {
-      bloom?.dispose();
-      bloom = undefined;
-      playfield.setComposerLighting(false);
-      playfield.setParticleSoftening(false);
-      pendingCelebration = undefined;
-    }
+    effectsOverride = enabled && supportsEnhancedEffects;
+    applyRenderQuality();
     return Boolean(bloom);
+  }
+
+  function tunePerformance() {
+    if (disposed) return;
+    effectsOverride = undefined;
+    performanceTier = 0;
+    calibrating = true;
+    frameSampler.reset();
+    applyRenderQuality();
+    onPerformanceStatus('Tuning graphics performance.');
   }
 
   function setState(nextState) {
@@ -741,15 +793,8 @@ export function createRuntime({
     if (elapsed > 0 && !reduceMotion.matches) playfield.updateSnow(elapsed);
     aim.update();
     aimSight.setReducedMotion(reduceMotion.matches);
-    if (ambientOcclusion && bloom && !document.hidden) {
-      if (occlusionWarmupRemaining > 0) {
-        occlusionWarmupRemaining -= elapsed;
-      } else {
-        slowOcclusionTime = elapsed > occlusionFrameBudget ? slowOcclusionTime + elapsed : 0;
-        occlusionOverBudget = slowOcclusionTime >= occlusionSlowLimit;
-      }
-    }
-    if (bloom && ambientOcclusion !== wantsAmbientOcclusion()) configureComposer();
+    applyRenderQuality();
+    updatePerformance(now);
     playfield.setParticleSoftening(Boolean(bloom) && !reduceMotion.matches);
     const renderCamera = impactEffects.getCamera();
     if (bloom) bloom.render(renderCamera, elapsed);
@@ -767,7 +812,8 @@ export function createRuntime({
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
   resize();
-  setEnhancedEffects(true);
+  document.addEventListener('visibilitychange', frameSampler.reset, { signal: visibility.signal });
+  applyRenderQuality();
   resetRound(initialScore, validateRoundCheckpoint(initialCheckpoint));
   scoreNeedsSaving = false;
   frameId = requestAnimationFrame(frame);
@@ -780,6 +826,7 @@ export function createRuntime({
     unlockSound: sound.unlock,
     get enhancedEffects() { return Boolean(bloom); },
     setEnhancedEffects,
+    tunePerformance,
     launch({ velocity }) {
       return launch({ velocity });
     },

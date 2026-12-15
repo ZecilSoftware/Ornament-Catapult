@@ -1624,6 +1624,8 @@ test('the standard combo survives a two-second stall after impact at a 283 ms FX
       const status = document.querySelector('#round-status');
       const notice = document.querySelector('#miss-penalty');
       const effects = document.querySelector('#effects');
+      effects.click();
+      effects.click(); // Pin FX on to isolate the scoring replay from auto tuning.
       const fxOn = effects.getAttribute('aria-pressed') === 'true';
       const rounds = [];
       const scoreTraces = [];
@@ -1938,6 +1940,8 @@ test('particle softening follows FX and desktop occlusion stays within its textu
       await desktop.evaluate(() => document.querySelector('#effects').click());
       assert.deepEqual(await read(desktop), { normalSize: null, snow: 0, glError: 0 });
       await desktop.evaluate(() => document.querySelector('#effects').click());
+      assert.deepEqual(await read(desktop), { normalSize: null, snow: 0.62, glError: 0 });
+      await desktop.evaluate(() => document.querySelector('#tune-performance').click());
       assert.deepEqual(await read(desktop), ready);
 
       await init(desktop, true);
@@ -1951,6 +1955,64 @@ test('particle softening follows FX and desktop occlusion stays within its textu
       await desktop.close();
     }
   }, [renderProbe]);
+});
+
+test('performance tuning steps down, remembers the result and respects manual FX', async () => {
+  await withBrowserPage(async (page, url) => {
+    await page.setViewportSize({ width: 280, height: 200 });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 2 });
+      let callback;
+      let now = 0;
+      window.requestAnimationFrame = (next) => { callback = next; };
+      window.advancePerformance = (elapsed, count) => {
+        for (let frame = 0; frame < count; frame += 1) callback(now += elapsed);
+      };
+    });
+    const key = 'ornament-catapult:performance:v1:/';
+    const menu = page.getByRole('button', { name: 'Game menu' });
+    const tune = page.getByRole('button', { name: 'Tune performance' });
+    const advance = (elapsed, count) => page.evaluate(([ms, count]) => window.advancePerformance(ms, count),
+      [elapsed, count]);
+    const getQuality = () => page.evaluate((key) => {
+      const canvas = document.querySelector('#viewport canvas');
+      return {
+        ratio: Math.round(canvas.width / canvas.clientWidth * 100) / 100,
+        effects: document.querySelector('#effects').getAttribute('aria-pressed') === 'true',
+        saved: localStorage.getItem(key),
+      };
+    }, key);
+
+    await openPlayfield(page, url);
+    assert.deepEqual(await getQuality(), { ratio: 2, effects: true, saved: null });
+    await advance(16, 42);
+    await advance(2100, 1);
+    await advance(16, 95);
+    assert.deepEqual(await getQuality(), { ratio: 2, effects: true, saved: '0' });
+    await advance(60, 29);
+    assert.deepEqual(await getQuality(), { ratio: 1, effects: true, saved: '0' });
+    await advance(60, 27);
+    assert.deepEqual(await getQuality(), { ratio: 1, effects: false, saved: '0' });
+    await advance(16, 100);
+    assert.deepEqual(await getQuality(), { ratio: 1, effects: false, saved: '3' });
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Slot 1, Tester', exact: true }).click();
+    await page.getByRole('button', { name: 'Free Play', exact: true }).click();
+    assert.deepEqual(await getQuality(), { ratio: 1, effects: false, saved: '3' });
+
+    await menu.press('Enter');
+    await page.getByRole('button', { name: 'Enhanced effects' }).press('Enter');
+    await advance(60, 95);
+    assert.deepEqual(await getQuality(), { ratio: 1, effects: true, saved: '3' });
+    await tune.press('Enter');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await menu.evaluate((button) => button === document.activeElement), true);
+    assert.deepEqual(await getQuality(), { ratio: 2, effects: true, saved: '3' });
+    await advance(60, 115);
+    assert.deepEqual(await getQuality(), { ratio: 0.75, effects: false, saved: '4' });
+  });
 });
 
 test('impact sparks follow the preset chain reaction and clear on reset', async (t) => {
@@ -1972,6 +2034,9 @@ test('impact sparks follow the preset chain reaction and clear on reset', async 
         });
         await openPlayfield(page, url);
         await page.evaluate(async () => {
+          const effects = document.querySelector('#effects');
+          effects.click();
+          effects.click(); // Keep bloom on during the batched-frame spark cleanup.
           await import('/ornament-render-probe.js');
           window.advanceFrame();
         });
@@ -4901,8 +4966,14 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
           const grab = rect('.ornament-grab-target');
           const timer = rect('.attempt-timer');
           const menuPanel = document.querySelector('#game-menu-panel');
-          const controls = [grab, timer];
-          if (!menuPanel.hidden) controls.push(menuPanel.getBoundingClientRect());
+          const menuBounds = menuPanel.hidden ? [] : [
+            menuPanel.getBoundingClientRect(),
+            ...Array.from(menuPanel.querySelectorAll(':is(#install-app, #install-hint):not([hidden])'),
+              (entry) => entry.getBoundingClientRect()),
+          ];
+          const controls = [grab, timer, ...menuBounds];
+          const tune = document.querySelector('#tune-performance');
+          const tuneBounds = tune.getBoundingClientRect();
           const layout = rect('#playfield-layout');
           const field = rect('#viewport');
           const rows = [...goals.querySelectorAll('h2, li, #attempt-details:not(:empty)')];
@@ -4912,15 +4983,29 @@ test('every campaign goal fits without a scrolling panel at compact and desktop 
             windowFits: layout.left >= 0 && layout.right <= innerWidth &&
               (innerHeight <= 200 || layout.bottom <= innerHeight), // The shortest windows allow page scroll.
             controlsClear: controls.every((box) => !overlaps(panel, box) && contains(field, box)),
-            grabbable: document.elementFromPoint(grab.x + grab.width / 2, grab.y + grab.height / 2)
-              ?.matches('.ornament-grab-target'),
+            grabbable: menuBounds.every((box) => !overlaps(grab, box)) &&
+              document.elementFromPoint(grab.x + grab.width / 2, grab.y + grab.height / 2)
+                ?.matches('.ornament-grab-target'),
+            tuneReachable: menuPanel.hidden || (contains(field, tuneBounds) && !overlaps(grab, tuneBounds) &&
+              tune.contains(document.elementFromPoint(
+                tuneBounds.x + tuneBounds.width / 2, tuneBounds.y + tuneBounds.height / 2,
+              ))),
           };
         });
         const expected = {
           panelFits: true, panelScrolls: false, windowFits: true, controlsClear: true, grabbable: true,
+          tuneReachable: true,
         };
         await menu.click();
         assert.deepEqual(await readGeometry(), expected, `${label}, menu open`);
+        if ((level.id === 8 && width === 667 && height === 375) || (level.id === 30 && width === 320 && height === 640)) {
+          for (const id of ['install-app', 'install-hint']) {
+            const entry = page.locator(`#${id}`);
+            await entry.evaluate((element) => { element.hidden = false; });
+            assert.deepEqual(await readGeometry(), expected, `${label}, menu open with ${id}`);
+            await entry.evaluate((element) => { element.hidden = true; });
+          }
+        }
         await menu.click();
         assert.deepEqual(await readGeometry(), expected, `${label}, menu closed`);
       }

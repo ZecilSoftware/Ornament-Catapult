@@ -29,6 +29,8 @@ const exitButton = document.querySelector('#exit-to-main-menu');
 const campaignUI = createCampaignUI();
 const resultDialog = campaignUI.dialog;
 const effectsButton = document.querySelector('#effects');
+const tuneButton = document.querySelector('#tune-performance');
+const performanceStatus = document.querySelector('#performance-status');
 const soundButton = document.querySelector('#sound');
 const musicButtons = [document.querySelector('#title-music'), document.querySelector('#music')];
 const menuMusicVolume = 0.4;
@@ -63,7 +65,7 @@ let runtime;
 let activeSlot;
 let activeLevel;
 let mapReturnLevelId;
-let enhancedEffects = true;
+let effectsOverride;
 const bindings = new AbortController();
 const options = { signal: bindings.signal };
 const files = bindFileSelect({ onPlay: openFileMap, onBack: showTitle, signal: bindings.signal });
@@ -163,8 +165,13 @@ function bindGameControls() {
   }, options);
 
   effectsButton.addEventListener('click', () => {
-    enhancedEffects = runtime.setEnhancedEffects(!runtime.enhancedEffects);
-    effectsButton.setAttribute('aria-pressed', String(enhancedEffects));
+    effectsOverride = runtime.setEnhancedEffects(!runtime.enhancedEffects);
+    performanceStatus.textContent = '';
+  }, options);
+  tuneButton.addEventListener('click', () => {
+    effectsOverride = undefined;
+    runtime?.tunePerformance();
+    dismissMenu();
   }, options);
   resetButton.addEventListener('click', () => {
     if (!runtime || activeLevel) return;
@@ -211,6 +218,7 @@ function leavePlayfield() {
   runtime?.saveCheckpoint();
   runtime?.dispose();
   runtime = undefined;
+  performanceStatus.textContent = '';
   hideMissPenalty();
   setMenuOpen(false);
   menuButton.disabled = true;
@@ -262,6 +270,13 @@ function startGame(index, file, event, level) {
     ammoNotice,
     sound,
     disposeSound: false,
+    initialEffects: effectsOverride,
+    onEffectsChange(enabled) {
+      effectsButton.setAttribute('aria-pressed', String(enabled));
+    },
+    onPerformanceStatus(message) {
+      performanceStatus.textContent = message;
+    },
     level,
     initialScore: level ? 0 : file.score,
     initialCheckpoint: level ? undefined : file.checkpoint,
@@ -311,7 +326,6 @@ function startGame(index, file, event, level) {
 
   if (runtime) {
     if (level) selectLevelMusic();
-    if (!enhancedEffects) runtime.setEnhancedEffects(false);
     effectsButton.hidden = !runtime.supportsEnhancedEffects;
     effectsButton.setAttribute('aria-pressed', String(runtime.enhancedEffects));
     menuButton.disabled = false;
