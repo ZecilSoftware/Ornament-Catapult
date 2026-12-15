@@ -515,6 +515,22 @@
   #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel {
     top: 100%;
   }
+
+  #playfield-layout:has(#campaign-hud:not([hidden])) #tune-performance {
+    bottom: 100%;
+  }
+}
+
+@media (max-width: 32rem) and (height > 25rem) {
+  #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel {
+    padding: 0.1875rem;
+  }
+
+  #playfield-layout:has(#campaign-hud:not([hidden])) #tune-performance {
+    position: absolute;
+    bottom: calc(100% + 0.375rem);
+    left: 3rem;
+  }
 }
 
 @media (max-height: 25rem) {
@@ -554,5 +570,29 @@
 
   #playfield-layout:has(#campaign-hud:not([hidden])) #game-menu-panel > button {
     padding-inline: 0.55rem;
+  }
+}
+
+@media (max-width: 32rem), (max-height: 25rem) {
+  #playfield-layout:has(#campaign-hud:not([hidden])) .performance-label {
+    display: none;
+  }
+}
+
+@media (max-width: 32rem) and (height > 25rem), (width > 32rem) and (max-height: 25rem) {
+  #playfield-layout:has(#campaign-hud:not([hidden])) :is(#install-app, #install-hint) {
+    position: absolute;
+    top: calc(100% + 0.1875rem);
+    left: 0;
+  }
+
+  #playfield-layout:has(#campaign-hud:not([hidden])) #install-hint {
+    width: 4.125rem;
+    padding: 0.1875rem;
+    border: 1px solid #76928a;
+    border-radius: 0.55rem;
+    background: #112421;
+    font-size: 0.625rem;
+    line-height: 1.1;
   }
 }
